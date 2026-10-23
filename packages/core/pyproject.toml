@@ -12,6 +12,8 @@ dependencies = [
     "inngest>=0.5",
     "sqlglot>=27",
     "e2b>=2",
+    "httpx>=0.28",
+    "pyjwt[crypto]>=2.10",
 ]
 
 [build-system]

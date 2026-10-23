@@ -407,6 +407,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/git/github/install-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Github Install Url
+         * @description Lien d'installation de l'application GitHub : le client choisit le ou les dépôts.
+         */
+        get: operations["github_install_url_v1_tenants__tenant_id__git_github_install_url_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/git/github/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Github Callback
+         * @description Retour de GitHub après installation : l'interface transmet `installation_id`, `code`
+         *     et `state`. L'installation n'est rattachée que si l'utilisateur GitHub y a accès.
+         */
+        post: operations["github_callback_v1_git_github_callback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -592,6 +633,16 @@ export interface components {
             };
             /** Status */
             status: string;
+            /** Risk */
+            risk: {
+                [key: string]: unknown;
+            } | null;
+            /** Branch */
+            branch: string | null;
+            /** Pr Number */
+            pr_number: number | null;
+            /** Pr Url */
+            pr_url: string | null;
             /**
              * Created At
              * Format: date-time
@@ -604,6 +655,23 @@ export interface components {
          * @enum {string}
          */
         FixForm: "code" | "mapping" | "quarantine";
+        /** GitConnected */
+        GitConnected: {
+            /**
+             * Tenant Id
+             * Format: uuid
+             */
+            tenant_id: string;
+        };
+        /** GitHubCallback */
+        GitHubCallback: {
+            /** Installation Id */
+            installation_id: number;
+            /** Code */
+            code: string;
+            /** State */
+            state: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -684,6 +752,11 @@ export interface components {
             incident_created: boolean;
             /** Duplicate Run */
             duplicate_run: boolean;
+        };
+        /** InstallUrl */
+        InstallUrl: {
+            /** Url */
+            url: string;
         };
         /** Invitation */
         Invitation: {
@@ -1864,6 +1937,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    github_install_url_v1_tenants__tenant_id__git_github_install_url_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallUrl"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    github_callback_v1_git_github_callback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubCallback"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitConnected"];
                 };
             };
             /** @description Validation Error */

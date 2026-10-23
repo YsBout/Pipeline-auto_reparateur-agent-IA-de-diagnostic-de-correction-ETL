@@ -14,7 +14,7 @@ Origin = Literal["rule", "memory", "llm"]
 
 _COLUMNS = (
     "id, incident_id, attempt, origin, rule_id, form, summary, diff, confidence::float, "
-    "notes, parameters, status, created_at"
+    "notes, parameters, status, risk, branch, pr_number, pr_url, created_at"
 )
 
 
@@ -31,6 +31,10 @@ class Fix(BaseModel):
     notes: list[str]
     parameters: dict[str, Any]
     status: str
+    risk: dict[str, Any] | None
+    branch: str | None
+    pr_number: int | None
+    pr_url: str | None
     created_at: datetime
 
 
@@ -42,13 +46,15 @@ async def record_proposal(
     proposal: FixProposal,
     origin: Origin,
     attempt: int = 1,
+    base_branch: str | None = None,
+    base_revision: str | None = None,
 ) -> Fix:
     cur = await conn.execute(
         f"""
         insert into app.fixes
           (tenant_id, incident_id, diagnosis_id, attempt, origin, rule_id, form, summary, diff,
-           changes, confidence, notes, parameters)
-        values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+           changes, confidence, notes, parameters, base_branch, base_revision)
+        values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         returning {_COLUMNS}
         """,  # noqa: S608 (colonnes constantes)
         (
@@ -66,6 +72,8 @@ async def record_proposal(
             proposal.confidence,
             list(proposal.notes),
             Jsonb(proposal.parameters),
+            base_branch,
+            base_revision,
         ),
     )
     return Fix.model_validate(await fetch_one(cur))

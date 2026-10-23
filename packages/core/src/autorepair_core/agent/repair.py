@@ -13,6 +13,7 @@ from autorepair_core.fixes import catalogue
 from autorepair_core.fixes.models import FixContext, FixProposal
 from autorepair_core.fixes.repository import WorkspaceProvider
 from autorepair_core.fixes.service import Fix, record_proposal
+from autorepair_core.fixes.workspace import Workspace
 from autorepair_core.pipelines import AutonomyLevel, Pipeline, agent_is_active
 from autorepair_core.tenancy import audit
 
@@ -102,7 +103,7 @@ async def fix_step(
     proposal = catalogue.propose(problem, workspace, context)
 
     try:
-        return await _record(db, tenant_id, incident_id, row, proposal)
+        return await _record(db, tenant_id, incident_id, row, proposal, workspace)
     except errors.UniqueViolation:
         # Une exécution concurrente du même incident a déjà enregistré son correctif.
         return FixResult(outcome="already_handled")
@@ -114,6 +115,7 @@ async def _record(
     incident_id: UUID,
     row: dict[str, Any],
     proposal: FixProposal | None,
+    workspace: Workspace,
 ) -> FixResult:
     async with db.tenant(tenant_id) as conn:
         if proposal is None:
@@ -132,6 +134,8 @@ async def _record(
             diagnosis_id=row["diagnosis_id"],
             proposal=proposal,
             origin="rule",
+            base_branch=workspace.branch,
+            base_revision=workspace.revision,
         )
         await audit.record(
             conn,

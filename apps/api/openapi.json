@@ -1394,6 +1394,102 @@
           }
         ]
       }
+    },
+    "/v1/tenants/{tenant_id}/git/github/install-url": {
+      "get": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Github Install Url",
+        "description": "Lien d'installation de l'application GitHub : le client choisit le ou les dépôts.",
+        "operationId": "github_install_url_v1_tenants__tenant_id__git_github_install_url_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallUrl"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/git/github/callback": {
+      "post": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Github Callback",
+        "description": "Retour de GitHub après installation : l'interface transmet `installation_id`, `code`\net `state`. L'installation n'est rattachée que si l'utilisateur GitHub y a accès.",
+        "operationId": "github_callback_v1_git_github_callback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubCallback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitConnected"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1828,6 +1924,51 @@
             "type": "string",
             "title": "Status"
           },
+          "risk": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "pr_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Number"
+          },
+          "pr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Url"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -1848,6 +1989,10 @@
           "notes",
           "parameters",
           "status",
+          "risk",
+          "branch",
+          "pr_number",
+          "pr_url",
           "created_at"
         ],
         "title": "Fix"
@@ -1861,6 +2006,48 @@
         ],
         "title": "FixForm",
         "description": "Les trois formes de correctif (F-16)."
+      },
+      "GitConnected": {
+        "properties": {
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tenant Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tenant_id"
+        ],
+        "title": "GitConnected"
+      },
+      "GitHubCallback": {
+        "properties": {
+          "installation_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Installation Id"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installation_id",
+          "code",
+          "state"
+        ],
+        "title": "GitHubCallback"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2084,6 +2271,19 @@
           "duplicate_run"
         ],
         "title": "IngestResult"
+      },
+      "InstallUrl": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "InstallUrl"
       },
       "Invitation": {
         "properties": {

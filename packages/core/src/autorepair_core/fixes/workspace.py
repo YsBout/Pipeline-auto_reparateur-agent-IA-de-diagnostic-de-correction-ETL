@@ -29,8 +29,13 @@ class Workspace:
     """Fichiers du dépôt (chemin relatif -> contenu). L'agent ne les modifie jamais :
     il produit des `FileChange`, livrés ensuite sous forme de branche et de Pull Request."""
 
-    def __init__(self, files: Mapping[str, str]) -> None:
+    def __init__(
+        self, files: Mapping[str, str], *, branch: str | None = None, revision: str | None = None
+    ) -> None:
         self._files = dict(files)
+        # Branche et commit lus : base de la future Pull Request.
+        self.branch = branch
+        self.revision = revision
 
     def __contains__(self, path: object) -> bool:
         return path in self._files

@@ -1,0 +1,94 @@
+from collections.abc import Iterator
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+from api_testing import JWT_SECRET, TokenFactory, auth, create_tenant
+from fake_github import FakeGitHub, private_key_pem
+from fastapi.testclient import TestClient
+
+from autorepair_api.main import create_app
+from autorepair_core import Settings
+from autorepair_core.events import RecordingPublisher
+from autorepair_core.git.github import GitHubApp
+
+
+@pytest.fixture
+def fake() -> FakeGitHub:
+    return FakeGitHub({"dbt_project.yml": "name: shop\n"})
+
+
+@pytest.fixture
+def git_client(app_url: str, fake: FakeGitHub) -> Iterator[TestClient]:
+    settings = Settings(
+        _env_file=None,
+        database_url=app_url,
+        supabase_jwt_secret=JWT_SECRET,
+        github_app_slug="autorepair-test",
+        app_signing_secret="secret-de-signature-des-retours",
+        github_url="https://github.test",
+    )
+    github = GitHubApp(
+        app_id="123", private_key=private_key_pem(), client_id="cid", client_secret="cs",
+        api_url="https://api.github.test", web_url="https://github.test",
+        transport=fake.transport(),
+    )  # fmt: skip
+    with TestClient(create_app(settings, RecordingPublisher(), github)) as client:
+        yield client
+
+
+def test_not_configured(client: TestClient, make_token: TokenFactory) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    response = client.get(f"/v1/tenants/{tenant_id}/git/github/install-url", headers=auth(owner))
+    assert response.status_code == 503
+
+
+def test_install_then_callback(
+    git_client: TestClient, make_token: TokenFactory, fake: FakeGitHub
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(git_client, owner)
+
+    url = git_client.get(
+        f"/v1/tenants/{tenant_id}/git/github/install-url", headers=auth(owner)
+    ).json()["url"]
+    assert url.startswith("https://github.test/apps/autorepair-test/installations/new?state=")
+    state = parse_qs(urlparse(url).query)["state"][0]
+
+    callback = {"installation_id": 42, "code": "bon-code", "state": state}
+    stranger, _, _ = make_token()
+    assert (
+        git_client.post(
+            "/v1/git/github/callback", json=callback, headers=auth(stranger)
+        ).status_code
+        == 403
+    )
+    assert (
+        git_client.post(
+            "/v1/git/github/callback", json={**callback, "code": "faux"}, headers=auth(owner)
+        ).status_code
+        == 403
+    )
+
+    response = git_client.post("/v1/git/github/callback", json=callback, headers=auth(owner))
+    assert response.status_code == 200, response.text
+    assert response.json() == {"tenant_id": str(tenant_id)}
+
+
+def test_install_url_requires_connectors_manage(
+    git_client: TestClient, make_token: TokenFactory
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(git_client, owner)
+    reader, _, email = make_token()
+    invitation = git_client.post(
+        f"/v1/tenants/{tenant_id}/invitations", json={"email": email, "role": "reader"},
+        headers=auth(owner),
+    ).json()  # fmt: skip
+    git_client.post(
+        "/v1/invitations/accept", json={"token": invitation["token"]}, headers=auth(reader)
+    )
+    response = git_client.get(
+        f"/v1/tenants/{tenant_id}/git/github/install-url", headers=auth(reader)
+    )
+    assert response.status_code == 403

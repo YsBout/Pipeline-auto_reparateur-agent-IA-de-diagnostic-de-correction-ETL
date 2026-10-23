@@ -102,6 +102,14 @@ Avec Airflow, l'appel se place dans un `on_failure_callback` qui lit le log de l
 
 Le worker déroule les étapes 2 à 4 pour chaque incident : qualification, recherche en mémoire, puis correctif du catalogue. Pour lui faire lire un dépôt sans connecteur Git, renseigner `DEV_WORKSPACES_DIR` (dossier parent des dépôts locaux), puis donner au pipeline `"repository": "<sous-dossier>"`. Le correctif proposé et son diff apparaissent dans `GET /v1/tenants/{id}/incidents/{incident}`. L'agent ne modifie jamais les fichiers : il ne fait que proposer.
 
+## Brancher GitHub
+
+1. Créer une App GitHub, avec les permissions **Contents** et **Pull requests** en écriture. Cocher *Request user authorization (OAuth) during installation* et faire pointer l'URL de retour vers l'interface, qui transmettra `installation_id`, `code` et `state` à `POST /v1/git/github/callback`.
+2. Renseigner `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID` et `GITHUB_CLIENT_SECRET`.
+3. Le client ouvre `GET /v1/tenants/{id}/git/github/install-url`, installe l'App sur le dépôt de son pipeline, puis renseigne `"repository": "owner/repo"` sur le pipeline.
+
+L'agent lit alors la branche par défaut, prouve son correctif en sandbox et ouvre une Pull Request. Il ne modifie jamais la branche par défaut.
+
 ## Règles
 
 - Données synthétiques uniquement en développement et en préproduction, jamais de données clients.

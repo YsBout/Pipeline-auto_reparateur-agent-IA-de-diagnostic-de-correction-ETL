@@ -5,7 +5,7 @@
 
 **Dernière mise à jour :** 23/10/2026
 **Phase en cours :** Phase 1 — Fondations (fin) et Phase 2 — Tranche verticale de l'agent (début)
-**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : étapes 1 à 5 en place (détecter, qualifier, chercher en mémoire, corriger par le catalogue, tester en sandbox), via Inngest. Reste pour la phase 2 : risque (6), Pull Request (7), connecteur Git.
+**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Reste pour la phase 2 : banc d'injection de pannes (barrière de sortie), essais avec une vraie App GitHub et une vraie clé E2B.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -41,7 +41,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` : profil, tenants, rôles intégrés, membres, invitations. Reste : interface web, envoi de l'invitation par e-mail, rôles personnalisés |
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ⬜ | |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
-| F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | ⬜ | |
+| F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
 | F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ⬜ | |
 | F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
 | F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
@@ -55,7 +55,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ✅ | Reproduction, exécution, schéma de sortie, non-régression (si échantillon sain), lignes conservées (quarantaine), plus de nulls ni de doublons |
 | F-20 | Sandbox | Rapport de preuve joint | ✅ | `app.test_reports` : contrôles, entrées, sorties, métriques, image ; `GET …/fixes/{id}/report` |
 | F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ⬜ | |
-| F-22 | Validation | Branche + Pull Request automatiques | ⬜ | |
+| F-22 | Validation | Branche + Pull Request automatiques | ✅ | Branche `autorepair/incident-…`, commit sur la révision analysée, PR avec diagnostic, preuve de test et risque |
 | F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | ⬜ | |
 | F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ⬜ | |
 | F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
@@ -74,7 +74,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- | --- | --- |
 | F-02 | SSO SAML/OIDC, 2FA, SCIM | Ensuite | ⬜ |
 | F-04 | Connecteurs Prefect, Dagster, dbt | Ensuite | ⬜ |
-| F-17 | Estimation du rayon d'impact | Ensuite | ⬜ |
+| F-17 | Estimation du rayon d'impact | Ensuite | 🟨 | Étape 6 : confiance et fichiers touchés ; aval (tables, tableaux de bord) avec la lignée |
 | F-24 | Double validation, « quatre yeux » | Ensuite | ⬜ |
 | F-29 | Réutilisation d'un correctif validé (seuil de similarité) | Ensuite | ⬜ |
 | F-30 | Retour humain réinjecté dans le classement | Ensuite | ⬜ |
@@ -93,7 +93,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
 | Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Fournisseur local en dev ; fournisseur KMS du cloud à brancher (dépend de l'hébergeur) |
 | Workflows Inngest (attente de validation, reprises) | 🟨 | `handle-incident` (étapes 2 à 4, un déroulé à la fois par incident) et reprise planifiée des incidents bloqués. Reste : attente de validation |
-| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | Étapes 1 à 5. Reste : risque, soumission, boucle de 3 tentatives (utile avec le LLM), budgets |
+| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | 7 étapes enchaînées par `handle-incident`. Reste : boucle de 3 tentatives et budgets (avec le LLM) |
 | Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
 | Analyse statique des correctifs générés | ⬜ | |
 | Intégration sandbox (E2B ou Modal) | 🟨 | E2B choisi ; script autonome DuckDB ; modèles dbt rendus et traduits en DuckDB par sqlglot avant envoi |
@@ -146,7 +146,8 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 ### Points ouverts connus
 
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
-- L'accès au dépôt passe par `WorkspaceProvider` : aucun dépôt en production tant que le connecteur Git (F-06) n'existe pas ; dossier local en développement (`DEV_WORKSPACES_DIR`).
+- L'App GitHub reste à créer chez GitHub (identifiants dans `.env`) et à essayer sur un vrai dépôt : le client est testé contre un faux GitHub. Sans App configurée, le worker lit un dossier local (`DEV_WORKSPACES_DIR`) et ne soumet rien.
+- La suite de la validation (F-25) : écouter la fusion ou la fermeture de la Pull Request (webhook GitHub), relancer le pipeline, alimenter la mémoire.
 - Les échantillons arrivent pour l'instant avec le webhook (`samples`), en attendant les connecteurs de sources (F-07). Ils doivent être supprimés à la clôture de l'incident (à faire avec F-25).
 - Sans échantillon, ou pour un correctif Python, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
 - Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
@@ -170,3 +171,4 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | 23/10/2026 | Comptes de service et clés d'API ; pipelines, autonomie et arrêt d'urgence ; détection par webhook (F-05, F-08, F-09) ; qualification par règles (F-11) exécutée par le worker Inngest. 124 tests Python. |
 | 23/10/2026 | Agent, étapes 3 et 4 : mémoire d'incidents par tenant (F-28), catalogue de cinq correctifs déterministes (F-14, F-16) testés par exécution DuckDB, correctifs enregistrés et exposés par l'API ; reprise planifiée des incidents bloqués. 151 tests Python. |
 | 23/10/2026 | Agent, étape 5 : sandbox E2B (sans réseau) et exécuteur local, contrôles F-19, rapport de preuve F-20, échantillons reçus par le webhook. 166 tests Python. |
+| 23/10/2026 | Connecteur GitHub (F-06) et étapes 6 et 7 : risque, branche et Pull Request (F-22). Boucle complète testée de l'échec à la PR. 180 tests Python. |

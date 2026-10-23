@@ -5,7 +5,7 @@ from uuid import UUID
 
 import inngest
 
-from autorepair_core.agent import diagnosis, repair, verify
+from autorepair_core.agent import diagnosis, repair, submit, verify
 from autorepair_core.events import INCIDENT_OPENED
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
@@ -31,8 +31,8 @@ async def ping(ctx: inngest.Context) -> dict[str, Any]:
     concurrency=[inngest.Concurrency(limit=1, key="event.data.incident_id")],
 )
 async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
-    """Graphe de l'agent pour un incident : étapes 2 (qualifier), 3 (mémoire), 4 (corriger) et
-    5 (tester en sandbox). Les étapes 6 et 7 (risque, soumission) s'ajouteront ici."""
+    """Graphe de l'agent pour un incident : étapes 2 (qualifier), 3 (mémoire), 4 (corriger),
+    5 (tester en sandbox), 6 et 7 (évaluer le risque, soumettre la Pull Request)."""
     try:
         tenant_id = UUID(str(ctx.event.data["tenant_id"]))
         incident_id = UUID(str(ctx.event.data["incident_id"]))
@@ -65,8 +65,19 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
     fixed = await ctx.step.run("corriger", fix)
     if fixed["outcome"] not in {"proposed", "already_handled"}:
         return {"qualification": qualified, "memoire": recalled, "correctif": fixed}
+
+    async def send() -> dict[str, Any]:
+        resources = state.get()
+        if resources.submitter is None:
+            return {"outcome": "no_git_connection"}
+        result = await submit.submit_step(resources.db, tenant_id, incident_id, resources.submitter)
+        return result.model_dump(mode="json")
+
     tested = await ctx.step.run("tester", test)
-    return {"qualification": qualified, "memoire": recalled, "correctif": fixed, "test": tested}
+    steps = {"qualification": qualified, "memoire": recalled, "correctif": fixed, "test": tested}
+    if tested["outcome"] not in {"passed", "already_handled"}:
+        return steps
+    return {**steps, "soumission": await ctx.step.run("soumettre", send)}
 
 
 @inngest_client.create_function(
