@@ -343,6 +343,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Incident
+         * @description Incident et dernier diagnostic : catégorie, cause en clair, confiance, preuves (F-13).
+         */
+        get: operations["get_incident_v1_tenants__tenant_id__incidents__incident_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/runs": {
         parameters: {
             query?: never;
@@ -463,6 +483,44 @@ export interface components {
          */
         AutonomyLevel: 0 | 1 | 2 | 3;
         /**
+         * Category
+         * @enum {string}
+         */
+        Category: "schema" | "format" | "values" | "duplicates" | "encoding" | "constraint" | "unknown";
+        /** Diagnosis */
+        Diagnosis: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            category: components["schemas"]["Category"];
+            /** Subcategory */
+            subcategory: string | null;
+            /** Signature */
+            signature: string;
+            /** Cause */
+            cause: string;
+            /** Confidence */
+            confidence: number;
+            /** Evidence */
+            evidence: {
+                [key: string]: unknown;
+            };
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "rules" | "llm";
+            /** Rule Id */
+            rule_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * Environment
          * @description Les trois environnements du chapitre 10 du cahier des charges.
          * @enum {string}
@@ -517,6 +575,8 @@ export interface components {
             task_id: string | null;
             /** Dataset */
             dataset: string | null;
+            /** Category */
+            category: string | null;
             /** Occurrences */
             occurrences: number;
             /**
@@ -529,6 +589,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** IncidentDetail */
+        IncidentDetail: {
+            incident: components["schemas"]["Incident"];
+            diagnosis: components["schemas"]["Diagnosis"] | null;
         };
         /** IngestResult */
         IngestResult: {
@@ -1575,6 +1640,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Incident"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_incident_v1_tenants__tenant_id__incidents__incident_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentDetail"];
                 };
             };
             /** @description Validation Error */

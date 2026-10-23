@@ -63,6 +63,7 @@ class Incident(BaseModel):
     traceback: str | None
     task_id: str | None
     dataset: str | None
+    category: str | None
     occurrences: int
     created_at: datetime
     updated_at: datetime

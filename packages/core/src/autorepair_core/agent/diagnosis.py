@@ -1,0 +1,129 @@
+"""Exécution de l'étape 2 sur un incident et enregistrement du diagnostic (F-11, F-13)."""
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel
+
+from autorepair_core.agent.qualify import Category, qualify
+from autorepair_core.db import Database, fetch_one
+from autorepair_core.pipelines import agent_is_active
+from autorepair_core.tenancy import audit
+from autorepair_core.tenancy.models import Actor
+
+AGENT = Actor(type="system")
+
+Outcome = Literal["diagnosed", "already_handled", "agent_paused", "not_found"]
+
+
+class Diagnosis(BaseModel):
+    id: UUID
+    category: Category
+    subcategory: str | None
+    signature: str
+    cause: str
+    confidence: float
+    evidence: dict[str, Any]
+    method: Literal["rules", "llm"]
+    rule_id: str | None
+    created_at: datetime
+
+
+class QualifyResult(BaseModel):
+    outcome: Outcome
+    diagnosis: Diagnosis | None = None
+
+
+async def qualify_incident(db: Database, tenant_id: UUID, incident_id: UUID) -> QualifyResult:
+    """Qualifie un incident ouvert. Rejouable sans effet : Inngest peut relancer l'étape."""
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            """
+            select i.status, i.pipeline_id, i.error_type, i.error_message, i.traceback,
+                   i.dataset,
+                   (select r.logs from app.runs r where r.incident_id = i.id
+                    order by r.received_at desc limit 1) as logs
+            from app.incidents i
+            where i.id = %s
+            for update of i
+            """,
+            (incident_id,),
+        )
+        incident = await cur.fetchone()
+        if incident is None:
+            return QualifyResult(outcome="not_found")
+        if incident["status"] != "open":
+            return QualifyResult(outcome="already_handled")
+        if not await agent_is_active(conn, incident["pipeline_id"]):
+            return QualifyResult(outcome="agent_paused")
+
+        result = qualify(
+            error_type=incident["error_type"],
+            message=incident["error_message"],
+            traceback=incident["traceback"],
+            logs=incident["logs"],
+            dataset=incident["dataset"],
+        )
+        cur = await conn.execute(
+            """
+            insert into app.diagnoses
+              (tenant_id, incident_id, category, subcategory, signature, cause, confidence,
+               evidence, method, rule_id)
+            values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, 'rules', %s)
+            returning id, category, subcategory, signature, cause, confidence::float, evidence,
+                      method, rule_id, created_at
+            """,
+            (
+                incident_id,
+                result.category,
+                result.subcategory,
+                result.signature,
+                result.cause,
+                result.confidence,
+                Jsonb(result.evidence),
+                result.rule_id,
+            ),
+        )
+        diagnosis = Diagnosis.model_validate(await fetch_one(cur))
+        await conn.execute(
+            """
+            update app.incidents
+            set category = %s, signature = %s, status = 'diagnosed', updated_at = now()
+            where id = %s
+            """,
+            (result.category, result.signature, incident_id),
+        )
+        await audit.record(
+            conn,
+            AGENT,
+            "incident.diagnosed",
+            "incident",
+            incident_id,
+            {
+                "category": result.category,
+                "subcategory": result.subcategory,
+                "confidence": result.confidence,
+                "method": "rules",
+                "rule_id": result.rule_id,
+            },
+        )
+    return QualifyResult(outcome="diagnosed", diagnosis=diagnosis)
+
+
+async def latest_diagnosis(
+    db: Database, tenant_id: UUID, user_id: UUID, incident_id: UUID
+) -> Diagnosis | None:
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(
+            """
+            select id, category, subcategory, signature, cause, confidence::float, evidence,
+                   method, rule_id, created_at
+            from app.diagnoses where incident_id = %s
+            order by created_at desc limit 1
+            """,
+            (incident_id,),
+        )
+        row = await cur.fetchone()
+    return None if row is None else Diagnosis.model_validate(row)

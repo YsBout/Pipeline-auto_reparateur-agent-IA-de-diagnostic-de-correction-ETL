@@ -4,8 +4,8 @@
 > Mettre à jour ce fichier à chaque Pull Request fusionnée.
 
 **Dernière mise à jour :** 23/10/2026
-**Phase en cours :** Phase 1 — Fondations
-**État global :** environnement de développement en place. Phase 1 entamée : base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets.
+**Phase en cours :** Phase 1 — Fondations (fin) et Phase 2 — Tranche verticale de l'agent (début)
+**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : étapes 1 (détecter) et 2 (qualifier, par règles) en place, de bout en bout via Inngest.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -29,7 +29,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- | --- | --- |
 | 0. Cadrage | Cahier des charges, choix d'outils, environnement de développement | — | ✅ |
 | 1. Fondations | Monodépôt, CI, Supabase + RLS, comptes/tenants, secrets, audit | Tests d'isolation entre tenants verts et bloquants (ch. 8) | ⬜ |
-| 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 13) | ⬜ |
+| 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 13) | 🟨 |
 | 3. MVP complet + bêta fermée | Validation, notifications, tableau de bord, LLM BYOK, facturation, admin | Go / no-go de la recette (ch. 13) | ⬜ |
 | 4. Ouverture commerciale | Exploitation, page d'état, test d'intrusion, support | Objectifs de service tenus (ch. 9) | ⬜ |
 | 5. Extensions | Exigences « Ensuite » et « Plus tard » selon demandes clients | — | ⬜ |
@@ -40,14 +40,14 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- | --- | --- | --- |
 | F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` : profil, tenants, rôles intégrés, membres, invitations. Reste : interface web, envoi de l'invitation par e-mail, rôles personnalisés |
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ⬜ | |
-| F-05 | Connecteurs | Webhook générique d'échec | ⬜ | |
+| F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | ⬜ | |
 | F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ⬜ | |
-| F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ⬜ | |
-| F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ⬜ | |
-| F-11 | Diagnostic | Classification dans la taxonomie | ⬜ | |
+| F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
+| F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
+| F-11 | Diagnostic | Classification dans la taxonomie | 🟨 | 30 règles déterministes, 7 catégories, signature normalisée. Reste : repli LLM pour les cas inconnus |
 | F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ⬜ | |
-| F-13 | Diagnostic | Cause en langage clair + confiance + preuves | ⬜ | |
+| F-13 | Diagnostic | Cause en langage clair + confiance + preuves | 🟨 | Cause, confiance et preuves issues des règles. Reste : explications par le LLM |
 | F-14 | Correctif | Catalogue de règles déterministes | ⬜ | |
 | F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ⬜ | |
 | F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ⬜ | |
@@ -58,13 +58,13 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-22 | Validation | Branche + Pull Request automatiques | ⬜ | |
 | F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | ⬜ | |
 | F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ⬜ | |
-| F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ⬜ | |
-| F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ⬜ | |
+| F-26 | Autonomie | Niveaux 0 et 1 par pipeline | 🟨 | Niveau stocké par pipeline, 2 et 3 refusés. Reste : appliquer le niveau 0 à l'étape « corriger » |
+| F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
 | F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | ⬜ | |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ⬜ | |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, empreinte SHA-256 chaînée par tenant, vérification. Reste : export CSV/JSON (avec ré-authentification) et copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
-| F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | Préfixe `/v1`, OpenAPI et client TypeScript générés. Reste : comptes de service, clés d'API, webhooks sortants, limites de débit |
+| F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée. Reste : webhooks sortants, limites de débit |
 | F-37 | Facturation | Plans, essai, usage mesuré, factures, portail | ⬜ | |
 | F-38 | Administration | Config LLM, politiques, rétention, export/suppression | ⬜ | |
 
@@ -92,8 +92,8 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Schéma de base + RLS sur toutes les tables | ✅ | Schéma `app`, rôle `autorepair_app` sans BYPASSRLS, contexte par transaction |
 | Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
 | Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Fournisseur local en dev ; fournisseur KMS du cloud à brancher (dépend de l'hébergeur) |
-| Workflows Inngest (attente de validation, reprises) | 🟨 | Serveur local + worker + fonction `ping` vérifiés de bout en bout |
-| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | ⬜ | |
+| Workflows Inngest (attente de validation, reprises) | 🟨 | Fonction `handle-incident` (étape 2) vérifiée de bout en bout. Reste : attente de validation, reprise des incidents non publiés |
+| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | Étapes 1 et 2. Reste : mémoire, correctif, sandbox, risque, soumission, budgets |
 | Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
 | Analyse statique des correctifs générés | ⬜ | |
 | Intégration sandbox (E2B ou Modal) | ⬜ | |
@@ -143,6 +143,11 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 - Audit : chaînage par tenant calculé en base (déclencheur), modification et suppression refusées.
 - Jetons : Supabase Auth, vérifiés par JWKS ; HS256 accepté seulement si un secret est configuré.
 
+### Points ouverts connus
+
+- Si la publication vers Inngest échoue, ou si l'agent est en pause à l'arrivée de l'incident, celui-ci reste ouvert sans qualification. Il faut une reprise périodique (tâche planifiée Inngest) pour relancer ces incidents.
+- Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
+
 ## 8. Risques suivis
 
 | Risque | Niveau | Statut / action en cours |
@@ -159,3 +164,4 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | 23/10/2026 | Rédaction du cahier des charges. Création de `CONTEXTE.md` et `AVANCEMENT.md`. |
 | 23/10/2026 | Mise en place de l'environnement de développement : workspace uv (Python 3.12) et pnpm, API FastAPI, worker Inngest, interface Next.js, Supabase local, Makefile, CI (tests, Semgrep, gitleaks) et Dependabot. |
 | 23/10/2026 | Phase 1 — couche données (tenants, rôles, invitations, audit chaîné, RLS), couche API (`/v1`, Supabase Auth, permissions), coffre de secrets par tenant. 48 tests Python dont la suite d'isolation. |
+| 23/10/2026 | Comptes de service et clés d'API ; pipelines, autonomie et arrêt d'urgence ; détection par webhook (F-05, F-08, F-09) ; qualification par règles (F-11) exécutée par le worker Inngest. 124 tests Python. |

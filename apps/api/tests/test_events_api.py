@@ -1,6 +1,11 @@
+import asyncio
+from uuid import UUID
+
 from api_testing import TokenFactory, auth, create_ingest_key, create_tenant
 from fastapi.testclient import TestClient
 
+from autorepair_core.agent import diagnosis
+from autorepair_core.db import Database
 from autorepair_core.events import INCIDENT_OPENED, RecordingPublisher
 
 FAILED_RUN = {
@@ -99,3 +104,36 @@ def test_key_creation_requires_users_manage(client: TestClient, make_token: Toke
         headers=auth(reader),
     )
     assert response.status_code == 403
+
+
+def test_incident_detail_shows_diagnosis(
+    client: TestClient, make_token: TokenFactory, app_url: str
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    key = create_ingest_key(client, owner, tenant_id)
+    incident_id = client.post("/v1/events/runs", json=FAILED_RUN, headers=auth(key)).json()[
+        "incident_id"
+    ]
+
+    path = f"/v1/tenants/{tenant_id}/incidents/{incident_id}"
+    assert client.get(path, headers=auth(owner)).json()["diagnosis"] is None
+
+    async def run_worker_step() -> None:
+        db = Database(app_url, min_size=1, max_size=1)
+        await db.open()
+        try:
+            await diagnosis.qualify_incident(db, tenant_id, UUID(incident_id))
+        finally:
+            await db.close()
+
+    asyncio.run(run_worker_step())
+
+    detail = client.get(path, headers=auth(owner)).json()
+    assert detail["incident"]["status"] == "diagnosed"
+    assert detail["diagnosis"]["category"] == "schema"
+    assert detail["diagnosis"]["subcategory"] == "column_missing"
+    assert "client_id" in detail["diagnosis"]["cause"]
+
+    stranger, _, _ = make_token()
+    assert client.get(path, headers=auth(stranger)).status_code == 404

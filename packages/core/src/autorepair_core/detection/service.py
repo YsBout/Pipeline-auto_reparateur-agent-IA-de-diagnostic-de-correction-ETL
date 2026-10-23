@@ -13,7 +13,7 @@ from autorepair_core.tenancy.models import Actor
 
 _OPEN_STATUSES = "('open', 'diagnosed', 'awaiting_validation')"
 _INCIDENT_COLUMNS = (
-    "id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, "
+    "id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, category, "
     "occurrences, created_at, updated_at"
 )
 
@@ -152,3 +152,10 @@ async def _existing_run(conn: Connection, pipeline_id: UUID, external_run_id: st
         incident_created=False,
         duplicate_run=True,
     )
+
+
+async def find_incident(
+    db: Database, tenant_id: UUID, user_id: UUID, incident_id: UUID
+) -> Incident | None:
+    async with db.tenant(tenant_id, user_id) as conn:
+        return await get_incident(conn, incident_id)

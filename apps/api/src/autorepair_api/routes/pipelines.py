@@ -1,11 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, require
-from autorepair_api.schemas import AgentSwitch, PipelineCreate, PipelineUpdate
+from autorepair_api.schemas import AgentSwitch, IncidentDetail, PipelineCreate, PipelineUpdate
 from autorepair_core import pipelines
+from autorepair_core.agent import diagnosis
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import Incident
 from autorepair_core.pipelines import Pipeline
@@ -92,3 +93,21 @@ async def list_incidents(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[Incident]:
     return await detection.list_incidents(db, tenant_id, identity.user_id, limit=limit)
+
+
+@router.get("/incidents/{incident_id}")
+async def get_incident(
+    tenant_id: UUID,
+    incident_id: UUID,
+    membership: ReadIncidents,
+    identity: IdentityDep,
+    db: DbDep,
+) -> IncidentDetail:
+    """Incident et dernier diagnostic : catégorie, cause en clair, confiance, preuves (F-13)."""
+    incident = await detection.find_incident(db, tenant_id, identity.user_id, incident_id)
+    if incident is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "incident introuvable")
+    return IncidentDetail(
+        incident=incident,
+        diagnosis=await diagnosis.latest_diagnosis(db, tenant_id, identity.user_id, incident_id),
+    )

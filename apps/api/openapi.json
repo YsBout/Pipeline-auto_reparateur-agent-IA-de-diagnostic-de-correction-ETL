@@ -1230,6 +1230,65 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}": {
+      "get": {
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Get Incident",
+        "description": "Incident et dernier diagnostic : catégorie, cause en clair, confiance, preuves (F-13).",
+        "operationId": "get_incident_v1_tenants__tenant_id__incidents__incident_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/events/runs": {
       "post": {
         "tags": [
@@ -1500,6 +1559,97 @@
         ],
         "title": "AutonomyLevel"
       },
+      "Category": {
+        "type": "string",
+        "enum": [
+          "schema",
+          "format",
+          "values",
+          "duplicates",
+          "encoding",
+          "constraint",
+          "unknown"
+        ],
+        "title": "Category"
+      },
+      "Diagnosis": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "subcategory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory"
+          },
+          "signature": {
+            "type": "string",
+            "title": "Signature"
+          },
+          "cause": {
+            "type": "string",
+            "title": "Cause"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Evidence"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "rules",
+              "llm"
+            ],
+            "title": "Method"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "subcategory",
+          "signature",
+          "cause",
+          "confidence",
+          "evidence",
+          "method",
+          "rule_id",
+          "created_at"
+        ],
+        "title": "Diagnosis"
+      },
       "Environment": {
         "type": "string",
         "enum": [
@@ -1658,6 +1808,17 @@
             ],
             "title": "Dataset"
           },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
           "occurrences": {
             "type": "integer",
             "title": "Occurrences"
@@ -1683,11 +1844,35 @@
           "traceback",
           "task_id",
           "dataset",
+          "category",
           "occurrences",
           "created_at",
           "updated_at"
         ],
         "title": "Incident"
+      },
+      "IncidentDetail": {
+        "properties": {
+          "incident": {
+            "$ref": "#/components/schemas/Incident"
+          },
+          "diagnosis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Diagnosis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident",
+          "diagnosis"
+        ],
+        "title": "IncidentDetail"
       },
       "IngestResult": {
         "properties": {

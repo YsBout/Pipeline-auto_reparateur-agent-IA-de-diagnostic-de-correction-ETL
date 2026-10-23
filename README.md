@@ -82,6 +82,22 @@ La CI (`.github/workflows`) exécute ruff, mypy, pytest, ESLint, tsc, Vitest et 
 
 L'API est versionnée sous `/v1`. Elle s'authentifie par un jeton Supabase Auth (`Authorization: Bearer …`) et sa documentation interactive est sur `/docs`. En local, `SUPABASE_JWT_SECRET` peut contenir le secret HS256 du projet ; sinon les jetons sont vérifiés par les clés publiques (JWKS) de `SUPABASE_URL`.
 
+## Brancher un orchestrateur (webhook générique)
+
+1. Créer un compte de service portant `events:ingest`, puis une clé (affichée une seule fois) :
+   `POST /v1/tenants/{id}/service-accounts` puis `POST /v1/tenants/{id}/service-accounts/{sa}/keys`.
+2. Pousser chaque run en échec :
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/events/runs \
+  -H "Authorization: Bearer ark_…" -H 'content-type: application/json' \
+  -d '{"pipeline": {"external_id": "orders_daily", "orchestrator": "airflow"},
+       "run": {"external_id": "manual__2026-10-23", "task_id": "load_orders"},
+       "logs": "…logs de la tâche…"}'
+```
+
+Avec Airflow, l'appel se place dans un `on_failure_callback` qui lit le log de la tâche. Le pipeline est enregistré au premier événement, avec le niveau d'autonomie 1. Un run déjà reçu est accepté sans effet, et les échecs répétés s'ajoutent à l'incident ouvert. Le worker qualifie ensuite l'incident : `GET /v1/tenants/{id}/incidents/{incident}` renvoie la catégorie, la cause en clair, la confiance et les preuves.
+
 ## Règles
 
 - Données synthétiques uniquement en développement et en préproduction, jamais de données clients.
