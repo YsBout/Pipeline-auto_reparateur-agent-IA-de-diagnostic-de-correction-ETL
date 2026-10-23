@@ -37,12 +37,28 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy packages/core/src apps/api/src apps/worker/src
+      - run: uv run mypy
       - run: uv run pytest
       - name: Schéma OpenAPI à jour
         run: |
           uv run python -m autorepair_api.openapi > apps/api/openapi.json
           git diff --exit-code apps/api/openapi.json
+
+  bench:
+    name: Banc d'injection de pannes (barrière de qualité)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run autorepair-bench --baseline bench/baseline.json --output bench-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-results
+          path: bench-results.json
 
   web:
     name: Web (eslint, tsc, vitest, build)

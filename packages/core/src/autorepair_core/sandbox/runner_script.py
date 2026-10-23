@@ -168,6 +168,20 @@ def run_job(job: dict[str, Any]) -> dict[str, Any]:
             checks.append(
                 _check("not_null", nulls == 0, f"{nulls} valeur(s) nulle(s) dans {column}")
             )
+        elif assertion["type"] == "unique_key":
+            keys = [c.strip().lower() for c in assertion["columns"].split(",")]
+            missing = [k for k in keys if k not in columns]
+            if missing:
+                checks.append(_check("unique_key", False, f"clé absente de la sortie : {missing}"))
+                continue
+            indexes = [columns.index(k) for k in keys]
+            seen = Counter(
+                json.dumps([row[i] for i in indexes], default=str) for row in after["rows"]
+            )
+            repeated = sum(n - 1 for n in seen.values() if n > 1)
+            checks.append(
+                _check("unique_key", repeated == 0, f"{repeated} doublon(s) sur la clé {keys}")
+            )
         elif assertion["type"] == "no_duplicate_rows":
             duplicates = sum(n - 1 for n in _multiset(after["rows"]).values() if n > 1)
             checks.append(

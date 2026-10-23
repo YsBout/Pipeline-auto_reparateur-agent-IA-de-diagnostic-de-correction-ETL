@@ -6,7 +6,7 @@ API_PORT ?= 8000
 WORKER_PORT ?= 8001
 
 .PHONY: help setup dev dev-api dev-worker dev-inngest dev-web db-start db-stop db-reset \
-	gen-api lint format typecheck test check
+	gen-api lint format typecheck test check bench bench-baseline
 
 help: ## Affiche cette aide
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -61,7 +61,7 @@ format: ## Formate le code Python
 	uv run ruff format .
 
 typecheck: ## mypy et tsc
-	uv run mypy packages/core/src apps/api/src apps/worker/src
+	uv run mypy
 	pnpm --filter @autorepair/web typecheck
 
 test: ## pytest et Vitest
@@ -69,3 +69,11 @@ test: ## pytest et Vitest
 	pnpm --filter @autorepair/web test
 
 check: lint typecheck test ## Tous les contrôles, comme la CI
+
+bench: ## Banc d'injection de pannes, comparé à la référence
+	uv run autorepair-bench --baseline bench/baseline.json
+
+bench-baseline: ## Met à jour la référence du banc (après une amélioration voulue)
+	uv run autorepair-bench --output bench/latest.json
+	python3 -c "import json; d=json.load(open('bench/latest.json')); d.pop('results'); open('bench/baseline.json','w').write(json.dumps(d, indent=2, ensure_ascii=False) + '\\n')"
+	rm bench/latest.json

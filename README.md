@@ -74,6 +74,7 @@ make check        # lint + types + tests (identique à la CI)
 make format       # formatage Python
 make gen-api      # après un changement d'API : régénère openapi.json et le client TypeScript
 make db-reset     # rejoue les migrations et le seed
+make bench        # banc d'injection de pannes (120 pannes), comparé à bench/baseline.json
 ```
 
 La CI (`.github/workflows`) exécute ruff, mypy, pytest, ESLint, tsc, Vitest et le build Next.js. Elle vérifie aussi que le schéma OpenAPI et le client TypeScript sont à jour, et lance Semgrep et gitleaks. Dependabot met à jour les dépendances uv, npm et GitHub Actions chaque semaine.

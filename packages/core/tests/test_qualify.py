@@ -264,3 +264,16 @@ def test_signature_ignores_values_but_not_category() -> None:
     )
     c = qualify(error_type="PostgresError", message='invalid input syntax for type numeric: "12,5"')
     assert a.signature == b.signature != c.signature
+
+
+def test_duplicate_key_columns_from_postgres_detail() -> None:
+    logs = (
+        'ERROR:  duplicate key value violates unique constraint "orders_pkey"\n'
+        "DETAIL:  Key (order_id, line_no)=(42, 1) already exists."
+    )
+    result = qualify(
+        error_type="PostgresError",
+        message='duplicate key value violates unique constraint "orders_pkey"',
+        logs=logs,
+    )
+    assert result.evidence["key_columns"] == "order_id,line_no"

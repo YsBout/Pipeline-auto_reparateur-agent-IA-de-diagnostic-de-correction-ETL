@@ -201,6 +201,8 @@ RULES: tuple[Rule, ...] = (
 # fmt: on
 
 _RENAME_HINT = re.compile(r"Perhaps you meant to reference the column \"(?P<suggestion>[^\"]+)\"")
+# PostgreSQL : « DETAIL:  Key (order_id, line)=(42, 1) already exists. »
+_DUPLICATE_KEY = re.compile(r"Key \((?P<columns>[^)]+)\)=\(.*\) already exists")
 
 UNKNOWN_CAUSE = (
     "Cause non reconnue par les règles déterministes ; une analyse par le modèle est nécessaire."
@@ -246,6 +248,13 @@ def qualify(
                 cause = (
                     "La colonne {column}{column2} a probablement été renommée en {suggestion} "
                     "dans la source."
+                )
+
+        if rule.category is Category.DUPLICATES:
+            key = _DUPLICATE_KEY.search("\n".join(filter(None, [message, traceback, logs])))
+            if key:
+                evidence["key_columns"] = ",".join(
+                    c.strip().strip('"') for c in key["columns"].split(",")
                 )
 
         return Qualification(

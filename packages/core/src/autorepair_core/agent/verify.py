@@ -15,8 +15,9 @@ from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.fixes.models import FixForm
 from autorepair_core.pipelines import agent_is_active
-from autorepair_core.sandbox.job import SampleTable, UnsupportedJobError, assertions_for, build_job
+from autorepair_core.sandbox.job import UnsupportedJobError, assertions_for, build_job
 from autorepair_core.sandbox.runners import SandboxRunner
+from autorepair_core.sandbox.samples import incident_samples
 from autorepair_core.tenancy import audit
 
 TestOutcome = Literal[
@@ -72,7 +73,7 @@ async def test_step(
             return TestResult(outcome="already_handled")
         if not await agent_is_active(conn, fix["pipeline_id"]):
             return TestResult(outcome="agent_paused")
-        tables = await _samples(conn, incident_id)
+        tables = await incident_samples(conn, incident_id)
 
     try:
         job = build_job(
@@ -126,26 +127,6 @@ async def latest_report(
         )
         row = await cur.fetchone()
     return None if row is None else TestReport.model_validate(row)
-
-
-async def _samples(conn: Connection, incident_id: UUID) -> dict[str, SampleTable]:
-    cur = await conn.execute(
-        """
-        select s.table_name, s.columns, s.rows
-        from app.run_samples s
-        where s.run_id = (
-          select r.id from app.runs r
-          where r.incident_id = %s
-            and exists (select 1 from app.run_samples x where x.run_id = r.id)
-          order by r.received_at desc limit 1
-        )
-        """,
-        (incident_id,),
-    )
-    return {
-        row["table_name"]: SampleTable(columns=row["columns"], rows=row["rows"])
-        for row in await cur.fetchall()
-    }
 
 
 async def _store(

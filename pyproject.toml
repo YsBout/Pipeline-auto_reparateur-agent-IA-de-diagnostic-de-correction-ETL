@@ -14,12 +14,14 @@ members = ["apps/api", "apps/worker", "packages/*"]
 autorepair-core = { workspace = true }
 autorepair-api = { workspace = true }
 autorepair-worker = { workspace = true }
+autorepair-bench = { workspace = true }
 
 [dependency-groups]
 dev = [
     "autorepair-core",
     "autorepair-api",
     "autorepair-worker",
+    "autorepair-bench",
     "httpx>=0.28",
     "mypy>=1.18",
     "pytest>=8.4",
@@ -36,7 +38,7 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["autorepair_core", "autorepair_api", "autorepair_worker"]
+known-first-party = ["autorepair_core", "autorepair_api", "autorepair_worker", "autorepair_bench"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "S105", "S106"]
@@ -45,8 +47,8 @@ known-first-party = ["autorepair_core", "autorepair_api", "autorepair_worker"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-mypy_path = ["packages/core/src", "apps/api/src", "apps/worker/src"]
-files = ["packages/core/src", "apps/api/src", "apps/worker/src"]
+mypy_path = ["packages/core/src", "apps/api/src", "apps/worker/src", "packages/bench/src"]
+files = ["packages/core/src", "apps/api/src", "apps/worker/src", "packages/bench/src"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
@@ -54,7 +56,7 @@ module = ["inngest", "inngest.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["packages/core/tests", "apps/api/tests", "apps/worker/tests"]
+testpaths = ["packages/core/tests", "packages/bench/tests", "apps/api/tests", "apps/worker/tests"]
 asyncio_mode = "auto"
 addopts = "--import-mode=importlib"
 pythonpath = ["packages/core/tests", "apps/api/tests"]

@@ -10,11 +10,12 @@ from autorepair_core.agent import memory
 from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.db import Database
 from autorepair_core.fixes import catalogue
-from autorepair_core.fixes.models import FixContext, FixProposal
+from autorepair_core.fixes.models import FixContext, FixProposal, context_from_samples
 from autorepair_core.fixes.repository import WorkspaceProvider
 from autorepair_core.fixes.service import Fix, record_proposal
 from autorepair_core.fixes.workspace import Workspace
 from autorepair_core.pipelines import AutonomyLevel, Pipeline, agent_is_active
+from autorepair_core.sandbox.samples import incident_samples
 from autorepair_core.tenancy import audit
 
 FixOutcome = Literal[
@@ -89,6 +90,10 @@ async def fix_step(
         if row["autonomy_level"] == AutonomyLevel.OBSERVATION:
             return FixResult(outcome="observation_only")
         pipeline = Pipeline.model_validate({**row, "id": row["pipeline_id"]})
+
+    if context is None:
+        async with db.tenant(tenant_id) as conn:
+            context = context_from_samples(await incident_samples(conn, incident_id))
 
     # Lecture du dépôt hors transaction : elle peut prendre du temps.
     workspace = await workspaces.load(tenant_id, pipeline)

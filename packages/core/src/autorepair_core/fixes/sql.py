@@ -134,6 +134,22 @@ def rename_edits(sql: str, trees: list[exp.Expr], old: str, new: str) -> list[Ed
     return edits
 
 
+def wrap_column_edits(sql: str, trees: list[exp.Expr], name: str, template: str) -> list[Edit]:
+    """Remplace chaque référence à la colonne par une expression (`template`, avec `{col}`),
+    en gardant le nom de la colonne de sortie quand elle est projetée sans alias."""
+    edits = []
+    for column in column_references(trees, name):
+        span = column_span(column)
+        if span is None:
+            continue
+        original = sql[span[0] : span[1]]
+        replacement = template.format(col=original)
+        if is_bare_projection(column):
+            replacement += f" as {sql[_span(column.this)[0] : _span(column.this)[1]]}"  # type: ignore[index]
+        edits.append(Edit(span[0], span[1], replacement))
+    return edits
+
+
 def _top_level(tokens: list[Token]) -> list[tuple[int, Token]]:
     depth, result = 0, []
     for token in tokens:

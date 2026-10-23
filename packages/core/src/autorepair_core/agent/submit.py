@@ -33,6 +33,7 @@ _CHECK_LABEL = {
     "no_row_lost": "Aucune ligne perdue",
     "not_null": "Plus aucune valeur nulle",
     "no_duplicate_rows": "Plus aucun doublon",
+    "unique_key": "Clé unique en sortie",
 }
 
 

@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "autorepair",
     "autorepair-api",
+    "autorepair-bench",
     "autorepair-core",
     "autorepair-worker",
 ]
@@ -102,6 +103,7 @@ source = { virtual = "." }
 [package.dev-dependencies]
 dev = [
     { name = "autorepair-api" },
+    { name = "autorepair-bench" },
     { name = "autorepair-core" },
     { name = "autorepair-worker" },
     { name = "duckdb" },
@@ -117,6 +119,7 @@ dev = [
 [package.metadata.requires-dev]
 dev = [
     { name = "autorepair-api", editable = "apps/api" },
+    { name = "autorepair-bench", editable = "packages/bench" },
     { name = "autorepair-core", editable = "packages/core" },
     { name = "autorepair-worker", editable = "apps/worker" },
     { name = "duckdb", specifier = ">=1.4" },
@@ -146,6 +149,21 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.120" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.38" },
+]
+
+[[package]]
+name = "autorepair-bench"
+version = "0.1.0"
+source = { editable = "packages/bench" }
+dependencies = [
+    { name = "autorepair-core" },
+    { name = "duckdb" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "autorepair-core", editable = "packages/core" },
+    { name = "duckdb", specifier = ">=1.4" },
 ]
 
 [[package]]

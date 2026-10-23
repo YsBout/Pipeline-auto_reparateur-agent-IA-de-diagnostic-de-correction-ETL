@@ -48,7 +48,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-11 | Diagnostic | Classification dans la taxonomie | 🟨 | 30 règles déterministes, 7 catégories, signature normalisée. Reste : repli LLM pour les cas inconnus |
 | F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ⬜ | |
 | F-13 | Diagnostic | Cause en langage clair + confiance + preuves | 🟨 | Cause, confiance et preuves issues des règles. Reste : explications par le LLM |
-| F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, conversion de format de date, cast de type, dédoublonnage, quarantaine des nulls ; chaque règle vérifiée par exécution DuckDB. Reste : filtrage des valeurs aberrantes, encodage |
+| F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, format de date (abstention si ambigu), format de nombre, cast de type, dédoublonnage, quarantaine des nulls. Reste : encodage (sandbox Python), valeurs aberrantes |
 | F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ⬜ | |
 | F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ✅ | Trois formes ; diff minimal sur le texte d'origine, Jinja dbt préservé |
 | F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | 🟨 | E2B retenu : micro-VM neuve, Internet coupé, image `sandbox/e2b.Dockerfile` ; exécuteur local en dev. Reste : construire le modèle E2B et l'essayer avec une vraie clé ; exécuter les correctifs Python |
@@ -97,7 +97,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
 | Analyse statique des correctifs générés | ⬜ | |
 | Intégration sandbox (E2B ou Modal) | 🟨 | E2B choisi ; script autonome DuckDB ; modèles dbt rendus et traduits en DuckDB par sqlglot avant envoi |
-| Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ⬜ | |
+| Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ✅ | `make bench` : 120 pannes, 6 catégories, 3 niveaux, sous-ensemble secret ; référence `bench/baseline.json`, barrière en CI |
 | Observabilité : Sentry, Langfuse, sonde de disponibilité | ⬜ | |
 | Interface Next.js (FR + EN) | 🟨 | Next.js 16 + Tailwind ; client TypeScript généré depuis l'OpenAPI ; i18n et shadcn/ui à ajouter |
 | Hébergement Vercel + workers | ⬜ | |
@@ -107,9 +107,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Critère | Cible | Mesure actuelle | État |
 | --- | --- | --- | --- |
 | Tests d'isolation tenants | 100 % verts, bloquants | 100 % en local (CI à exécuter) | 🟨 |
-| Taux de réparation (banc) | ≥ 70 % | — | ⬜ |
-| Diagnostic correct | ≥ 90 % | — | ⬜ |
-| Fausses corrections | ≤ 2 % | — | ⬜ |
+| Taux de réparation (banc) | ≥ 70 % | 59,2 % | 🟨 |
+| Diagnostic correct | ≥ 90 % | 100 % | ✅ |
+| Fausses corrections | ≤ 2 % | 0 % | ✅ |
 | Sorties LLM invalides | ≤ 1 % | — | ⬜ |
 | Temps moyen de correction | < 5 min | — | ⬜ |
 | Écriture prod non validée constatée | 0 | — | ⬜ |
@@ -143,6 +143,25 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 - Audit : chaînage par tenant calculé en base (déclencheur), modification et suppression refusées.
 - Jetons : Supabase Auth, vérifiés par JWKS ; HS256 accepté seulement si un secret est configuré.
 
+### Banc d'injection de pannes (référence du 23/10/2026)
+
+| Catégorie | Réparées | Fausses corrections | Arrêtées par la sandbox | Escaladées |
+| --- | --- | --- | --- | --- |
+| Schéma | 65 % | 0 % | 25 % | 10 % |
+| Format de date | 70 % | 0 % | 0 % | 30 % (ambiguës) |
+| Format de nombre | 100 % | 0 % | 0 % | 0 % |
+| Valeurs nulles ou aberrantes | 50 % | 0 % | 0 % | 50 % (aberrantes) |
+| Doublons | 70 % | 0 % | 30 % (même clé) | 0 % |
+| Encodage | 0 % | 0 % | 0 % | 100 % |
+| **Ensemble** | **59,2 %** | **0 %** | 9,2 % | 31,7 % |
+
+Le banc a révélé trois défauts, désormais corrigés :
+- les logs dbt enveloppés par Airflow n'étaient pas lus, d'où un diagnostic correct de 75 % seulement ;
+- une date ambiguë était devinée, ce qui donnait de fausses corrections ;
+- un doublon de clé passait le contrôle de lignes identiques.
+
+Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodage). Les valeurs aberrantes et les dates ambiguës relèvent volontairement de l'humain ou du LLM.
+
 ### Points ouverts connus
 
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
@@ -174,3 +193,4 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | 23/10/2026 | Agent, étape 5 : sandbox E2B (sans réseau) et exécuteur local, contrôles F-19, rapport de preuve F-20, échantillons reçus par le webhook. 166 tests Python. |
 | 23/10/2026 | Connecteur GitHub (F-06) et étapes 6 et 7 : risque, branche et Pull Request (F-22). Boucle complète testée de l'échec à la PR. 180 tests Python. |
 | 23/10/2026 | Validation et application (F-23, F-25) : webhook GitHub signé, approbation et rejet par l'API, vérification par le run suivant, retour arrière automatique par Pull Request, mémoire alimentée. 190 tests Python. |
+| 23/10/2026 | Banc d'injection de pannes (120 pannes) et barrière en CI ; règle de format de nombre ; abstention sur les dates ambiguës ; clé des doublons vérifiée en sandbox. Réparation 59,2 %, diagnostic 100 %, fausses corrections 0 %. 204 tests Python. |

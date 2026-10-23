@@ -115,7 +115,6 @@ def test_date_format_python_literal() -> None:
         'df["d"] = pd.to_datetime(df["d"], format="%d/%m/%Y")'
     )
     assert proposal.changes[0].after.splitlines()[1] == 'TAG = "%Y-%m-%d is ISO"'
-    assert not proposal.parameters["ambiguous"]
 
 
 def test_date_format_sql_runs() -> None:
@@ -136,16 +135,21 @@ def test_date_format_sql_runs() -> None:
     assert str(con.execute(duck).fetchall()[0][0]) == "2026-10-23"
 
 
-def test_ambiguous_date_lowers_confidence() -> None:
+def test_ambiguous_date_abstains_unless_the_sample_decides() -> None:
     assert infer_date_formats("01/02/2026") == ["%d/%m/%Y", "%m/%d/%Y"]
     workspace = Workspace({"load.py": 'datetime.strptime(v, "%Y-%m-%d")\n'})
-    proposal = catalogue.propose(
-        Problem("format", "date_format", {"value": "01/02/2026"}, 0.95), workspace
-    )
-    assert proposal is not None
-    assert proposal.parameters["ambiguous"] is True
-    assert proposal.confidence == pytest.approx(0.95 * 0.5)
-    assert any("ambiguë" in note for note in proposal.notes)
+    problem = Problem("format", "date_format", {"value": "01/02/2026"}, 0.95)
+
+    # Seule, la valeur se lit au 1er février ou au 2 janvier : deviner serait une fausse
+    # correction qui passe les tests.
+    assert catalogue.propose(problem, workspace) is None
+    all_ambiguous = FixContext(observed_values={"d": ("01/02/2026", "03/04/2026")})
+    assert catalogue.propose(problem, workspace, all_ambiguous) is None
+
+    # Une autre valeur de la colonne tranche : 25/12 ne se lit qu'en jour/mois.
+    decided = FixContext(observed_values={"d": ("01/02/2026", "25/12/2026")})
+    proposal = catalogue.propose(problem, workspace, decided)
+    assert proposal is not None and proposal.parameters["format"] == "%d/%m/%Y"
 
 
 def test_postgres_format_conversion() -> None:
@@ -246,3 +250,34 @@ def test_union_queries_are_left_alone() -> None:
 
 def test_unknown_problem_has_no_fix() -> None:
     assert catalogue.propose(Problem("unknown", None, {}, 0.0), dbt_workspace("select 1")) is None
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["12,50", "3,00"], ([], ",")),
+        (["1 234,50", "12,00"], ([" "], ",")),
+        (["1 234,50 €", "9,99 €"], ([" ", "€"], ",")),
+        (["1.234,50", "12,00"], (["."], ",")),
+        (["12.5", "3"], ([], None)),
+        (["12,5", "abc"], None),
+        (["1,234.50"], None),
+    ],
+)
+def test_number_normalization(values: list[str], expected: object) -> None:
+    assert catalogue.number_normalization(values) == expected
+
+
+def test_number_format_runs() -> None:
+    model = "select\n    order_id,\n    amount\nfrom {{ ref('stg') }}\nwhere amount > 0\n"
+    problem = Problem("format", "number_format", {"value": "1 234,50", "type": "numeric"}, 0.95)
+    context = FixContext(observed_values={"amount": ("1 234,50", "12,00")})
+
+    proposal = catalogue.propose(problem, dbt_workspace(model), context)
+
+    assert proposal is not None and proposal.rule_id == "fix.convert_number_format"
+    patched = proposal.changes[0].after
+    assert "    cast(replace(replace(amount, ' ', ''), ',', '.') as numeric) as amount\n" in patched
+    setup = "create table stg as select * from (values (1, '1 234,50'), (2, '12,00')) t(order_id, amount)"
+    rows = run(patched, setup)
+    assert isinstance(rows, list) and [float(r[1]) for r in rows[1:]] == [1234.5, 12.0]

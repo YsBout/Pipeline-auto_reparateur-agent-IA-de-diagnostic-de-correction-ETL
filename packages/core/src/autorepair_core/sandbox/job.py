@@ -134,5 +134,8 @@ def assertions_for(
     if (category, subcategory) == ("values", "null") and evidence.get("column"):
         return [{"type": "not_null", "column": str(evidence["column"]).split(".")[-1]}]
     if category == "duplicates":
+        if evidence.get("key_columns"):
+            # La contrainte porte sur une clé : des lignes distinctes de même clé restent fautives.
+            return [{"type": "unique_key", "columns": str(evidence["key_columns"])}]
         return [{"type": "no_duplicate_rows"}]
     return []

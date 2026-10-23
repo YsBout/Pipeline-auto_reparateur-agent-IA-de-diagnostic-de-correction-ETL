@@ -48,7 +48,13 @@ class ExtractedError:
 
 
 def _strip_prefix(line: str) -> str:
-    return _LOG_PREFIX.sub("", line, count=1).rstrip()
+    """Retire les préfixes empilés : Airflow enveloppe les logs de dbt, qui ont les leurs."""
+    for _ in range(5):
+        stripped = _LOG_PREFIX.sub("", line, count=1)
+        if stripped == line:
+            break
+        line = stripped
+    return line.rstrip()
 
 
 def _last_python_exception(lines: list[str]) -> tuple[str, str, str] | None:
