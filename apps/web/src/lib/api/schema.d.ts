@@ -925,6 +925,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Policy */
+        get: operations["get_policy_v1_tenants__tenant_id__policy_get"];
+        /**
+         * Update Policy
+         * @description Seuil de confiance et rayon d'impact au-delà desquels un correctif n'est pas soumis,
+         *     colonnes sensibles, conservation des échantillons et durées de conservation raccourcies.
+         *     Action sensible : authentification récente exigée.
+         */
+        put: operations["update_policy_v1_tenants__tenant_id__policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/data-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Data
+         * @description Toutes les données du tenant, une ligne JSON par enregistrement, sans secrets.
+         *     Réservé au propriétaire, authentification récente exigée, export journalisé.
+         */
+        get: operations["export_data_v1_tenants__tenant_id__data_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Deletion
+         * @description Programme l'effacement des données dans 7 jours (annulable) et met l'agent en pause.
+         *     Le journal d'audit est conservé 5 ans.
+         */
+        post: operations["request_deletion_v1_tenants__tenant_id__deletion_post"];
+        /**
+         * Cancel Deletion
+         * @description Annule la suppression programmée. L'agent reste en pause jusqu'à sa relance.
+         */
+        delete: operations["cancel_deletion_v1_tenants__tenant_id__deletion_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1198,6 +1267,18 @@ export interface components {
             llm_calls: number;
             /** Llm Cost */
             llm_cost: number;
+        };
+        /** DeletionRequest */
+        DeletionRequest: {
+            /** Confirm Slug */
+            confirm_slug: string;
+        };
+        /** DeletionStatus */
+        DeletionStatus: {
+            /** Requested At */
+            requested_at: string | null;
+            /** Scheduled For */
+            scheduled_for: string | null;
         };
         /** Delivery */
         Delivery: {
@@ -1640,7 +1721,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "tenant:delete" | "users:manage" | "connectors:manage" | "llm:manage" | "policies:manage" | "fixes:approve" | "diagnostics:run" | "incidents:read" | "metrics:read" | "audit:read" | "audit:export" | "events:ingest";
+        Permission: "tenant:delete" | "data:export" | "users:manage" | "connectors:manage" | "llm:manage" | "policies:manage" | "fixes:approve" | "diagnostics:run" | "incidents:read" | "metrics:read" | "audit:read" | "audit:export" | "events:ingest";
         /** Pipeline */
         Pipeline: {
             /**
@@ -1719,6 +1800,41 @@ export interface components {
             autonomy_level?: components["schemas"]["AutonomyLevel"] | null;
             /** Agent Paused */
             agent_paused?: boolean | null;
+        };
+        /** Policy */
+        Policy: {
+            /**
+             * Min Fix Confidence
+             * @default 0
+             */
+            min_fix_confidence: number;
+            /**
+             * Max Changed Files
+             * @default 10
+             */
+            max_changed_files: number;
+            /** Sensitive Columns */
+            sensitive_columns?: string[];
+            /**
+             * Keep Samples
+             * @default false
+             */
+            keep_samples: boolean;
+            /**
+             * Runs Retention Days
+             * @default 90
+             */
+            runs_retention_days: number;
+            /**
+             * Samples Retention Days
+             * @default 30
+             */
+            samples_retention_days: number;
+            /**
+             * Incidents Retention Days
+             * @default 730
+             */
+            incidents_retention_days: number;
         };
         /** Profile */
         Profile: {
@@ -1969,15 +2085,12 @@ export interface components {
             /** Slug */
             slug: string;
             /**
-             * Plan
-             * @enum {string}
-             */
-            plan: "free" | "pro" | "pilot";
-            /**
              * Agent Paused
              * @default false
              */
             agent_paused: boolean;
+            /** Deletion Scheduled For */
+            deletion_scheduled_for?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3930,6 +4043,167 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Delivery"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_policy_v1_tenants__tenant_id__policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_policy_v1_tenants__tenant_id__policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Policy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_data_v1_tenants__tenant_id__data_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_deletion_v1_tenants__tenant_id__deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_deletion_v1_tenants__tenant_id__deletion_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

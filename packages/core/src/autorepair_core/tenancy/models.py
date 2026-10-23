@@ -6,7 +6,6 @@ from pydantic import BaseModel
 
 from autorepair_core.tenancy.permissions import Permission
 
-Plan = Literal["free", "pro", "pilot"]
 ActorType = Literal["user", "service_account", "system"]
 
 
@@ -20,8 +19,9 @@ class Tenant(BaseModel):
     id: UUID
     name: str
     slug: str
-    plan: Plan
     agent_paused: bool = False
+    # Suppression programmée par le propriétaire (F-38), annulable jusqu'à cette date.
+    deletion_scheduled_for: datetime | None = None
     created_at: datetime
 
 

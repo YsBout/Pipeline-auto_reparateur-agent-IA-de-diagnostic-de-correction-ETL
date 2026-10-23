@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from autorepair_api import errors
 from autorepair_api.auth import TokenVerifier
 from autorepair_api.routes import (
+    administration,
     connectors,
     events,
     git,
@@ -100,6 +101,7 @@ def create_app(
     app.include_router(notifications.router, prefix="/v1")
     app.include_router(validations.router, prefix="/v1")
     app.include_router(webhooks.router, prefix="/v1")
+    app.include_router(administration.router, prefix="/v1")
     return app
 
 

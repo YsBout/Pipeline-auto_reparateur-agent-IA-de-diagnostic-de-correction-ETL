@@ -7,7 +7,7 @@ schéma, et un correctif généré passe l'analyse statique avant la sandbox.
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import PurePosixPath
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -84,10 +84,12 @@ def _error_payload(
 
 
 def qualification_payload(
-    error: dict[str, str | None], tables: dict[str, SampleTable]
+    error: dict[str, str | None],
+    tables: dict[str, SampleTable],
+    sensitive_columns: Sequence[str] = (),
 ) -> Callable[[PrivacyLevel], dict[str, Any]]:
     def build(level: PrivacyLevel) -> dict[str, Any]:
-        masker = Masker()
+        masker = Masker(sensitive_columns)
         return {
             "erreur": _error_payload(level, masker, error),
             "echantillon": _sample_payload(tables, level, masker),
@@ -102,12 +104,13 @@ async def llm_qualify(
     incident_id: UUID,
     error: dict[str, str | None],
     tables: dict[str, SampleTable],
+    sensitive_columns: Sequence[str] = (),
 ) -> tuple[LLMQualification, UUID] | None:
     result = await gateway.structured(
         tenant_id,
         "qualification",
         instructions=QUALIFY_INSTRUCTIONS,
-        payload=qualification_payload(error, tables),
+        payload=qualification_payload(error, tables, sensitive_columns),
         schema=LLMQualification,
         incident_id=incident_id,
     )
@@ -152,13 +155,14 @@ async def llm_fix(
     workspace: Workspace,
     tables: dict[str, SampleTable],
     feedback: list[str] | None = None,
+    sensitive_columns: Sequence[str] = (),
 ) -> FixProposal | None:
     files = relevant_files(problem, workspace)
     if not files:
         return None
 
     def build(level: PrivacyLevel) -> dict[str, Any]:
-        masker = Masker()
+        masker = Masker(sensitive_columns)
         return {
             "diagnostic": {
                 "categorie": problem.category,

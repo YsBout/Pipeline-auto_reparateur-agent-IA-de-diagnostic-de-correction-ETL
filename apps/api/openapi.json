@@ -3234,6 +3234,257 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant_id}/policy": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Get Policy",
+        "operationId": "get_policy_v1_tenants__tenant_id__policy_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Update Policy",
+        "description": "Seuil de confiance et rayon d'impact au-delà desquels un correctif n'est pas soumis,\ncolonnes sensibles, conservation des échantillons et durées de conservation raccourcies.\nAction sensible : authentification récente exigée.",
+        "operationId": "update_policy_v1_tenants__tenant_id__policy_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/data-export": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Export Data",
+        "description": "Toutes les données du tenant, une ligne JSON par enregistrement, sans secrets.\nRéservé au propriétaire, authentification récente exigée, export journalisé.",
+        "operationId": "export_data_v1_tenants__tenant_id__data_export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/deletion": {
+      "post": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Request Deletion",
+        "description": "Programme l'effacement des données dans 7 jours (annulable) et met l'agent en pause.\nLe journal d'audit est conservé 5 ans.",
+        "operationId": "request_deletion_v1_tenants__tenant_id__deletion_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Cancel Deletion",
+        "description": "Annule la suppression programmée. L'agent reste en pause jusqu'à sa relance.",
+        "operationId": "cancel_deletion_v1_tenants__tenant_id__deletion_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3921,6 +4172,53 @@
           "llm_cost"
         ],
         "title": "Dashboard"
+      },
+      "DeletionRequest": {
+        "properties": {
+          "confirm_slug": {
+            "type": "string",
+            "title": "Confirm Slug"
+          }
+        },
+        "type": "object",
+        "required": [
+          "confirm_slug"
+        ],
+        "title": "DeletionRequest"
+      },
+      "DeletionStatus": {
+        "properties": {
+          "requested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requested_at",
+          "scheduled_for"
+        ],
+        "title": "DeletionStatus"
       },
       "Delivery": {
         "properties": {
@@ -5060,6 +5358,7 @@
         "type": "string",
         "enum": [
           "tenant:delete",
+          "data:export",
           "users:manage",
           "connectors:manage",
           "llm:manage",
@@ -5306,6 +5605,62 @@
         },
         "type": "object",
         "title": "PipelineUpdate"
+      },
+      "Policy": {
+        "properties": {
+          "min_fix_confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Min Fix Confidence",
+            "default": 0.0
+          },
+          "max_changed_files": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Changed Files",
+            "default": 10
+          },
+          "sensitive_columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Sensitive Columns"
+          },
+          "keep_samples": {
+            "type": "boolean",
+            "title": "Keep Samples",
+            "default": false
+          },
+          "runs_retention_days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Runs Retention Days",
+            "default": 90
+          },
+          "samples_retention_days": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Samples Retention Days",
+            "default": 30
+          },
+          "incidents_retention_days": {
+            "type": "integer",
+            "maximum": 730.0,
+            "minimum": 30.0,
+            "title": "Incidents Retention Days",
+            "default": 730
+          }
+        },
+        "type": "object",
+        "title": "Policy"
       },
       "Profile": {
         "properties": {
@@ -5948,19 +6303,22 @@
             "type": "string",
             "title": "Slug"
           },
-          "plan": {
-            "type": "string",
-            "enum": [
-              "free",
-              "pro",
-              "pilot"
-            ],
-            "title": "Plan"
-          },
           "agent_paused": {
             "type": "boolean",
             "title": "Agent Paused",
             "default": false
+          },
+          "deletion_scheduled_for": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deletion Scheduled For"
           },
           "created_at": {
             "type": "string",
@@ -5973,7 +6331,6 @@
           "id",
           "name",
           "slug",
-          "plan",
           "created_at"
         ],
         "title": "Tenant"

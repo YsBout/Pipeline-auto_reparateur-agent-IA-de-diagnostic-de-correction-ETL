@@ -6,7 +6,7 @@ from uuid import UUID
 
 import inngest
 
-from autorepair_core import metrics
+from autorepair_core import administration, metrics
 from autorepair_core.agent import diagnosis, repair, submit, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.airflow import AirflowError
@@ -284,6 +284,19 @@ async def purge_expired_data(ctx: inngest.Context) -> dict[str, int]:
 
 
 @inngest_client.create_function(
+    fn_id="erase-deleted-tenants",
+    trigger=inngest.TriggerCron(cron="47 3 * * *"),
+)
+async def erase_deleted_tenants(ctx: inngest.Context) -> dict[str, int]:
+    """Efface les tenants dont la suppression programmée est arrivée à terme (F-38)."""
+
+    async def erase() -> list[str]:
+        return [str(t) for t in await administration.erase_due_tenants(state.get().db)]
+
+    return {"effaces": len(await ctx.step.run("effacer", erase))}
+
+
+@inngest_client.create_function(
     fn_id="resume-stalled-incidents",
     trigger=inngest.TriggerCron(cron="*/5 * * * *"),
 )
@@ -317,5 +330,6 @@ functions = [
     dispatch_notifications,
     dispatch_webhooks,
     purge_expired_data,
+    erase_deleted_tenants,
     resume_stalled_incidents,
 ]

@@ -29,6 +29,8 @@ RULES: dict[str, tuple[Severity, str]] = {
     "llm.budget_warning": ("warning", "Budget LLM consommé à 80 %"),
     "agent.paused": ("warning", "Agent mis en pause"),
     "webhook.suspended": ("warning", "Webhook sortant suspendu après un jour d'échecs"),
+    "fix.held_by_policy": ("warning", "Correctif retenu par la politique du tenant"),
+    "tenant.deletion_requested": ("critical", "Suppression du tenant programmée"),
 }
 
 
@@ -173,6 +175,13 @@ def render(
         lines.append(
             f"Connecteur : {data.get('name')}"
             + (f" — {data['error']}" if data.get("error") else "")
+        )
+    if action == "fix.held_by_policy":
+        lines.extend(f"- {reason}" for reason in data.get("reasons", []))
+    if action == "tenant.deletion_requested":
+        lines.append(
+            f"Toutes les données seront effacées le {data.get('scheduled_for', '?')[:10]}, "
+            "sauf annulation par le propriétaire."
         )
     if action == "webhook.suspended":
         lines.append(f"Dernière erreur : {data.get('error')}")

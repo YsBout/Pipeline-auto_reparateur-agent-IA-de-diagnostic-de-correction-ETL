@@ -43,6 +43,7 @@ EVENTS = (
     "fix.rejected",
     "fix.verification_failed",
     "fix.rollback_proposed",
+    "fix.held_by_policy",
     "connector.unhealthy",
     "connector.recovered",
 )
@@ -109,9 +110,15 @@ def check_url(url: str) -> str:
         if parts.hostname == "localhost" or parts.hostname.endswith(".localhost"):
             raise WebhookError("adresse interne refusée") from None
     else:
-        if not address.is_global:
+        # `is_global` est une propriété d'ipaddress, pas une méthode.
+        if not address.is_global:  # nosemgrep: is-function-without-parentheses
             raise WebhookError("adresse interne refusée")
     return url
+
+
+def _is_public(address: str) -> bool:
+    # `is_global` est une propriété d'ipaddress, pas une méthode.
+    return ipaddress.ip_address(address).is_global  # nosemgrep: is-function-without-parentheses
 
 
 async def system_resolver(host: str) -> list[str]:
@@ -126,7 +133,7 @@ async def ensure_public(url: str, resolver: Resolver) -> None:
         addresses = await resolver(host)
     except OSError as exc:
         raise WebhookError(f"nom introuvable : {host}") from exc
-    if not addresses or any(not ipaddress.ip_address(a).is_global for a in addresses):
+    if not addresses or not all(_is_public(a) for a in addresses):
         raise WebhookError("adresse interne refusée")
 
 

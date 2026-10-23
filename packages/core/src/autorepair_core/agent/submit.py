@@ -10,6 +10,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from autorepair_core.administration import policy_for
 from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.db import Database
 from autorepair_core.fixes.workspace import FileChange
@@ -20,7 +21,12 @@ from autorepair_core.tenancy import audit
 
 RiskLevel = Literal["low", "medium", "high"]
 SubmitOutcome = Literal[
-    "submitted", "not_tested", "already_handled", "agent_paused", "no_git_connection"
+    "submitted",
+    "not_tested",
+    "already_handled",
+    "agent_paused",
+    "no_git_connection",
+    "held_by_policy",
 ]
 
 _CHECK_MARK = {True: "✅", False: "❌", None: "non évalué"}
@@ -186,6 +192,7 @@ async def submit_step(
             return SubmitResult(outcome="already_handled")
         if not await agent_is_active(conn, fix["pipeline_id"]):
             return SubmitResult(outcome="agent_paused")
+        policy = await policy_for(conn)
 
     checks = fix["checks"] or []
     risk = assess_risk(
@@ -194,6 +201,29 @@ async def submit_step(
         checks=checks,
         changes=fix["changes"],
     )
+    held = [
+        reason
+        for reason, broken in (
+            (
+                f"confiance {risk.confidence:.0%} sous le seuil du tenant "
+                f"({policy.min_fix_confidence:.0%})",
+                risk.confidence < policy.min_fix_confidence,
+            ),
+            (
+                f"{len(risk.files)} fichiers modifiés, au-delà de la limite du tenant "
+                f"({policy.max_changed_files})",
+                len(risk.files) > policy.max_changed_files,
+            ),
+        )
+        if broken
+    ]
+    if held:
+        # La politique du tenant l'emporte : pas de Pull Request, un humain reprend la main.
+        async with db.tenant(tenant_id) as conn:
+            await audit.record(
+                conn, AGENT, "fix.held_by_policy", "fix", fix["id"], {"reasons": held}
+            )
+        return SubmitResult(outcome="held_by_policy", risk=risk)
     if not fix["repository"] or not fix["base_branch"] or not fix["base_revision"]:
         return SubmitResult(outcome="no_git_connection", risk=risk)
 

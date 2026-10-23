@@ -7,6 +7,7 @@ from uuid import UUID
 from psycopg import errors
 from pydantic import BaseModel
 
+from autorepair_core.administration import policy_for
 from autorepair_core.agent import memory
 from autorepair_core.agent.assist import llm_fix
 from autorepair_core.agent.diagnosis import AGENT
@@ -122,6 +123,7 @@ async def fix_step(
         pipeline = Pipeline.model_validate({**row, "id": row["pipeline_id"]})
         tables = await incident_samples(conn, incident_id)
         files = await incident_files(conn, incident_id)
+        policy = await policy_for(conn)
         feedback = await _feedback(conn, previous["id"], previous["summary"]) if previous else None
     # Lecture du dépôt hors transaction : elle peut prendre du temps.
     workspace = await workspaces.load(tenant_id, pipeline)
@@ -160,6 +162,7 @@ async def fix_step(
                 workspace=workspace,
                 tables=tables,
                 feedback=feedback,
+                sensitive_columns=policy.sensitive_columns,
             )
             if proposal is None and attempt > 1:
                 return FixResult(outcome="no_llm_fix")
