@@ -39,7 +39,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | ID | Module | Exigence | État | PR / notes |
 | --- | --- | --- | --- | --- |
 | F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` : profil, tenants, rôles intégrés, membres, invitations. Reste : interface web, envoi de l'invitation par e-mail, rôles personnalisés |
-| F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ⬜ | |
+| F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
 | F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ⬜ | |
@@ -57,7 +57,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ⬜ | |
 | F-22 | Validation | Branche + Pull Request automatiques | ✅ | Branche `autorepair/incident-…`, commit sur la révision analysée, PR avec diagnostic, preuve de test et risque |
 | F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | 🟨 | API (`…/approve`, `…/reject` avec commentaire obligatoire) et GitHub (fusion ou fermeture) ; une seule décision par correctif. Reste : écrans, e-mail |
-| F-25 | Validation | Fusion, relance, vérification, retour arrière auto | 🟨 | Fusion, vérification par le run suivant, PR de retour arrière si le même échec revient, mémoire alimentée, échantillons supprimés. Reste : relance du pipeline (connecteur Airflow F-03) |
+| F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ✅ | Fusion, relance du DAG (Airflow), vérification par le run, PR de retour arrière si le même échec revient, mémoire alimentée, échantillons supprimés |
 | F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
 | F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Reste : embeddings (couche LLM) |
@@ -169,7 +169,7 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
 - L'App GitHub reste à créer chez GitHub (identifiants dans `.env`) et à essayer sur un vrai dépôt : le client est testé contre un faux GitHub. Sans App configurée, le worker lit un dossier local (`DEV_WORKSPACES_DIR`) et ne soumet rien.
-- La relance du pipeline après fusion attend le connecteur d'orchestrateur (F-03) : en attendant, la vérification se fait au prochain run signalé.
+- Sans connecteur d'orchestrateur (webhook générique seul), la vérification attend le prochain run signalé.
 - L'état « en vérification » complète les états d'incident du chapitre 7 : correctif fusionné, run réussi attendu.
 - Les échantillons arrivent pour l'instant avec le webhook (`samples`), en attendant les connecteurs de sources (F-07). Ils sont supprimés à la clôture de l'incident.
 - Sans échantillon, ou pour un correctif Python, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
@@ -198,3 +198,4 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 | 23/10/2026 | Validation et application (F-23, F-25) : webhook GitHub signé, approbation et rejet par l'API, vérification par le run suivant, retour arrière automatique par Pull Request, mémoire alimentée. 190 tests Python. |
 | 23/10/2026 | Banc d'injection de pannes (120 pannes) et barrière en CI ; règle de format de nombre ; abstention sur les dates ambiguës ; clé des doublons vérifiée en sandbox. Réparation 59,2 %, diagnostic 100 %, fausses corrections 0 %. 204 tests Python. |
 | 23/10/2026 | Couche LLM : masquage (F-12), profils du client et passerelle LiteLLM (chapitre 5), analyse statique, qualification et correctifs par le LLM (F-15) avec 3 tentatives et escalade. 272 tests Python. |
+| 23/10/2026 | Connecteurs : socle commun (secrets, santé) et Airflow (F-03) : scrutation des runs, tâches et logs, relance après fusion (F-25). 278 tests Python. |

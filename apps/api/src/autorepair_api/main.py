@@ -9,7 +9,16 @@ from pydantic import BaseModel
 
 from autorepair_api import errors
 from autorepair_api.auth import TokenVerifier
-from autorepair_api.routes import events, git, llm, me, pipelines, service_accounts, tenants
+from autorepair_api.routes import (
+    connectors,
+    events,
+    git,
+    llm,
+    me,
+    pipelines,
+    service_accounts,
+    tenants,
+)
 from autorepair_core import Environment, Settings, get_settings
 from autorepair_core.db import Database
 from autorepair_core.events import EventPublisher, InngestPublisher, make_inngest_client
@@ -84,6 +93,7 @@ def create_app(
     app.include_router(events.router, prefix="/v1")
     app.include_router(git.router, prefix="/v1")
     app.include_router(llm.router, prefix="/v1")
+    app.include_router(connectors.router, prefix="/v1")
     return app
 
 

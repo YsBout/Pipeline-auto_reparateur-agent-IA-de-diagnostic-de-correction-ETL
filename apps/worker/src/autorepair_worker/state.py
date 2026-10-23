@@ -7,6 +7,7 @@ from autorepair_core.db import Database
 from autorepair_core.fixes.repository import WorkspaceProvider
 from autorepair_core.llm.gateway import Gateway
 from autorepair_core.sandbox.runners import SandboxRunner
+from autorepair_core.secrets import SecretStore
 
 
 @dataclass
@@ -16,6 +17,7 @@ class Resources:
     sandbox: SandboxRunner
     submitter: Submitter | None = None
     gateway: Gateway | None = None
+    secrets: SecretStore | None = None
 
 
 _resources: Resources | None = None

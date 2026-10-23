@@ -38,16 +38,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     else:
         workspaces = NoRepository()
     try:
-        # Sans coffre de secrets, pas de clé LLM : l'agent reste en mode déterministe.
-        gateway: Gateway | None = Gateway(
-            db, SecretStore(db, key_provider_from_settings(settings)), LiteLLMClient()
-        )
+        secrets: SecretStore | None = SecretStore(db, key_provider_from_settings(settings))
     except RuntimeError:
-        gateway = None
+        secrets = None
+    # Sans coffre de secrets, ni clé LLM ni connecteur : l'agent reste en mode déterministe.
+    gateway = Gateway(db, secrets, LiteLLMClient()) if secrets is not None else None
     state.set_resources(
         state.Resources(
             db=db,
             gateway=gateway,
+            secrets=secrets,
             workspaces=workspaces,
             sandbox=runner_from_settings(settings),
             submitter=GitHubSubmitter(db, github) if github is not None else None,

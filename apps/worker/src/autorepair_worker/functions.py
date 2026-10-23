@@ -7,7 +7,10 @@ from uuid import UUID
 import inngest
 
 from autorepair_core.agent import diagnosis, repair, submit, verify
-from autorepair_core.events import FIX_ROLLBACK, INCIDENT_OPENED
+from autorepair_core.connectors import service as connectors
+from autorepair_core.connectors.airflow import AirflowError
+from autorepair_core.detection.models import IngestResult
+from autorepair_core.events import FIX_APPLIED, FIX_ROLLBACK, INCIDENT_OPENED
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
 
@@ -128,6 +131,85 @@ async def rollback_fix(ctx: inngest.Context) -> dict[str, Any]:
 
 
 @inngest_client.create_function(
+    fn_id="relaunch-pipeline",
+    trigger=inngest.TriggerEvent(event=FIX_APPLIED),
+    retries=3,
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.fix_id")],
+)
+async def relaunch_pipeline(ctx: inngest.Context) -> dict[str, Any]:
+    """Après fusion d'un correctif, relance le pipeline : son run vérifie la réparation (F-25)."""
+    try:
+        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
+        fix_id = UUID(str(ctx.event.data["fix_id"]))
+    except (KeyError, ValueError) as exc:
+        raise inngest.NonRetriableError("événement de relance mal formé") from exc
+
+    async def relaunch() -> dict[str, Any]:
+        resources = state.get()
+        if resources.secrets is None:
+            return {"outcome": "no_connector"}
+        result = await connectors.relaunch_after_fix(
+            resources.db, resources.secrets, tenant_id, fix_id
+        )
+        return result.model_dump(mode="json")
+
+    return await ctx.step.run("relancer", relaunch)
+
+
+def _follow_ups(tenant_id: UUID, results: list[IngestResult]) -> list[inngest.Event]:
+    """Mêmes suites qu'après le webhook : incident ouvert, retour arrière à proposer."""
+    events = [
+        inngest.Event(
+            name=INCIDENT_OPENED,
+            data={"tenant_id": str(tenant_id), "incident_id": str(r.incident_id)},
+        )
+        for r in results
+        if r.incident_created and r.incident_id is not None
+    ]
+    events += [
+        inngest.Event(name=FIX_ROLLBACK, data={"tenant_id": str(tenant_id), "fix_id": str(f)})
+        for r in results
+        for f in r.rollback_fixes
+    ]
+    return events
+
+
+@inngest_client.create_function(
+    fn_id="poll-airflow",
+    trigger=inngest.TriggerCron(cron="*/2 * * * *"),
+)
+async def poll_airflow(ctx: inngest.Context) -> dict[str, Any]:
+    """Scrutation des orchestrateurs Airflow (F-03) : runs terminés, tâches et logs."""
+
+    async def poll() -> dict[str, Any]:
+        resources = state.get()
+        if resources.secrets is None:
+            return {"connecteurs": 0, "evenements": []}
+        follow_ups: list[dict[str, Any]] = []
+        errors = 0
+        targets = await connectors.connectors_to_poll(resources.db, "airflow")
+        for tenant_id, connector_id in targets:
+            try:
+                results = await connectors.poll_airflow(
+                    resources.db, resources.secrets, tenant_id, connector_id
+                )
+            except AirflowError:
+                errors += 1  # état du connecteur mis à jour : le client est prévenu
+                continue
+            follow_ups += [
+                {"name": e.name, "data": e.data} for e in _follow_ups(tenant_id, results)
+            ]
+        return {"connecteurs": len(targets), "erreurs": errors, "evenements": follow_ups}
+
+    polled = await ctx.step.run("scruter", poll)
+    if polled["evenements"]:
+        await ctx.step.send_event(
+            "suites", [inngest.Event(name=e["name"], data=e["data"]) for e in polled["evenements"]]
+        )
+    return {"connecteurs": polled["connecteurs"], "erreurs": polled.get("erreurs", 0)}
+
+
+@inngest_client.create_function(
     fn_id="resume-stalled-incidents",
     trigger=inngest.TriggerCron(cron="*/5 * * * *"),
 )
@@ -152,4 +234,11 @@ async def resume_stalled_incidents(ctx: inngest.Context) -> dict[str, Any]:
     return {"relances": len(stalled)}
 
 
-functions = [ping, handle_incident, rollback_fix, resume_stalled_incidents]
+functions = [
+    ping,
+    handle_incident,
+    rollback_fix,
+    relaunch_pipeline,
+    poll_airflow,
+    resume_stalled_incidents,
+]

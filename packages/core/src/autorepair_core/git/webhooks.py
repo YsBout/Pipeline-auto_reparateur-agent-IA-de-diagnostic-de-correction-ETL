@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 from typing import Any, Literal
+from uuid import UUID
 
 from autorepair_core.db import Database
 from autorepair_core.tenancy import audit
@@ -23,14 +24,22 @@ def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
 
 
 async def handle(db: Database, event: str, payload: dict[str, Any]) -> Handled:
+    result, _ = await handle_with_fix(db, event, payload)
+    return result
+
+
+async def handle_with_fix(
+    db: Database, event: str, payload: dict[str, Any]
+) -> tuple[Handled, tuple[UUID, UUID] | None]:
+    """Comme `handle`, avec le tenant et le correctif concernés (pour la relance)."""
     if event == "installation" and payload.get("action") == "deleted":
         async with db.anonymous() as conn:
             await conn.execute(
                 "select app.forget_github_installation(%s)", (int(payload["installation"]["id"]),)
             )
-        return "uninstalled"
+        return "uninstalled", None
     if event != "pull_request" or payload.get("action") != "closed":
-        return "ignored"
+        return "ignored", None
 
     pull = payload["pull_request"]
     async with db.anonymous() as conn:
@@ -45,7 +54,7 @@ async def handle(db: Database, event: str, payload: dict[str, Any]) -> Handled:
         )
         match = await cur.fetchone()
     if match is None:
-        return "unknown_pull_request"
+        return "unknown_pull_request", None
 
     login = str((pull.get("merged_by") or payload.get("sender") or {}).get("login", "inconnu"))
     async with db.tenant(match["tenant_id"]) as conn:
@@ -59,13 +68,13 @@ async def handle(db: Database, event: str, payload: dict[str, Any]) -> Handled:
                     match["fix_id"],
                     {"login": login},
                 )
-                return "revert_merged"
-            return "ignored"
+                return "revert_merged", None
+            return "ignored", None
         if pull.get("merged"):
             await record_decision(
                 conn, match["fix_id"], "approved", channel="github", actor_login=login
             )
-            return "approved"
+            return "approved", (match["tenant_id"], match["fix_id"])
         await record_decision(
             conn,
             match["fix_id"],
@@ -74,4 +83,4 @@ async def handle(db: Database, event: str, payload: dict[str, Any]) -> Handled:
             actor_login=login,
             comment=f"Pull Request fermée sans fusion par {login}.",
         )
-        return "rejected"
+        return "rejected", None

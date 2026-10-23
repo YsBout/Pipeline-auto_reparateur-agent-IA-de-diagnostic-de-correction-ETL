@@ -9,6 +9,7 @@ from autorepair_core.config import Settings
 
 INCIDENT_OPENED = "autorepair/incident.opened"
 FIX_ROLLBACK = "autorepair/fix.rollback"
+FIX_APPLIED = "autorepair/fix.applied"
 
 logger = logging.getLogger(__name__)
 

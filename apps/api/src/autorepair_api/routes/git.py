@@ -1,5 +1,6 @@
 """Connexion de l'application GitHub à un tenant (F-06)."""
 
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from autorepair_api.deps import DbDep, IdentityDep, require
 from autorepair_core import Settings
+from autorepair_core.events import FIX_APPLIED, EventPublisher
 from autorepair_core.git import connections, decisions, webhooks
 from autorepair_core.git.connections import InstallationRejectedError
 from autorepair_core.git.github import GitHubApp
@@ -17,6 +19,7 @@ from autorepair_core.tenancy.permissions import Permission
 from autorepair_core.validation import FixNotSubmittedError, ValidationError
 
 router = APIRouter(tags=["dépôts Git"])
+logger = logging.getLogger(__name__)
 
 ManageConnectors = Annotated[TenantMembership, Depends(require(Permission.CONNECTORS_MANAGE))]
 ApproveFixes = Annotated[TenantMembership, Depends(require(Permission.FIXES_APPROVE))]
@@ -114,7 +117,19 @@ async def github_webhook(
         settings.github_webhook_secret.get_secret_value(), body, x_hub_signature_256
     ):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "signature invalide")
-    return {"result": await webhooks.handle(db, x_github_event, await request.json())}
+    result, approved = await webhooks.handle_with_fix(db, x_github_event, await request.json())
+    if approved is not None:
+        await _announce_applied(request, *approved)
+    return {"result": result}
+
+
+async def _announce_applied(request: Request, tenant_id: UUID, fix_id: UUID) -> None:
+    """Correctif fusionné : le worker relance le pipeline pour le vérifier (F-25)."""
+    publisher: EventPublisher = request.app.state.publisher
+    try:
+        await publisher.publish(FIX_APPLIED, {"tenant_id": str(tenant_id), "fix_id": str(fix_id)})
+    except Exception:
+        logger.exception("publication de la relance impossible pour %s", fix_id)
 
 
 @router.post("/tenants/{tenant_id}/fixes/{fix_id}/approve", status_code=status.HTTP_204_NO_CONTENT)
@@ -130,6 +145,7 @@ async def approve_fix(
     config = _configured(request)
     try:
         await decisions.approve(db, config.github, tenant_id, identity.user_id, fix_id)
+        await _announce_applied(request, tenant_id, fix_id)
     except FixNotSubmittedError as exc:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "correctif non soumis ou déjà décidé"

@@ -13,6 +13,8 @@ def test_functions_registered() -> None:
         "autorepair-worker-ping",
         "autorepair-worker-handle-incident",
         "autorepair-worker-rollback-fix",
+        "autorepair-worker-relaunch-pipeline",
+        "autorepair-worker-poll-airflow",
         "autorepair-worker-resume-stalled-incidents",
     ]
 
