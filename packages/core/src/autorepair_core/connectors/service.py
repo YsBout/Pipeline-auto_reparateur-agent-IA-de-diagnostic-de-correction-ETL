@@ -58,12 +58,6 @@ class Connector(BaseModel):
     created_at: datetime
 
 
-_COLUMNS = (
-    "id, kind, name, config, secret_name is not null as has_secret, health, last_checked_at, "
-    "last_error, created_at"
-)
-
-
 def secret_name(connector_id: UUID) -> str:
     return f"connector.{connector_id}"
 
@@ -89,11 +83,12 @@ async def create_connector(
     try:
         async with db.tenant(tenant_id, actor.id) as conn:
             cur = await conn.execute(
-                f"""
+                """
                 insert into app.connectors (id, tenant_id, kind, name, config, secret_name)
                 values (%s, app.current_tenant_id(), %s, %s, %s, %s)
-                returning {_COLUMNS}
-                """,  # noqa: S608 (colonnes constantes)
+                returning id, kind, name, config, secret_name is not null as has_secret, health,
+                  last_checked_at, last_error, created_at
+                """,
                 (
                     connector_id,
                     kind,
@@ -119,7 +114,10 @@ async def create_connector(
 
 async def list_connectors(db: Database, tenant_id: UUID, user_id: UUID) -> list[Connector]:
     async with db.tenant(tenant_id, user_id) as conn:
-        cur = await conn.execute(f"select {_COLUMNS} from app.connectors order by name")  # noqa: S608
+        cur = await conn.execute(
+            "select id, kind, name, config, secret_name is not null as has_secret, health, "
+            "last_checked_at, last_error, created_at from app.connectors order by name"
+        )
         return [Connector.model_validate(row) for row in await cur.fetchall()]
 
 

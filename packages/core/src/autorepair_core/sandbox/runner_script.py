@@ -36,7 +36,10 @@ def _load(con: Any, tables: dict[str, Any]) -> None:
         columns, rows = table["columns"], table["rows"]
         types = [_duck_type([row[i] for row in rows]) for i in range(len(columns))]
         definition = ", ".join(f"{_quote(c)} {t}" for c, t in zip(columns, types, strict=True))
-        con.execute(f"create or replace table {_quote(name)} ({definition})")
+        # Identifiants échappés par _quote, types choisis parmi une liste fermée.
+        con.execute(  # nosemgrep: sqlalchemy-execute-raw-query, formatted-sql-query
+            f"create or replace table {_quote(name)} ({definition})"
+        )
         if rows:
             placeholders = ", ".join("?" for _ in columns)
             insert = f"insert into {_quote(name)} values ({placeholders})"  # noqa: S608 (identifiant échappé)

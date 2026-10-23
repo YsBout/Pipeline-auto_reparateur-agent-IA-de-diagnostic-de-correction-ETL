@@ -79,7 +79,8 @@ def sample_tables(
             if found is None:
                 continue
             try:
-                cursor = conn.execute(
+                # Table vérifiée dans le catalogue ci-dessus, échappée comme identifiant.
+                cursor = conn.execute(  # nosemgrep: sqlalchemy-execute-raw-query
                     sql.SQL("select * from {}.{} limit %s").format(
                         sql.Identifier(schema), sql.Identifier(table)
                     ),

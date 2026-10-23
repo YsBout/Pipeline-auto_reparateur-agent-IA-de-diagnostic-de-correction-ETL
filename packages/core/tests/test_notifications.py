@@ -46,7 +46,7 @@ async def open_incident(db: Database, created: TenantWithOwner, pipeline: str = 
         {
             "pipeline": {"external_id": pipeline, "name": f"Pipeline {pipeline}"},
             "run": {"external_id": pysecrets.token_hex(4)},
-            "error": {"type": "KeyError", "message": f"'{pysecrets.token_hex(3)}'"},
+            "error": {"type": "KeyError", "message": f"'colonne_{pysecrets.token_hex(3)}'"},
         }
     )
     await detection.ingest_run(db, created.tenant.id, Actor(type="system"), event)

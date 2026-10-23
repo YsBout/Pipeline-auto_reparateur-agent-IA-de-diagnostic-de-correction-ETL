@@ -55,12 +55,6 @@ class Pipeline(BaseModel):
     updated_at: datetime
 
 
-_COLUMNS = (
-    "id, name, orchestrator, external_id, repository, autonomy_level, agent_paused, "
-    "created_at, updated_at"
-)
-
-
 def _check_autonomy(level: AutonomyLevel) -> None:
     if level not in AVAILABLE_AUTONOMY_LEVELS:
         raise AutonomyNotAvailableError(level)
@@ -101,7 +95,8 @@ async def register_from_event(
 ) -> Pipeline:
     """Pipeline connu, ou créé au premier événement reçu avec le niveau par défaut."""
     cur = await conn.execute(
-        f"select {_COLUMNS} from app.pipelines "  # noqa: S608 (colonnes constantes)
+        "select id, name, orchestrator, external_id, repository, autonomy_level, agent_paused, "
+        "created_at, updated_at from app.pipelines "
         "where orchestrator = %s and external_id = %s",
         (orchestrator, external_id),
     )
@@ -109,13 +104,14 @@ async def register_from_event(
     if row is not None:
         return Pipeline.model_validate(row)
     cur = await conn.execute(
-        f"""
+        """
         insert into app.pipelines (tenant_id, name, orchestrator, external_id)
         values (app.current_tenant_id(), %s, %s, %s)
         on conflict (tenant_id, orchestrator, external_id)
           do update set updated_at = app.pipelines.updated_at
-        returning {_COLUMNS}
-        """,  # noqa: S608 (colonnes constantes)
+        returning id, name, orchestrator, external_id, repository, autonomy_level, agent_paused,
+          created_at, updated_at
+        """,
         (name, orchestrator, external_id),
     )
     pipeline = Pipeline.model_validate(await fetch_one(cur))
@@ -133,7 +129,8 @@ async def register_from_event(
 async def list_pipelines(db: Database, tenant_id: UUID, user_id: UUID) -> list[Pipeline]:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            f"select {_COLUMNS} from app.pipelines order by name"  # noqa: S608
+            "select id, name, orchestrator, external_id, repository, autonomy_level, agent_paused, "
+            "created_at, updated_at from app.pipelines order by name"
         )
         return [Pipeline.model_validate(row) for row in await cur.fetchall()]
 
@@ -159,7 +156,7 @@ async def update_pipeline(
     async with db.tenant(tenant_id, actor.id) as conn:
         before = await _get(conn, pipeline_id)
         cur = await conn.execute(
-            f"""
+            """
             update app.pipelines set
               name = coalesce(%(name)s, name),
               repository = coalesce(%(repository)s, repository),
@@ -167,8 +164,9 @@ async def update_pipeline(
               agent_paused = coalesce(%(agent_paused)s, agent_paused),
               updated_at = now()
             where id = %(id)s
-            returning {_COLUMNS}
-            """,  # noqa: S608 (colonnes constantes)
+            returning id, name, orchestrator, external_id, repository, autonomy_level, agent_paused,
+              created_at, updated_at
+            """,
             {
                 "id": pipeline_id,
                 "name": name,
@@ -222,12 +220,13 @@ async def _insert(
     autonomy_level: AutonomyLevel,
 ) -> Pipeline:
     cur = await conn.execute(
-        f"""
+        """
         insert into app.pipelines
           (tenant_id, name, orchestrator, external_id, repository, autonomy_level)
         values (app.current_tenant_id(), %s, %s, %s, %s, %s)
-        returning {_COLUMNS}
-        """,  # noqa: S608 (colonnes constantes)
+        returning id, name, orchestrator, external_id, repository, autonomy_level, agent_paused,
+          created_at, updated_at
+        """,
         (name, orchestrator, external_id, repository, int(autonomy_level)),
     )
     return Pipeline.model_validate(await fetch_one(cur))
@@ -235,7 +234,8 @@ async def _insert(
 
 async def _get(conn: Connection, pipeline_id: UUID) -> Pipeline:
     cur = await conn.execute(
-        f"select {_COLUMNS} from app.pipelines where id = %s",  # noqa: S608
+        "select id, name, orchestrator, external_id, repository, autonomy_level, agent_paused, "
+        "created_at, updated_at from app.pipelines where id = %s",
         (pipeline_id,),
     )
     row = await cur.fetchone()

@@ -53,9 +53,6 @@ class Channel(BaseModel):
     created_at: datetime
 
 
-_COLUMNS = "id, kind, name, recipients, min_severity, pipeline_ids, enabled, created_at"
-
-
 class ChannelError(Exception):
     pass
 
@@ -73,14 +70,14 @@ async def create_channel(
         await secrets.put(tenant_id, actor, secret, body.slack_webhook_url)
     async with db.tenant(tenant_id, actor.id) as conn:
         cur = await conn.execute(
-            f"""
+            """
             insert into app.notification_channels
               (id, tenant_id, kind, name, recipients, secret_name, min_severity, pipeline_ids,
                last_seq)
             values (%s, app.current_tenant_id(), %s, %s, %s, %s, %s, %s,
                     (select coalesce(max(seq), 0) from app.audit_events))
-            returning {_COLUMNS}
-            """,  # noqa: S608 (colonnes constantes)
+            returning id, kind, name, recipients, min_severity, pipeline_ids, enabled, created_at
+            """,
             (
                 channel_id,
                 body.kind,
@@ -105,7 +102,10 @@ async def create_channel(
 
 async def list_channels(db: Database, tenant_id: UUID, user_id: UUID) -> list[Channel]:
     async with db.tenant(tenant_id, user_id) as conn:
-        cur = await conn.execute(f"select {_COLUMNS} from app.notification_channels order by name")  # noqa: S608
+        cur = await conn.execute(
+            "select id, kind, name, recipients, min_severity, pipeline_ids, enabled, created_at "
+            "from app.notification_channels order by name"
+        )
         return [Channel.model_validate(row) for row in await cur.fetchall()]
 
 

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from autorepair_core.db import Database
@@ -40,7 +41,10 @@ def admin_url() -> Iterator[str]:
 
     dbname = f"autorepair_test_{secrets.token_hex(4)}"
     with admin:
-        admin.execute(f'create database "{dbname}"')
+        # Nom de base généré par le test, échappé comme identifiant.
+        admin.execute(  # nosemgrep: sqlalchemy-execute-raw-query, formatted-sql-query
+            sql.SQL("create database {}").format(sql.Identifier(dbname))
+        )
     url = _with_db(ADMIN_URL, dbname)
     try:
         with psycopg.connect(url, autocommit=True) as conn:
@@ -52,7 +56,9 @@ def admin_url() -> Iterator[str]:
         yield url
     finally:
         with psycopg.connect(ADMIN_URL, autocommit=True) as admin:
-            admin.execute(f'drop database if exists "{dbname}" with (force)')
+            admin.execute(  # nosemgrep: sqlalchemy-execute-raw-query, formatted-sql-query
+                sql.SQL("drop database if exists {} with (force)").format(sql.Identifier(dbname))
+            )
 
 
 @pytest.fixture(scope="session")

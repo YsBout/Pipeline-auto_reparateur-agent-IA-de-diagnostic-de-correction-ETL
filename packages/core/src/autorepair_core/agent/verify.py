@@ -44,11 +44,6 @@ class TestResult(BaseModel):
     report: TestReport | None = None
 
 
-_REPORT_COLUMNS = (
-    "id, fix_id, runner, image, passed, checks, inputs, outputs, metrics, error, created_at"
-)
-
-
 async def test_step(
     db: Database, tenant_id: UUID, incident_id: UUID, runner: SandboxRunner
 ) -> TestResult:
@@ -121,7 +116,8 @@ async def latest_report(
 ) -> TestReport | None:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            f"select {_REPORT_COLUMNS} from app.test_reports "  # noqa: S608 (colonnes constantes)
+            "select id, fix_id, runner, image, passed, checks, inputs, outputs, metrics, error, "
+            "created_at from app.test_reports "
             "where fix_id = %s order by created_at desc limit 1",
             (fix_id,),
         )
@@ -140,12 +136,13 @@ async def _store(
 ) -> TestReport:
     result = result or {}
     cur = await conn.execute(
-        f"""
+        """
         insert into app.test_reports
           (tenant_id, fix_id, runner, image, passed, checks, inputs, outputs, metrics, error)
         values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        returning {_REPORT_COLUMNS}
-        """,  # noqa: S608 (colonnes constantes)
+        returning id, fix_id, runner, image, passed, checks, inputs, outputs, metrics, error,
+          created_at
+        """,
         (
             fix_id,
             runner.name,

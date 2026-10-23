@@ -68,14 +68,6 @@ class Profile(ProfileSettings):
     created_at: datetime
 
 
-_COLUMNS = (
-    "id, name, provider, model, base_url, temperature::float, max_tokens, timeout_seconds, "
-    "max_retries, monthly_token_budget, monthly_cost_budget::float, requests_per_minute, "
-    "privacy_level, retention, secret_name is not null as has_secret, enabled, verified_at, "
-    "verification, created_at"
-)
-
-
 def secret_name(profile_id: UUID) -> str:
     return f"llm.{profile_id}"
 
@@ -97,15 +89,19 @@ async def create_profile(
     try:
         async with db.tenant(tenant_id, actor.id) as conn:
             cur = await conn.execute(
-                f"""
+                """
                 insert into app.llm_profiles
                   (id, tenant_id, name, provider, model, base_url, secret_name, temperature,
                    max_tokens, timeout_seconds, max_retries, monthly_token_budget,
                    monthly_cost_budget, requests_per_minute, privacy_level, retention)
                 values (%s, app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                         %s, %s, %s, %s)
-                returning {_COLUMNS}
-                """,  # noqa: S608 (colonnes constantes)
+                returning id, name, provider, model, base_url, temperature::float, max_tokens,
+                  timeout_seconds, max_retries, monthly_token_budget,
+                  monthly_cost_budget::float, requests_per_minute, privacy_level, retention,
+                  secret_name is not null as has_secret, enabled, verified_at, verification,
+                  created_at
+                """,
                 (
                     profile_id, settings.name, settings.provider, settings.model,
                     settings.base_url, secret_name(profile_id) if api_key else None,
@@ -136,12 +132,22 @@ async def create_profile(
 
 async def list_profiles(db: Database, tenant_id: UUID, user_id: UUID) -> list[Profile]:
     async with db.tenant(tenant_id, user_id) as conn:
-        cur = await conn.execute(f"select {_COLUMNS} from app.llm_profiles order by name")  # noqa: S608
+        cur = await conn.execute(
+            "select id, name, provider, model, base_url, temperature::float, max_tokens, "
+            "timeout_seconds, max_retries, monthly_token_budget, monthly_cost_budget::float, "
+            "requests_per_minute, privacy_level, retention, secret_name is not null as has_secret, "
+            "enabled, verified_at, verification, created_at from app.llm_profiles order by name"
+        )
         return [Profile.model_validate(row) for row in await cur.fetchall()]
 
 
 async def get_profile(conn: Connection, profile_id: UUID) -> Profile:
-    query = f"select {_COLUMNS} from app.llm_profiles where id = %s"  # noqa: S608
+    query = (
+        "select id, name, provider, model, base_url, temperature::float, max_tokens, "
+        "timeout_seconds, max_retries, monthly_token_budget, monthly_cost_budget::float, "
+        "requests_per_minute, privacy_level, retention, secret_name is not null as has_secret, "
+        "enabled, verified_at, verification, created_at from app.llm_profiles where id = %s"
+    )
     cur = await conn.execute(query, (profile_id,))
     row = await cur.fetchone()
     if row is None:
@@ -228,12 +234,15 @@ async def assign(
 async def chain_for(conn: Connection, task: Task) -> list[Profile]:
     """Profils actifs de la chaîne, dans l'ordre."""
     cur = await conn.execute(
-        f"""
-        select {_COLUMNS}
+        """
+        select id, name, provider, model, base_url, temperature::float, max_tokens, timeout_seconds,
+          max_retries, monthly_token_budget, monthly_cost_budget::float, requests_per_minute,
+          privacy_level, retention, secret_name is not null as has_secret, enabled, verified_at,
+          verification, created_at
         from app.llm_assignments a join app.llm_profiles p on p.id = a.profile_id
         where a.task = %s and p.enabled
         order by a.position
-        """,  # noqa: S608 (colonnes constantes)
+        """,
         (task,),
     )
     return [Profile.model_validate(row) for row in await cur.fetchall()]

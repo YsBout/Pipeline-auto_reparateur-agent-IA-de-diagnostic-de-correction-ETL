@@ -87,7 +87,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Élément | État | Notes |
 | --- | --- | --- |
 | Monodépôt (`uv`, `pnpm`) | ✅ | `apps/api`, `apps/worker`, `apps/web`, `packages/core` |
-| CI GitHub Actions (tests, Semgrep, Dependabot, scan de secrets) | 🟨 | Workflows écrits, pas encore exécutés sur GitHub |
+| CI GitHub Actions (tests, Semgrep, Dependabot, scan de secrets) | 🟨 | Workflows exécutés sur la PR ; Semgrep sans alerte (SQL littéral, exceptions justifiées pour les identifiants échappés), actions épinglées par SHA, délai de 7 jours sur les nouvelles versions (uv, pnpm, Dependabot) |
 | Projet Supabase dev / préprod / prod | 🟨 | Dev local configuré (`supabase/`, pgvector) ; préprod et prod à créer |
 | Schéma de base + RLS sur toutes les tables | ✅ | Schéma `app`, rôle `autorepair_app` sans BYPASSRLS, contexte par transaction |
 | Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
@@ -202,3 +202,4 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 | 23/10/2026 | Source PostgreSQL en lecture seule (F-07) : échantillon lu par l'agent quand le run n'en fournit pas. 283 tests Python. |
 | 23/10/2026 | Notifications e-mail et Slack (F-32) tirées du journal d'audit ; pannes de connecteur journalisées. 290 tests Python. |
 | 23/10/2026 | Tableau de bord (F-34), export du journal d'audit (F-33), purge planifiée selon les durées du chapitre 7. 295 tests Python. |
+| 23/10/2026 | CI de sécurité au vert : SQL constant écrit en littéral, actions GitHub épinglées par SHA, délai de 7 jours sur les dépendances, permission gitleaks, test de notifications stabilisé. |
