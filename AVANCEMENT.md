@@ -42,7 +42,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
-| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ⬜ | |
+| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | 🟨 | PostgreSQL : lecture seule imposée, délai et lignes plafonnés, tables vérifiées ; l'agent lit les tables du modèle si aucun échantillon n'est reçu. Fichiers : par l'échantillon du webhook. Reste : stockage de fichiers (S3, SFTP) |
 | F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
 | F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
 | F-11 | Diagnostic | Classification dans la taxonomie | ✅ | Règles déterministes ; repli LLM contraint à la taxonomie pour les cas inconnus |
@@ -171,7 +171,7 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 - L'App GitHub reste à créer chez GitHub (identifiants dans `.env`) et à essayer sur un vrai dépôt : le client est testé contre un faux GitHub. Sans App configurée, le worker lit un dossier local (`DEV_WORKSPACES_DIR`) et ne soumet rien.
 - Sans connecteur d'orchestrateur (webhook générique seul), la vérification attend le prochain run signalé.
 - L'état « en vérification » complète les états d'incident du chapitre 7 : correctif fusionné, run réussi attendu.
-- Les échantillons arrivent pour l'instant avec le webhook (`samples`), en attendant les connecteurs de sources (F-07). Ils sont supprimés à la clôture de l'incident.
+- Les échantillons arrivent avec le webhook (`samples`) ou sont lus dans la source PostgreSQL rattachée au pipeline ; ils sont supprimés à la clôture de l'incident.
 - Sans échantillon, ou pour un correctif Python, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
 - Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
 
@@ -199,3 +199,4 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 | 23/10/2026 | Banc d'injection de pannes (120 pannes) et barrière en CI ; règle de format de nombre ; abstention sur les dates ambiguës ; clé des doublons vérifiée en sandbox. Réparation 59,2 %, diagnostic 100 %, fausses corrections 0 %. 204 tests Python. |
 | 23/10/2026 | Couche LLM : masquage (F-12), profils du client et passerelle LiteLLM (chapitre 5), analyse statique, qualification et correctifs par le LLM (F-15) avec 3 tentatives et escalade. 272 tests Python. |
 | 23/10/2026 | Connecteurs : socle commun (secrets, santé) et Airflow (F-03) : scrutation des runs, tâches et logs, relance après fusion (F-25). 278 tests Python. |
+| 23/10/2026 | Source PostgreSQL en lecture seule (F-07) : échantillon lu par l'agent quand le run n'en fournit pas. 283 tests Python. |

@@ -73,19 +73,17 @@ def test_connection_is_read_only_even_with_write_rights(
     client_source: PostgresConfig, admin_url: str
 ) -> None:
     # Même si le client a trop accordé, la plateforme impose la lecture seule.
-    with psycopg.connect(admin_url, autocommit=True) as admin:
-        params = conninfo_to_dict(admin_url)
-        with psycopg.connect(
-            admin_url.replace(f"dbname={params['dbname']}", f"dbname={client_source.database}"),
-            autocommit=True,
-        ) as conn:
-            conn.execute(f"grant insert on stg_orders to {client_source.user}")
+    params = conninfo_to_dict(admin_url)
+    with psycopg.connect(
+        admin_url.replace(f"dbname={params['dbname']}", f"dbname={client_source.database}"),
+        autocommit=True,
+    ) as conn:
+        conn.execute(f"grant insert on stg_orders to {client_source.user}")
     with (
         postgres._connect(client_source, READER_PASSWORD) as conn,
         pytest.raises(psycopg.errors.ReadOnlySqlTransaction),
     ):
         conn.execute("insert into stg_orders values (3, 'c@x.fr', 1, '2026-10-03')")
-    del admin
 
 
 def test_refused_connection_is_a_source_error(client_source: PostgresConfig) -> None:
