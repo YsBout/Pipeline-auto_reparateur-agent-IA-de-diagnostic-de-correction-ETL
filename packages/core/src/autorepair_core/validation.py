@@ -1,4 +1,5 @@
-"""Validation humaine des correctifs et vérification après application (F-23, F-25).
+"""Validation humaine des correctifs : file de validation, décision et vérification après
+application (F-21, F-23, F-25).
 
 Une décision est prise une seule fois par correctif, quel que soit le canal : interface, ou
 fusion et fermeture de la Pull Request dans GitHub. Après fusion, le prochain run du pipeline
@@ -6,11 +7,14 @@ tranche : réussi, l'incident est résolu ; même échec, le correctif est annul
 Request de retour arrière.
 """
 
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
+from pydantic import BaseModel
+
 from autorepair_core.agent import memory
-from autorepair_core.db import Connection
+from autorepair_core.db import Connection, Database
 from autorepair_core.detection.extract import normalize_message
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
@@ -198,3 +202,93 @@ async def _drop_samples(conn: Connection, incident_id: UUID) -> None:
         "delete from app.run_files f using app.runs r where r.id = f.run_id and r.incident_id = %s",
         (incident_id,),
     )
+
+
+# File de validation (F-21) -------------------------------------------------------------
+
+RiskFilter = Literal["low", "medium", "high"]
+
+
+class PendingFix(BaseModel):
+    """Ce qu'un validateur doit voir pour décider : diagnostic, diff, preuve, confiance, impact."""
+
+    fix_id: UUID
+    incident_id: UUID
+    pipeline_id: UUID
+    pipeline_name: str
+    category: str | None
+    subcategory: str | None
+    cause: str | None
+    error_message: str
+    summary: str
+    origin: str
+    rule_id: str | None
+    form: str
+    diff: str
+    notes: list[str]
+    confidence: float
+    risk: dict[str, Any] | None
+    test_passed: bool | None
+    checks: list[dict[str, Any]]
+    pr_url: str | None
+    submitted_at: datetime
+
+
+class ValidationQueue(BaseModel):
+    items: list[PendingFix]
+    total: int
+    by_risk: dict[str, int]
+    # Vrai si l'appelant peut approuver ou rejeter (permission fixes:approve).
+    can_decide: bool
+
+
+async def pending_fixes(
+    db: Database,
+    tenant_id: UUID,
+    user_id: UUID,
+    *,
+    can_decide: bool,
+    pipeline_id: UUID | None = None,
+    risk: RiskFilter | None = None,
+    limit: int = 50,
+) -> ValidationQueue:
+    """Correctifs soumis qui attendent une décision, du plus ancien au plus récent."""
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(
+            """
+            select f.id as fix_id, f.incident_id, i.pipeline_id, p.name as pipeline_name,
+                   d.category, d.subcategory, d.cause, i.error_message, f.summary, f.origin,
+                   f.rule_id, f.form, f.diff, f.notes, f.confidence::float, f.risk,
+                   t.passed as test_passed, coalesce(t.checks, '[]'::jsonb) as checks,
+                   f.pr_url, f.updated_at as submitted_at
+            from app.fixes f
+            join app.incidents i on i.id = f.incident_id
+            join app.pipelines p on p.id = i.pipeline_id
+            left join app.diagnoses d on d.id = f.diagnosis_id
+            left join lateral (
+              select r.passed, r.checks from app.test_reports r
+              where r.fix_id = f.id order by r.created_at desc limit 1
+            ) t on true
+            where f.status = 'submitted'
+              and (%(pipeline)s::uuid is null or i.pipeline_id = %(pipeline)s)
+              and (%(risk)s::text is null or f.risk ->> 'level' = %(risk)s)
+            order by f.updated_at, f.id
+            limit %(limit)s
+            """,
+            {"pipeline": pipeline_id, "risk": risk, "limit": limit},
+        )
+        items = [PendingFix.model_validate(row) for row in await cur.fetchall()]
+        cur = await conn.execute(
+            """
+            select coalesce(f.risk ->> 'level', 'unknown') as level, count(*) as n
+            from app.fixes f
+            join app.incidents i on i.id = f.incident_id
+            where f.status = 'submitted'
+              and (%(pipeline)s::uuid is null or i.pipeline_id = %(pipeline)s)
+            group by 1
+            """,
+            {"pipeline": pipeline_id},
+        )
+        by_risk = {row["level"]: row["n"] for row in await cur.fetchall()}
+    total = by_risk.get(risk, 0) if risk else sum(by_risk.values())
+    return ValidationQueue(items=items, total=total, by_risk=by_risk, can_decide=can_decide)

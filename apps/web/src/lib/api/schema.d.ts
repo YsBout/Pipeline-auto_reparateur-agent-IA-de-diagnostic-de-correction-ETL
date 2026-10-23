@@ -821,6 +821,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/validations/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Pending Validations
+         * @description File de validation (F-21) : correctifs soumis en attente de décision, du plus ancien au
+         *     plus récent, avec diagnostic, diff, preuve de test, confiance et rayon d'impact.
+         */
+        get: operations["list_pending_validations_v1_tenants__tenant_id__validations_pending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1379,6 +1400,68 @@ export interface components {
             role: string;
         };
         /**
+         * PendingFix
+         * @description Ce qu'un validateur doit voir pour décider : diagnostic, diff, preuve, confiance, impact.
+         */
+        PendingFix: {
+            /**
+             * Fix Id
+             * Format: uuid
+             */
+            fix_id: string;
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /**
+             * Pipeline Id
+             * Format: uuid
+             */
+            pipeline_id: string;
+            /** Pipeline Name */
+            pipeline_name: string;
+            /** Category */
+            category: string | null;
+            /** Subcategory */
+            subcategory: string | null;
+            /** Cause */
+            cause: string | null;
+            /** Error Message */
+            error_message: string;
+            /** Summary */
+            summary: string;
+            /** Origin */
+            origin: string;
+            /** Rule Id */
+            rule_id: string | null;
+            /** Form */
+            form: string;
+            /** Diff */
+            diff: string;
+            /** Notes */
+            notes: string[];
+            /** Confidence */
+            confidence: number;
+            /** Risk */
+            risk: {
+                [key: string]: unknown;
+            } | null;
+            /** Test Passed */
+            test_passed: boolean | null;
+            /** Checks */
+            checks: {
+                [key: string]: unknown;
+            }[];
+            /** Pr Url */
+            pr_url: string | null;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+        };
+        /**
          * Permission
          * @enum {string}
          */
@@ -1825,6 +1908,19 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** ValidationQueue */
+        ValidationQueue: {
+            /** Items */
+            items: components["schemas"]["PendingFix"][];
+            /** Total */
+            total: number;
+            /** By Risk */
+            by_risk: {
+                [key: string]: number;
+            };
+            /** Can Decide */
+            can_decide: boolean;
         };
     };
     responses: never;
@@ -3427,6 +3523,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_pending_validations_v1_tenants__tenant_id__validations_pending_get: {
+        parameters: {
+            query?: {
+                pipeline_id?: string | null;
+                risk?: ("low" | "medium" | "high") | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationQueue"];
+                };
             };
             /** @description Validation Error */
             422: {

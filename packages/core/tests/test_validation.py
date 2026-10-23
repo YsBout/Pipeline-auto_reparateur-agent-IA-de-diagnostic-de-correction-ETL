@@ -7,8 +7,10 @@ from uuid import UUID
 import psycopg
 import pytest
 from agent_loop import MODEL, run, submitted_fix
+from core_factories import make_tenant
 from fake_github import FakeGitHub, private_key_pem
 
+from autorepair_core import validation
 from autorepair_core.agent import memory, submit
 from autorepair_core.db import Database
 from autorepair_core.detection import service as detection
@@ -275,3 +277,41 @@ async def test_uninstall_forgets_the_connection(db: Database, github: GitHubApp)
         )
         == "unknown_pull_request"
     )
+
+
+async def test_validation_queue_shows_what_a_validator_needs(
+    db: Database, github: GitHubApp
+) -> None:
+    created, incident_id = await submitted_fix(db, github)
+    tid, owner = created.tenant.id, created.owner.id
+    fix = await fix_of(db, tid, owner, incident_id)
+
+    queue = await validation.pending_fixes(db, tid, owner, can_decide=True)
+
+    assert queue.total == 1 and queue.can_decide
+    [item] = queue.items
+    assert (item.fix_id, item.incident_id, item.pipeline_name) == (fix.id, incident_id, "Marts")
+    assert (item.category, item.subcategory) == ("schema", "column_renamed")
+    assert item.cause and "amount" in item.diff and item.pr_url == fix.pr_url
+    assert item.test_passed is True
+    assert {c["name"] for c in item.checks} >= {"reproduction", "corrected_model_runs"}
+    assert item.risk is not None and item.risk["files"] == ["models/marts/fct_orders.sql"]
+    assert queue.by_risk == {item.risk["level"]: 1}
+
+    other = "high" if item.risk["level"] != "high" else "low"
+    filtered = await validation.pending_fixes(db, tid, owner, can_decide=True, risk=other)  # type: ignore[arg-type]
+    assert filtered.items == [] and filtered.total == 0
+    elsewhere = await validation.pending_fixes(
+        db, tid, owner, can_decide=True, pipeline_id=incident_id
+    )
+    assert elsewhere.items == []
+
+    # Un autre tenant ne voit rien de cette file.
+    stranger = await make_tenant(db)
+    assert (
+        await validation.pending_fixes(db, stranger.tenant.id, stranger.owner.id, can_decide=True)
+    ).total == 0
+
+    # Une fois décidé, le correctif quitte la file.
+    await decisions.reject(db, github, tid, owner, fix.id, "Pas maintenant")
+    assert (await validation.pending_fixes(db, tid, owner, can_decide=True)).items == []

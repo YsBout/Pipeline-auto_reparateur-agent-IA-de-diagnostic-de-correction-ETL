@@ -19,6 +19,7 @@ from autorepair_api.routes import (
     pipelines,
     service_accounts,
     tenants,
+    validations,
 )
 from autorepair_core import Environment, Settings, get_settings
 from autorepair_core.db import Database
@@ -96,6 +97,7 @@ def create_app(
     app.include_router(llm.router, prefix="/v1")
     app.include_router(connectors.router, prefix="/v1")
     app.include_router(notifications.router, prefix="/v1")
+    app.include_router(validations.router, prefix="/v1")
     return app
 
 

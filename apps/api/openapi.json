@@ -2780,6 +2780,105 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant_id}/validations/pending": {
+      "get": {
+        "tags": [
+          "validation"
+        ],
+        "summary": "List Pending Validations",
+        "description": "File de validation (F-21) : correctifs soumis en attente de décision, du plus ancien au\nplus récent, avec diagnostic, diff, preuve de test, confiance et rayon d'impact.",
+        "operationId": "list_pending_validations_v1_tenants__tenant_id__validations_pending_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "pipeline_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pipeline Id"
+            }
+          },
+          {
+            "name": "risk",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Risk"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationQueue"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4206,6 +4305,176 @@
         ],
         "title": "MemberUpdate"
       },
+      "PendingFix": {
+        "properties": {
+          "fix_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fix Id"
+          },
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          },
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Pipeline Id"
+          },
+          "pipeline_name": {
+            "type": "string",
+            "title": "Pipeline Name"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "subcategory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subcategory"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "error_message": {
+            "type": "string",
+            "title": "Error Message"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "form": {
+            "type": "string",
+            "title": "Form"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          },
+          "test_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Passed"
+          },
+          "checks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "pr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Url"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submitted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fix_id",
+          "incident_id",
+          "pipeline_id",
+          "pipeline_name",
+          "category",
+          "subcategory",
+          "cause",
+          "error_message",
+          "summary",
+          "origin",
+          "rule_id",
+          "form",
+          "diff",
+          "notes",
+          "confidence",
+          "risk",
+          "test_passed",
+          "checks",
+          "pr_url",
+          "submitted_at"
+        ],
+        "title": "PendingFix",
+        "description": "Ce qu'un validateur doit voir pour décider : diagnostic, diff, preuve, confiance, impact."
+      },
       "Permission": {
         "type": "string",
         "enum": [
@@ -5372,6 +5641,40 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValidationQueue": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PendingFix"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "by_risk": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Risk"
+          },
+          "can_decide": {
+            "type": "boolean",
+            "title": "Can Decide"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "by_risk",
+          "can_decide"
+        ],
+        "title": "ValidationQueue"
       }
     },
     "securitySchemes": {
