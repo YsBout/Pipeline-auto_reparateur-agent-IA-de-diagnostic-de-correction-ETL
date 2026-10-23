@@ -198,6 +198,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/audit-events/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Audit Events
+         * @description Export du journal d'audit (F-33), empreintes chaînées comprises. Action sensible :
+         *     authentification récente exigée ; l'export est lui-même journalisé.
+         */
+        get: operations["export_audit_events_v1_tenants__tenant_id__audit_events_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dashboard
+         * @description Tableau de bord (F-34) sur la période demandée.
+         */
+        get: operations["get_dashboard_v1_tenants__tenant_id__dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/service-accounts": {
         parameters: {
             query?: never;
@@ -989,6 +1030,43 @@ export interface components {
             };
             /** Secret */
             secret?: string | null;
+        };
+        /** Dashboard */
+        Dashboard: {
+            /** Days */
+            days: number;
+            /** Open Incidents */
+            open_incidents: number;
+            /** Incidents By Status */
+            incidents_by_status: {
+                [key: string]: number;
+            };
+            /** Incidents Opened */
+            incidents_opened: number;
+            /** Closed Incidents */
+            closed_incidents: number;
+            /** Repair Rate */
+            repair_rate: number | null;
+            /** Mean Time To Validation Minutes */
+            mean_time_to_validation_minutes: number | null;
+            /** Mean Time To Resolution Minutes */
+            mean_time_to_resolution_minutes: number | null;
+            /** Applied Fixes */
+            applied_fixes: number;
+            /** False Corrections */
+            false_corrections: number;
+            /** False Correction Rate */
+            false_correction_rate: number | null;
+            /** Fixes By Origin */
+            fixes_by_origin: {
+                [key: string]: number;
+            };
+            /** Escalations */
+            escalations: number;
+            /** Llm Calls */
+            llm_calls: number;
+            /** Llm Cost */
+            llm_cost: number;
         };
         /** Diagnosis */
         Diagnosis: {
@@ -2091,6 +2169,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditChainStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_audit_events_v1_tenants__tenant_id__audit_events_export_get: {
+        parameters: {
+            query?: {
+                format?: "csv" | "json";
+                since?: string | null;
+                until?: string | null;
+            };
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dashboard_v1_tenants__tenant_id__dashboard_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
                 };
             };
             /** @description Validation Error */

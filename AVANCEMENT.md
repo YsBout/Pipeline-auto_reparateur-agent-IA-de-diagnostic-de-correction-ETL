@@ -62,8 +62,8 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
 | F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Reste : embeddings (couche LLM) |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ✅ | Tirées du journal d'audit (aucun doublon, pas d'historique à la création) ; e-mail (Resend) et Slack (webhook au coffre) ; gravité, pipelines suivis, lien vers la PR ou l'incident |
-| F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, empreinte SHA-256 chaînée par tenant, vérification. Reste : export CSV/JSON (avec ré-authentification) et copie WORM |
-| F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
+| F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé). Reste : copie WORM |
+| F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | 🟨 | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. Reste : écran |
 | F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée. Reste : webhooks sortants, limites de débit |
 | F-37 | Facturation | Plans, essai, usage mesuré, factures, portail | ⬜ | |
 | F-38 | Administration | Config LLM, politiques, rétention, export/suppression | 🟨 | Configuration LLM par l'API (profils, clé, vérification, affectation, échantillon brut confirmé, rétention). Reste : politiques, export et suppression des données |
@@ -165,7 +165,7 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 ### Points ouverts connus
 
 - Le banc ne mesure encore que le mode déterministe ; il doit tourner pour chaque profil LLM (chapitre 13), avec le sous-ensemble secret hors des prompts.
-- Les prompts et réponses conservés 30 jours doivent être purgés par une tâche planifiée (à faire avec la rétention, F-38).
+- Purge planifiée chaque nuit (chapitre 7) : prompts LLM à 30 jours, échantillons à 30 jours, exécutions à 90 jours. Reste : incidents à 24 mois et durées raccourcies par le tenant.
 
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
 - L'App GitHub reste à créer chez GitHub (identifiants dans `.env`) et à essayer sur un vrai dépôt : le client est testé contre un faux GitHub. Sans App configurée, le worker lit un dossier local (`DEV_WORKSPACES_DIR`) et ne soumet rien.
@@ -201,3 +201,4 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 | 23/10/2026 | Connecteurs : socle commun (secrets, santé) et Airflow (F-03) : scrutation des runs, tâches et logs, relance après fusion (F-25). 278 tests Python. |
 | 23/10/2026 | Source PostgreSQL en lecture seule (F-07) : échantillon lu par l'agent quand le run n'en fournit pas. 283 tests Python. |
 | 23/10/2026 | Notifications e-mail et Slack (F-32) tirées du journal d'audit ; pannes de connecteur journalisées. 290 tests Python. |
+| 23/10/2026 | Tableau de bord (F-34), export du journal d'audit (F-33), purge planifiée selon les durées du chapitre 7. 295 tests Python. |

@@ -6,6 +6,7 @@ from uuid import UUID
 
 import inngest
 
+from autorepair_core import metrics
 from autorepair_core.agent import diagnosis, repair, submit, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.airflow import AirflowError
@@ -248,6 +249,19 @@ async def dispatch_notifications(ctx: inngest.Context) -> dict[str, Any]:
 
 
 @inngest_client.create_function(
+    fn_id="purge-expired-data",
+    trigger=inngest.TriggerCron(cron="17 3 * * *"),
+)
+async def purge_expired_data(ctx: inngest.Context) -> dict[str, int]:
+    """Durées de conservation du chapitre 7 : prompts LLM, échantillons, exécutions."""
+
+    async def purge() -> dict[str, int]:
+        return await metrics.purge_expired(state.get().db)
+
+    return await ctx.step.run("purger", purge)
+
+
+@inngest_client.create_function(
     fn_id="resume-stalled-incidents",
     trigger=inngest.TriggerCron(cron="*/5 * * * *"),
 )
@@ -279,5 +293,6 @@ functions = [
     relaunch_pipeline,
     poll_airflow,
     dispatch_notifications,
+    purge_expired_data,
     resume_stalled_incidents,
 ]

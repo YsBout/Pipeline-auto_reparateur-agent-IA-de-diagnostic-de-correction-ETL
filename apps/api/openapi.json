@@ -589,6 +589,162 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/audit-events/export": {
+      "get": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "Export Audit Events",
+        "description": "Export du journal d'audit (F-33), empreintes chaînées comprises. Action sensible :\nauthentification récente exigée ; l'export est lui-même journalisé.",
+        "operationId": "export_audit_events_v1_tenants__tenant_id__audit_events_export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "csv",
+                "json"
+              ],
+              "type": "string",
+              "default": "csv",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/dashboard": {
+      "get": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "Get Dashboard",
+        "description": "Tableau de bord (F-34) sur la période demandée.",
+        "operationId": "get_dashboard_v1_tenants__tenant_id__dashboard_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/service-accounts": {
       "post": {
         "tags": [
@@ -3129,6 +3285,123 @@
           "name"
         ],
         "title": "ConnectorCreate"
+      },
+      "Dashboard": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "open_incidents": {
+            "type": "integer",
+            "title": "Open Incidents"
+          },
+          "incidents_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Incidents By Status"
+          },
+          "incidents_opened": {
+            "type": "integer",
+            "title": "Incidents Opened"
+          },
+          "closed_incidents": {
+            "type": "integer",
+            "title": "Closed Incidents"
+          },
+          "repair_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repair Rate"
+          },
+          "mean_time_to_validation_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Time To Validation Minutes"
+          },
+          "mean_time_to_resolution_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Time To Resolution Minutes"
+          },
+          "applied_fixes": {
+            "type": "integer",
+            "title": "Applied Fixes"
+          },
+          "false_corrections": {
+            "type": "integer",
+            "title": "False Corrections"
+          },
+          "false_correction_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "False Correction Rate"
+          },
+          "fixes_by_origin": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Fixes By Origin"
+          },
+          "escalations": {
+            "type": "integer",
+            "title": "Escalations"
+          },
+          "llm_calls": {
+            "type": "integer",
+            "title": "Llm Calls"
+          },
+          "llm_cost": {
+            "type": "number",
+            "title": "Llm Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "open_incidents",
+          "incidents_by_status",
+          "incidents_opened",
+          "closed_incidents",
+          "repair_rate",
+          "mean_time_to_validation_minutes",
+          "mean_time_to_resolution_minutes",
+          "applied_fixes",
+          "false_corrections",
+          "false_correction_rate",
+          "fixes_by_origin",
+          "escalations",
+          "llm_calls",
+          "llm_cost"
+        ],
+        "title": "Dashboard"
       },
       "Diagnosis": {
         "properties": {
