@@ -75,6 +75,9 @@ def test_only_the_declared_encoding_may_change() -> None:
     )
     sql = "COPY t FROM STDIN WITH (FORMAT csv, ENCODING 'UTF8')"
     assert only_encoding_changed(sql, sql.replace("'UTF8'", "'WIN1252'"), "cp1252")
+    # Un nom valable pour PostgreSQL mais inconnu de Python ferait échouer le code corrigé.
+    assert not only_encoding_changed(before, 'pd.read_csv(path, encoding="WIN1252")', "cp1252")
+    assert not only_encoding_changed(sql, sql.replace("'UTF8'", "'cp1252'"), "cp1252")
 
 
 def test_qualified_exception_names_are_extracted() -> None:

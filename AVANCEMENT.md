@@ -175,6 +175,18 @@ Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, CO
 - Sans échantillon, ou pour un correctif Python autre qu'un changement d'encodage, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
 - Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
 
+### Revue des couches livrées (23/10/2026)
+
+Corrigé :
+- Correctif d'encodage : la vérification acceptait un nom d'encodage PostgreSQL (`WIN1252`) dans du code Python, inconnu de Python ; le nom attendu dépend désormais du contexte.
+- Webhooks sortants : le corps de la réponse de l'endpoint n'est plus lu (un endpoint hostile ne peut plus saturer la mémoire du worker).
+- Niveau d'autonomie d'un pipeline : authentification récente exigée, comme le demande le chapitre 2.
+
+Reste, sans urgence :
+- Un correctif retenu par la politique du tenant n'a pas encore d'action pour être soumis manuellement ; l'humain repart de l'incident.
+- L'export RGPD garde une connexion à la base pendant tout le téléchargement ; à déporter vers un fichier en stockage objet si les volumes grandissent.
+- Webhooks : le DNS est vérifié avant l'envoi, mais une résolution qui changerait entre la vérification et la connexion n'est pas exclue (rebinding).
+
 ## 8. Risques suivis
 
 | Risque | Niveau | Statut / action en cours |
@@ -208,3 +220,4 @@ Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, CO
 | 23/10/2026 | File de validation (F-21) exposée par l'API : correctifs soumis avec diff, preuve, confiance et rayon d'impact. 306 tests Python. |
 | 23/10/2026 | Webhooks sortants et limites de débit de l'API (F-35). Dernier reste de facturation retiré du cahier des charges (risque « Abus des inscriptions »). 317 tests Python. |
 | 23/10/2026 | Administration (F-38) : politique du tenant, durées de conservation raccourcies, export RGPD, suppression programmée du tenant. Colonne `plan` (facturation) retirée ; clé étrangère runs → incidents corrigée. 328 tests Python. |
+| 23/10/2026 | Revue des couches livrées : trois défauts corrigés (nom d'encodage selon le contexte, corps des réponses de webhook non lu, authentification récente pour le niveau d'autonomie). Fusion dans `main`. |

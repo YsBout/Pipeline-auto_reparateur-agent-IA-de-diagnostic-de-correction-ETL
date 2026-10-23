@@ -337,7 +337,10 @@ async def _deliver_endpoint(
             if secret is None:
                 raise WebhookError("secret de signature introuvable")
             await ensure_public(endpoint["url"], resolver)
-            response = await http.post(
+            # Le corps de la réponse n'est jamais lu : un endpoint hostile ne peut pas saturer
+            # la mémoire du worker.
+            async with http.stream(
+                "POST",
                 endpoint["url"],
                 content=body,
                 headers={
@@ -347,8 +350,8 @@ async def _deliver_endpoint(
                     "X-Autorepair-Delivery": json.loads(body)["id"],
                     SIGNATURE_HEADER: sign(secret, int(time.time()), body),
                 },
-            )
-            status_code = response.status_code
+            ) as response:
+                status_code = response.status_code
             if not 200 <= status_code < 300:
                 error = f"réponse HTTP {status_code}"
         except WebhookError as exc:

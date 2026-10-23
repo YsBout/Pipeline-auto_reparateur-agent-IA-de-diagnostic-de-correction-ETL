@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 
 def test_pipeline_management_and_kill_switch(client: TestClient, make_token: TokenFactory) -> None:
-    owner, _, _ = make_token()
+    owner, owner_id, owner_email = make_token()
     tenant_id = create_tenant(client, owner)
 
     created = client.post(
@@ -27,6 +27,11 @@ def test_pipeline_management_and_kill_switch(client: TestClient, make_token: Tok
         headers=auth(owner),
     )
     assert observation.json()["autonomy_level"] == 0
+    # Changer le niveau d'autonomie demande une authentification récente ; le nom, non.
+    stale, _, _ = make_token(owner_id, owner_email, issued_ago=3600)
+    url = f"/v1/tenants/{tenant_id}/pipelines/{pipeline_id}"
+    assert client.patch(url, json={"autonomy_level": 1}, headers=auth(stale)).status_code == 401
+    assert client.patch(url, json={"name": "Ventes UE"}, headers=auth(stale)).status_code == 200
 
     not_yet = client.patch(
         f"/v1/tenants/{tenant_id}/pipelines/{pipeline_id}",

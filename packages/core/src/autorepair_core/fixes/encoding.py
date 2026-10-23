@@ -6,6 +6,7 @@ l'encodage déclaré produirait alors du texte altéré qui passe les tests.
 """
 
 import re
+from collections.abc import Callable
 
 UTF8_NAMES = frozenset({"utf8", "utf-8", "utf_8"})
 # Encodage Python -> nom PostgreSQL (option ENCODING de COPY). UTF-16 n'existe pas côté client.
@@ -83,19 +84,26 @@ def only_encoding_changed(before: str, after: str, encoding: str) -> bool:
     """Vrai si `after` ne diffère de `before` que par des encodages déclarés, passés à `encoding`.
     Garantit que la preuve par décodage porte bien sur tout le correctif."""
 
-    def normalized(text: str) -> tuple[str, list[str]]:
-        names: list[str] = []
+    def normalized(text: str) -> tuple[str, list[tuple[str, str]]]:
+        names: list[tuple[str, str]] = []
 
-        def keep(m: re.Match[str]) -> str:
-            names.append(m["name"])
-            return f"{m['head']}{m['q']}?{m['q']}"
+        def keeper(kind: str) -> Callable[[re.Match[str]], str]:
+            def keep(m: re.Match[str]) -> str:
+                names.append((kind, m["name"]))
+                return f"{m['head']}{m['q']}?{m['q']}"
 
-        return _SQL_LITERAL.sub(keep, _PYTHON_LITERAL.sub(keep, text)), names
+            return keep
+
+        python_done = _PYTHON_LITERAL.sub(keeper("python"), text)
+        return _SQL_LITERAL.sub(keeper("sql"), python_done), names
 
     shape_before, names_before = normalized(before)
     shape_after, names_after = normalized(after)
     if shape_before != shape_after or len(names_before) != len(names_after):
         return False
-    allowed = {encoding.lower(), (postgres_name(encoding) or "").lower()}
+    # Le nom attendu dépend du contexte : `cp1252` pour Python, `WIN1252` pour COPY.
+    expected = {"python": encoding.lower(), "sql": (postgres_name(encoding) or "").lower()}
     changed = [(b, a) for b, a in zip(names_before, names_after, strict=True) if b != a]
-    return bool(changed) and all(is_utf8(b) and a.lower() in allowed for b, a in changed)
+    return bool(changed) and all(
+        is_utf8(old) and new.lower() == expected[kind] for (kind, old), (_, new) in changed
+    )

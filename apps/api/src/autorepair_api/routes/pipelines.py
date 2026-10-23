@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, require
+from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, recent_identity, require
 from autorepair_api.schemas import AgentSwitch, IncidentDetail, PipelineCreate, PipelineUpdate
 from autorepair_core import pipelines
 from autorepair_core.agent import diagnosis, verify
@@ -57,7 +57,10 @@ async def update_pipeline(
     identity: IdentityDep,
     db: DbDep,
 ) -> Pipeline:
-    """Nom, dépôt, niveau d'autonomie (0 ou 1 au MVP) et arrêt d'urgence du pipeline."""
+    """Nom, dépôt, niveau d'autonomie (0 ou 1 au MVP) et arrêt d'urgence du pipeline.
+    Changer le niveau d'autonomie est une action sensible : authentification récente exigée."""
+    if body.autonomy_level is not None:
+        recent_identity(identity)
     return await pipelines.update_pipeline(
         db,
         tenant_id,
