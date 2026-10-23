@@ -56,11 +56,11 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-20 | Sandbox | Rapport de preuve joint | ✅ | `app.test_reports` : contrôles, entrées, sorties, métriques, image ; `GET …/fixes/{id}/report` |
 | F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ⬜ | |
 | F-22 | Validation | Branche + Pull Request automatiques | ✅ | Branche `autorepair/incident-…`, commit sur la révision analysée, PR avec diagnostic, preuve de test et risque |
-| F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | ⬜ | |
-| F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ⬜ | |
+| F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | 🟨 | API (`…/approve`, `…/reject` avec commentaire obligatoire) et GitHub (fusion ou fermeture) ; une seule décision par correctif. Reste : écrans, e-mail |
+| F-25 | Validation | Fusion, relance, vérification, retour arrière auto | 🟨 | Fusion, vérification par le run suivant, PR de retour arrière si le même échec revient, mémoire alimentée, échantillons supprimés. Reste : relance du pipeline (connecteur Airflow F-03) |
 | F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
-| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Table et recherche (signature, sous-catégorie, catégorie, vecteur par modèle). Reste : alimentation à la clôture d'un incident (F-25), embeddings (couche LLM) |
+| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Reste : embeddings (couche LLM) |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ⬜ | |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, empreinte SHA-256 chaînée par tenant, vérification. Reste : export CSV/JSON (avec ré-authentification) et copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
@@ -147,8 +147,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
 - L'App GitHub reste à créer chez GitHub (identifiants dans `.env`) et à essayer sur un vrai dépôt : le client est testé contre un faux GitHub. Sans App configurée, le worker lit un dossier local (`DEV_WORKSPACES_DIR`) et ne soumet rien.
-- La suite de la validation (F-25) : écouter la fusion ou la fermeture de la Pull Request (webhook GitHub), relancer le pipeline, alimenter la mémoire.
-- Les échantillons arrivent pour l'instant avec le webhook (`samples`), en attendant les connecteurs de sources (F-07). Ils doivent être supprimés à la clôture de l'incident (à faire avec F-25).
+- La relance du pipeline après fusion attend le connecteur d'orchestrateur (F-03) : en attendant, la vérification se fait au prochain run signalé.
+- L'état « en vérification » complète les états d'incident du chapitre 7 : correctif fusionné, run réussi attendu.
+- Les échantillons arrivent pour l'instant avec le webhook (`samples`), en attendant les connecteurs de sources (F-07). Ils sont supprimés à la clôture de l'incident.
 - Sans échantillon, ou pour un correctif Python, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
 - Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
 
@@ -172,3 +173,4 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | 23/10/2026 | Agent, étapes 3 et 4 : mémoire d'incidents par tenant (F-28), catalogue de cinq correctifs déterministes (F-14, F-16) testés par exécution DuckDB, correctifs enregistrés et exposés par l'API ; reprise planifiée des incidents bloqués. 151 tests Python. |
 | 23/10/2026 | Agent, étape 5 : sandbox E2B (sans réseau) et exécuteur local, contrôles F-19, rapport de preuve F-20, échantillons reçus par le webhook. 166 tests Python. |
 | 23/10/2026 | Connecteur GitHub (F-06) et étapes 6 et 7 : risque, branche et Pull Request (F-22). Boucle complète testée de l'échec à la PR. 180 tests Python. |
+| 23/10/2026 | Validation et application (F-23, F-25) : webhook GitHub signé, approbation et rejet par l'API, vérification par le run suivant, retour arrière automatique par Pull Request, mémoire alimentée. 190 tests Python. |

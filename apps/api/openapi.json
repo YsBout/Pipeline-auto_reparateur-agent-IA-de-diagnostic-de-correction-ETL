@@ -1490,6 +1490,183 @@
           }
         ]
       }
+    },
+    "/v1/webhooks/github": {
+      "post": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Github Webhook",
+        "description": "Webhook de l'application GitHub : fusion ou fermeture d'une Pull Request de l'agent,\ndésinstallation. Authentifié par la signature HMAC du corps.",
+        "operationId": "github_webhook_v1_webhooks_github_post",
+        "parameters": [
+          {
+            "name": "x-github-event",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "X-Github-Event"
+            }
+          },
+          {
+            "name": "x-hub-signature-256",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Hub-Signature-256"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Github Webhook V1 Webhooks Github Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/fixes/{fix_id}/approve": {
+      "post": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Approve Fix",
+        "description": "Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25).",
+        "operationId": "approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "fix_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fix Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/fixes/{fix_id}/reject": {
+      "post": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Reject Fix",
+        "description": "Rejette un correctif soumis, commentaire obligatoire : la Pull Request est fermée.",
+        "operationId": "reject_fix_v1_tenants__tenant_id__fixes__fix_id__reject_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "fix_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fix Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rejection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1969,6 +2146,17 @@
             ],
             "title": "Pr Url"
           },
+          "revert_pr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revert Pr Url"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -1993,6 +2181,7 @@
           "branch",
           "pr_number",
           "pr_url",
+          "revert_pr_url",
           "created_at"
         ],
         "title": "Fix"
@@ -2102,6 +2291,7 @@
               "open",
               "diagnosed",
               "awaiting_validation",
+              "verifying",
               "resolved",
               "rejected"
             ],
@@ -2260,6 +2450,22 @@
           "duplicate_run": {
             "type": "boolean",
             "title": "Duplicate Run"
+          },
+          "resolved_incidents": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Resolved Incidents"
+          },
+          "rollback_fixes": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Rollback Fixes"
           }
         },
         "type": "object",
@@ -2682,6 +2888,21 @@
         },
         "type": "object",
         "title": "PipelineUpdate"
+      },
+      "Rejection": {
+        "properties": {
+          "comment": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comment"
+        ],
+        "title": "Rejection"
       },
       "Role": {
         "properties": {

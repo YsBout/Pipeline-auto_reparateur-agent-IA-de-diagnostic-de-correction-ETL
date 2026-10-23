@@ -6,7 +6,7 @@ from uuid import UUID
 import inngest
 
 from autorepair_core.agent import diagnosis, repair, submit, verify
-from autorepair_core.events import INCIDENT_OPENED
+from autorepair_core.events import FIX_ROLLBACK, INCIDENT_OPENED
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
 
@@ -81,6 +81,30 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
 
 
 @inngest_client.create_function(
+    fn_id="rollback-fix",
+    trigger=inngest.TriggerEvent(event=FIX_ROLLBACK),
+    retries=3,
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.fix_id")],
+)
+async def rollback_fix(ctx: inngest.Context) -> dict[str, Any]:
+    """Retour arrière automatique d'un correctif fusionné qui n'a pas réparé (F-25)."""
+    try:
+        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
+        fix_id = UUID(str(ctx.event.data["fix_id"]))
+    except (KeyError, ValueError) as exc:
+        raise inngest.NonRetriableError("événement de retour arrière mal formé") from exc
+
+    async def revert() -> dict[str, Any]:
+        resources = state.get()
+        if resources.submitter is None:
+            return {"outcome": "no_git_connection"}
+        result = await submit.rollback_step(resources.db, tenant_id, fix_id, resources.submitter)
+        return result.model_dump(mode="json")
+
+    return await ctx.step.run("proposer-le-retour-arriere", revert)
+
+
+@inngest_client.create_function(
     fn_id="resume-stalled-incidents",
     trigger=inngest.TriggerCron(cron="*/5 * * * *"),
 )
@@ -105,4 +129,4 @@ async def resume_stalled_incidents(ctx: inngest.Context) -> dict[str, Any]:
     return {"relances": len(stalled)}
 
 
-functions = [ping, handle_incident, resume_stalled_incidents]
+functions = [ping, handle_incident, rollback_fix, resume_stalled_incidents]

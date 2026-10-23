@@ -110,6 +110,10 @@ Le worker déroule les étapes 2 à 4 pour chaque incident : qualification, rech
 
 L'agent lit alors la branche par défaut, prouve son correctif en sandbox et ouvre une Pull Request. Il ne modifie jamais la branche par défaut.
 
+4. Abonner l'App aux événements **Pull request** et **Installation** : URL `POST /v1/webhooks/github`, secret `GITHUB_WEBHOOK_SECRET`.
+
+Fusionner la Pull Request, ou l'approuver avec `POST /v1/tenants/{id}/fixes/{fix}/approve`, applique le correctif. L'incident passe alors « en vérification ». Le run réussi suivant le résout et enrichit la mémoire. Si le même échec revient, l'agent ouvre une Pull Request de retour arrière. Fermer la Pull Request, ou appeler `…/reject` avec un commentaire obligatoire, rejette le correctif.
+
 ## Règles
 
 - Données synthétiques uniquement en développement et en préproduction, jamais de données clients.

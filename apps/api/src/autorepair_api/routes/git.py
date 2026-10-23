@@ -3,21 +3,23 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from autorepair_api.deps import DbDep, IdentityDep, require
 from autorepair_core import Settings
-from autorepair_core.git import connections
+from autorepair_core.git import connections, decisions, webhooks
 from autorepair_core.git.connections import InstallationRejectedError
 from autorepair_core.git.github import GitHubApp
 from autorepair_core.tenancy import service
 from autorepair_core.tenancy.models import TenantMembership
 from autorepair_core.tenancy.permissions import Permission
+from autorepair_core.validation import FixNotSubmittedError, ValidationError
 
 router = APIRouter(tags=["dépôts Git"])
 
 ManageConnectors = Annotated[TenantMembership, Depends(require(Permission.CONNECTORS_MANAGE))]
+ApproveFixes = Annotated[TenantMembership, Depends(require(Permission.FIXES_APPROVE))]
 
 
 class InstallUrl(BaseModel):
@@ -32,6 +34,10 @@ class GitHubCallback(BaseModel):
 
 class GitConnected(BaseModel):
     tenant_id: UUID
+
+
+class Rejection(BaseModel):
+    comment: str = Field(min_length=1, max_length=2000)
 
 
 class _GitHubConfig(BaseModel, arbitrary_types_allowed=True):
@@ -91,3 +97,66 @@ async def github_callback(
     except InstallationRejectedError as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     return GitConnected(tenant_id=tenant_id)
+
+
+@router.post("/webhooks/github", status_code=status.HTTP_202_ACCEPTED)
+async def github_webhook(
+    request: Request,
+    db: DbDep,
+    x_github_event: Annotated[str, Header()],
+    x_hub_signature_256: Annotated[str | None, Header()] = None,
+) -> dict[str, str]:
+    """Webhook de l'application GitHub : fusion ou fermeture d'une Pull Request de l'agent,
+    désinstallation. Authentifié par la signature HMAC du corps."""
+    settings: Settings = request.app.state.settings
+    body = await request.body()
+    if settings.github_webhook_secret is None or not webhooks.valid_signature(
+        settings.github_webhook_secret.get_secret_value(), body, x_hub_signature_256
+    ):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "signature invalide")
+    return {"result": await webhooks.handle(db, x_github_event, await request.json())}
+
+
+@router.post("/tenants/{tenant_id}/fixes/{fix_id}/approve", status_code=status.HTTP_204_NO_CONTENT)
+async def approve_fix(
+    tenant_id: UUID,
+    fix_id: UUID,
+    membership: ApproveFixes,
+    identity: IdentityDep,
+    db: DbDep,
+    request: Request,
+) -> Response:
+    """Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25)."""
+    config = _configured(request)
+    try:
+        await decisions.approve(db, config.github, tenant_id, identity.user_id, fix_id)
+    except FixNotSubmittedError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "correctif non soumis ou déjà décidé"
+        ) from exc
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/tenants/{tenant_id}/fixes/{fix_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
+async def reject_fix(
+    tenant_id: UUID,
+    fix_id: UUID,
+    body: Rejection,
+    membership: ApproveFixes,
+    identity: IdentityDep,
+    db: DbDep,
+    request: Request,
+) -> Response:
+    """Rejette un correctif soumis, commentaire obligatoire : la Pull Request est fermée."""
+    config = _configured(request)
+    try:
+        await decisions.reject(db, config.github, tenant_id, identity.user_id, fix_id, body.comment)
+    except FixNotSubmittedError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "correctif non soumis ou déjà décidé"
+        ) from exc
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

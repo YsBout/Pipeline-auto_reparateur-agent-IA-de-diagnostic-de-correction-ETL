@@ -14,7 +14,7 @@ Origin = Literal["rule", "memory", "llm"]
 
 _COLUMNS = (
     "id, incident_id, attempt, origin, rule_id, form, summary, diff, confidence::float, "
-    "notes, parameters, status, risk, branch, pr_number, pr_url, created_at"
+    "notes, parameters, status, risk, branch, pr_number, pr_url, revert_pr_url, created_at"
 )
 
 
@@ -35,6 +35,7 @@ class Fix(BaseModel):
     branch: str | None
     pr_number: int | None
     pr_url: str | None
+    revert_pr_url: str | None
     created_at: datetime
 
 

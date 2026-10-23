@@ -448,6 +448,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/webhooks/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Github Webhook
+         * @description Webhook de l'application GitHub : fusion ou fermeture d'une Pull Request de l'agent,
+         *     désinstallation. Authentifié par la signature HMAC du corps.
+         */
+        post: operations["github_webhook_v1_webhooks_github_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/fixes/{fix_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Fix
+         * @description Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25).
+         */
+        post: operations["approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/fixes/{fix_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Fix
+         * @description Rejette un correctif soumis, commentaire obligatoire : la Pull Request est fermée.
+         */
+        post: operations["reject_fix_v1_tenants__tenant_id__fixes__fix_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -643,6 +704,8 @@ export interface components {
             pr_number: number | null;
             /** Pr Url */
             pr_url: string | null;
+            /** Revert Pr Url */
+            revert_pr_url: string | null;
             /**
              * Created At
              * Format: date-time
@@ -701,7 +764,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "open" | "diagnosed" | "awaiting_validation" | "resolved" | "rejected";
+            status: "open" | "diagnosed" | "awaiting_validation" | "verifying" | "resolved" | "rejected";
             /** Error Type */
             error_type: string | null;
             /** Error Message */
@@ -752,6 +815,10 @@ export interface components {
             incident_created: boolean;
             /** Duplicate Run */
             duplicate_run: boolean;
+            /** Resolved Incidents */
+            resolved_incidents?: string[];
+            /** Rollback Fixes */
+            rollback_fixes?: string[];
         };
         /** InstallUrl */
         InstallUrl: {
@@ -909,6 +976,11 @@ export interface components {
             autonomy_level?: components["schemas"]["AutonomyLevel"] | null;
             /** Agent Paused */
             agent_paused?: boolean | null;
+        };
+        /** Rejection */
+        Rejection: {
+            /** Comment */
+            comment: string;
         };
         /** Role */
         Role: {
@@ -2002,6 +2074,104 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GitConnected"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    github_webhook_v1_webhooks_github_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-github-event": string;
+                "x-hub-signature-256"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                fix_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_fix_v1_tenants__tenant_id__fixes__fix_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                fix_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rejection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

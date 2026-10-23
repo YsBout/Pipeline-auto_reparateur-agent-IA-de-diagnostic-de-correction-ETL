@@ -10,8 +10,9 @@ from autorepair_core.detection.models import MAX_LOGS_LENGTH, Incident, IngestRe
 from autorepair_core.pipelines import register_from_event
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
+from autorepair_core.validation import verify_after_run
 
-_OPEN_STATUSES = "('open', 'diagnosed', 'awaiting_validation')"
+_OPEN_STATUSES = "('open', 'diagnosed', 'awaiting_validation', 'verifying')"
 _INCIDENT_COLUMNS = (
     "id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, category, "
     "occurrences, created_at, updated_at"
@@ -59,12 +60,16 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
         run_id: UUID = inserted["id"]
 
         if event.run.status != "failed":
+            verified = await verify_after_run(
+                conn, pipeline.id, succeeded=True, detection_signature=None
+            )
             return IngestResult(
                 run_id=run_id,
                 pipeline_id=pipeline.id,
                 incident_id=None,
                 incident_created=False,
                 duplicate_run=False,
+                resolved_incidents=verified["resolved"],
             )
 
         if event.samples:
@@ -85,6 +90,10 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
             traceback=event.error.traceback if event.error else None,
             dataset=event.dataset,
         )
+        signature = detection_signature(error, event.run.task_id)
+        verified = await verify_after_run(
+            conn, pipeline.id, succeeded=False, detection_signature=signature
+        )
         cur = await conn.execute(
             f"""
             insert into app.incidents
@@ -98,7 +107,7 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
             """,  # noqa: S608 (liste de statuts constante)
             (
                 pipeline.id,
-                detection_signature(error, event.run.task_id),
+                signature,
                 error.error_type,
                 error.message,
                 error.traceback,
@@ -125,6 +134,7 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
         incident_id=incident["id"],
         incident_created=incident["created"],
         duplicate_run=False,
+        rollback_fixes=verified["rollbacks"],
     )
 
 

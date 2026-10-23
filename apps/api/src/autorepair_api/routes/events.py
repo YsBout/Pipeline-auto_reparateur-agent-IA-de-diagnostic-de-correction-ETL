@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request, status
 from autorepair_api.deps import DbDep, require_service
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import IngestResult, RunEvent
-from autorepair_core.events import INCIDENT_OPENED, EventPublisher
+from autorepair_core.events import FIX_ROLLBACK, INCIDENT_OPENED, EventPublisher
 from autorepair_core.tenancy.models import ServicePrincipal
 from autorepair_core.tenancy.permissions import Permission
 
@@ -26,14 +26,19 @@ async def ingest_run(
     Un run déjà reçu est accepté sans effet, pour que l'orchestrateur puisse réessayer.
     """
     result = await detection.ingest_run(db, principal.tenant_id, principal.actor, event)
+    publisher: EventPublisher = request.app.state.publisher
+    tenant = str(principal.tenant_id)
+    events = [
+        (FIX_ROLLBACK, {"tenant_id": tenant, "fix_id": str(f)}) for f in result.rollback_fixes
+    ]
     if result.incident_created and result.incident_id is not None:
-        publisher: EventPublisher = request.app.state.publisher
+        events.append(
+            (INCIDENT_OPENED, {"tenant_id": tenant, "incident_id": str(result.incident_id)})
+        )
+    for name, data in events:
         try:
-            await publisher.publish(
-                INCIDENT_OPENED,
-                {"tenant_id": str(principal.tenant_id), "incident_id": str(result.incident_id)},
-            )
+            await publisher.publish(name, data)
         except Exception:
-            # L'incident est enregistré ; sa prise en charge sera relancée (reprise à prévoir).
-            logger.exception("publication de l'incident %s impossible", result.incident_id)
+            # L'état est enregistré : la reprise planifiée relancera un incident non pris en charge.
+            logger.exception("publication de %s impossible", name)
     return result

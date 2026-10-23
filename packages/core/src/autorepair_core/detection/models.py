@@ -9,7 +9,9 @@ from autorepair_core.sandbox.job import MAX_SAMPLE_ROWS, MAX_SAMPLE_TABLES, Samp
 
 MAX_LOGS_LENGTH = 512_000
 
-IncidentStatus = Literal["open", "diagnosed", "awaiting_validation", "resolved", "rejected"]
+IncidentStatus = Literal[
+    "open", "diagnosed", "awaiting_validation", "verifying", "resolved", "rejected"
+]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
@@ -67,6 +69,9 @@ class IngestResult(BaseModel):
     incident_id: UUID | None
     incident_created: bool
     duplicate_run: bool
+    # Vérification des correctifs appliqués (F-25).
+    resolved_incidents: list[UUID] = Field(default_factory=list)
+    rollback_fixes: list[UUID] = Field(default_factory=list)
 
 
 class Incident(BaseModel):
