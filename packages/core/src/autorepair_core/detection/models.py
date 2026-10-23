@@ -2,9 +2,10 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from autorepair_core.pipelines import Orchestrator
+from autorepair_core.sandbox.job import MAX_SAMPLE_ROWS, MAX_SAMPLE_TABLES, SampleTable
 
 MAX_LOGS_LENGTH = 512_000
 
@@ -44,6 +45,20 @@ class RunEvent(BaseModel):
     )
     dataset: ShortText | None = None
     context: dict[str, Any] = Field(default_factory=dict)
+    samples: dict[str, SampleTable] = Field(
+        default_factory=dict,
+        max_length=MAX_SAMPLE_TABLES,
+        description=(
+            "Échantillon facultatif des tables lues par le run en échec (nom de table -> "
+            "colonnes et lignes), pour tester le correctif en sandbox. 100 000 lignes au plus."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _bounded_samples(self) -> "RunEvent":
+        if sum(len(t.rows) for t in self.samples.values()) > MAX_SAMPLE_ROWS:
+            raise ValueError(f"échantillon limité à {MAX_SAMPLE_ROWS} lignes au total")
+        return self
 
 
 class IngestResult(BaseModel):

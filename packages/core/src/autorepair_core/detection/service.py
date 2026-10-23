@@ -67,6 +67,17 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
                 duplicate_run=False,
             )
 
+        if event.samples:
+            async with conn.cursor() as samples_cur:
+                await samples_cur.executemany(
+                    "insert into app.run_samples (tenant_id, run_id, table_name, columns, rows) "
+                    "values (app.current_tenant_id(), %s, %s, %s, %s)",
+                    [
+                        (run_id, name, Jsonb(table.columns), Jsonb(table.rows))
+                        for name, table in event.samples.items()
+                    ],
+                )
+
         error = extract(
             logs=logs,
             error_type=event.error.type if event.error else None,

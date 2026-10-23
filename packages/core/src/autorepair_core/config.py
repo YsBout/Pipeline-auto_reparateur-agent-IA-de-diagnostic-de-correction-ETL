@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -40,6 +41,11 @@ class Settings(BaseSettings):
 
     # Clé maître locale du chiffrement des secrets (32 octets en base64), hors production.
     secrets_master_key: SecretStr | None = None
+
+    # Sandbox d'exécution des correctifs (chapitre 6) : E2B en production.
+    sandbox_provider: Literal["local", "e2b"] = "local"
+    e2b_api_key: SecretStr | None = None
+    e2b_template: str = "autorepair-sandbox"
 
     # Développement : dossier contenant les dépôts locaux des pipelines (en attendant F-06).
     dev_workspaces_dir: str | None = None

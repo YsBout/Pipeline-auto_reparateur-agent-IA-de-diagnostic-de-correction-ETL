@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, require
 from autorepair_api.schemas import AgentSwitch, IncidentDetail, PipelineCreate, PipelineUpdate
 from autorepair_core import pipelines
-from autorepair_core.agent import diagnosis
+from autorepair_core.agent import diagnosis, verify
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import Incident
 from autorepair_core.fixes.service import list_fixes
@@ -114,3 +114,18 @@ async def get_incident(
         diagnosis=await diagnosis.latest_diagnosis(db, tenant_id, identity.user_id, incident_id),
         fixes=await list_fixes(db, tenant_id, identity.user_id, incident_id),
     )
+
+
+@router.get("/fixes/{fix_id}/report")
+async def get_fix_report(
+    tenant_id: UUID,
+    fix_id: UUID,
+    membership: ReadIncidents,
+    identity: IdentityDep,
+    db: DbDep,
+) -> verify.TestReport:
+    """Rapport de preuve du dernier test en sandbox : contrôles, entrées, sorties, métriques."""
+    report = await verify.latest_report(db, tenant_id, identity.user_id, fix_id)
+    if report is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "aucun rapport pour ce correctif")
+    return report

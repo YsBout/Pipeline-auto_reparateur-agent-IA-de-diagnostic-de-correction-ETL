@@ -4,12 +4,14 @@ from dataclasses import dataclass
 
 from autorepair_core.db import Database
 from autorepair_core.fixes.repository import WorkspaceProvider
+from autorepair_core.sandbox.runners import SandboxRunner
 
 
 @dataclass
 class Resources:
     db: Database
     workspaces: WorkspaceProvider
+    sandbox: SandboxRunner
 
 
 _resources: Resources | None = None

@@ -5,7 +5,7 @@ from uuid import UUID
 
 import inngest
 
-from autorepair_core.agent import diagnosis, repair
+from autorepair_core.agent import diagnosis, repair, verify
 from autorepair_core.events import INCIDENT_OPENED
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
@@ -31,8 +31,8 @@ async def ping(ctx: inngest.Context) -> dict[str, Any]:
     concurrency=[inngest.Concurrency(limit=1, key="event.data.incident_id")],
 )
 async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
-    """Graphe de l'agent pour un incident : étapes 2 (qualifier), 3 (mémoire) et 4 (corriger).
-    Les étapes 5 à 7 (sandbox, risque, soumission) s'ajouteront ici."""
+    """Graphe de l'agent pour un incident : étapes 2 (qualifier), 3 (mémoire), 4 (corriger) et
+    5 (tester en sandbox). Les étapes 6 et 7 (risque, soumission) s'ajouteront ici."""
     try:
         tenant_id = UUID(str(ctx.event.data["tenant_id"]))
         incident_id = UUID(str(ctx.event.data["incident_id"]))
@@ -55,9 +55,18 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
     qualified = await ctx.step.run("qualifier", qualify)
     if qualified["outcome"] not in {"diagnosed", "already_handled"}:
         return {"qualification": qualified}
+
+    async def test() -> dict[str, Any]:
+        resources = state.get()
+        result = await verify.test_step(resources.db, tenant_id, incident_id, resources.sandbox)
+        return result.model_dump(mode="json", exclude={"report": {"outputs"}})
+
     recalled = await ctx.step.run("chercher-en-memoire", recall)
     fixed = await ctx.step.run("corriger", fix)
-    return {"qualification": qualified, "memoire": recalled, "correctif": fixed}
+    if fixed["outcome"] not in {"proposed", "already_handled"}:
+        return {"qualification": qualified, "memoire": recalled, "correctif": fixed}
+    tested = await ctx.step.run("tester", test)
+    return {"qualification": qualified, "memoire": recalled, "correctif": fixed, "test": tested}
 
 
 @inngest_client.create_function(

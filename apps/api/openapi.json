@@ -1289,6 +1289,65 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/fixes/{fix_id}/report": {
+      "get": {
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Get Fix Report",
+        "description": "Rapport de preuve du dernier test en sandbox : contrôles, entrées, sorties, métriques.",
+        "operationId": "get_fix_report_v1_tenants__tenant_id__fixes__fix_id__report_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "fix_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fix Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/events/runs": {
       "post": {
         "tags": [
@@ -2509,6 +2568,15 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Context"
+          },
+          "samples": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SampleTable"
+            },
+            "type": "object",
+            "maxProperties": 20,
+            "title": "Samples",
+            "description": "Échantillon facultatif des tables lues par le run en échec (nom de table -> colonnes et lignes), pour tester le correctif en sandbox. 100 000 lignes au plus."
           }
         },
         "type": "object",
@@ -2580,6 +2648,34 @@
           "external_id"
         ],
         "title": "RunRef"
+      },
+      "SampleTable": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 100000,
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "columns",
+          "rows"
+        ],
+        "title": "SampleTable"
       },
       "ServiceAccount": {
         "properties": {
@@ -2745,6 +2841,86 @@
         ],
         "title": "TenantMembership",
         "description": "Tenant vu par l'un de ses membres, avec son rôle."
+      },
+      "TestReport": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "fix_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fix Id"
+          },
+          "runner": {
+            "type": "string",
+            "title": "Runner"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          },
+          "checks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Inputs"
+          },
+          "outputs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Outputs"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fix_id",
+          "runner",
+          "image",
+          "passed",
+          "checks",
+          "inputs",
+          "outputs",
+          "metrics",
+          "error",
+          "created_at"
+        ],
+        "title": "TestReport"
       },
       "User": {
         "properties": {

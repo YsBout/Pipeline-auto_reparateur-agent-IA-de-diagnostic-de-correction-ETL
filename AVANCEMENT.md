@@ -5,7 +5,7 @@
 
 **Dernière mise à jour :** 23/10/2026
 **Phase en cours :** Phase 1 — Fondations (fin) et Phase 2 — Tranche verticale de l'agent (début)
-**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : étapes 1 à 4 en place (détecter, qualifier, chercher en mémoire, corriger par le catalogue), de bout en bout via Inngest. Reste pour la phase 2 : sandbox (5), risque (6), Pull Request (7), connecteur Git.
+**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : étapes 1 à 5 en place (détecter, qualifier, chercher en mémoire, corriger par le catalogue, tester en sandbox), via Inngest. Reste pour la phase 2 : risque (6), Pull Request (7), connecteur Git.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -51,9 +51,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, conversion de format de date, cast de type, dédoublonnage, quarantaine des nulls ; chaque règle vérifiée par exécution DuckDB. Reste : filtrage des valeurs aberrantes, encodage |
 | F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ⬜ | |
 | F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ✅ | Trois formes ; diff minimal sur le texte d'origine, Jinja dbt préservé |
-| F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | ⬜ | |
-| F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ⬜ | |
-| F-20 | Sandbox | Rapport de preuve joint | ⬜ | |
+| F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | 🟨 | E2B retenu : micro-VM neuve, Internet coupé, image `sandbox/e2b.Dockerfile` ; exécuteur local en dev. Reste : construire le modèle E2B et l'essayer avec une vraie clé ; exécuter les correctifs Python |
+| F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ✅ | Reproduction, exécution, schéma de sortie, non-régression (si échantillon sain), lignes conservées (quarantaine), plus de nulls ni de doublons |
+| F-20 | Sandbox | Rapport de preuve joint | ✅ | `app.test_reports` : contrôles, entrées, sorties, métriques, image ; `GET …/fixes/{id}/report` |
 | F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ⬜ | |
 | F-22 | Validation | Branche + Pull Request automatiques | ⬜ | |
 | F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | ⬜ | |
@@ -93,10 +93,10 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
 | Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Fournisseur local en dev ; fournisseur KMS du cloud à brancher (dépend de l'hébergeur) |
 | Workflows Inngest (attente de validation, reprises) | 🟨 | `handle-incident` (étapes 2 à 4, un déroulé à la fois par incident) et reprise planifiée des incidents bloqués. Reste : attente de validation |
-| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | Étapes 1 à 4. Reste : sandbox, risque, soumission, boucle de 3 tentatives, budgets |
+| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | Étapes 1 à 5. Reste : risque, soumission, boucle de 3 tentatives (utile avec le LLM), budgets |
 | Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
 | Analyse statique des correctifs générés | ⬜ | |
-| Intégration sandbox (E2B ou Modal) | ⬜ | |
+| Intégration sandbox (E2B ou Modal) | 🟨 | E2B choisi ; script autonome DuckDB ; modèles dbt rendus et traduits en DuckDB par sqlglot avant envoi |
 | Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ⬜ | |
 | Observabilité : Sentry, Langfuse, sonde de disponibilité | ⬜ | |
 | Interface Next.js (FR + EN) | 🟨 | Next.js 16 + Tailwind ; client TypeScript généré depuis l'OpenAPI ; i18n et shadcn/ui à ajouter |
@@ -130,7 +130,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Sujet | Options | Échéance |
 | --- | --- | --- |
-| Sandbox | E2B / Modal | Avant phase 2 |
+| ~~Sandbox~~ | E2B retenu | Décidé le 23/10/2026 |
 | Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction ; décide aussi du KMS |
 | Facturation | Paddle / Stripe (selon pays d'immatriculation) | Avant phase 3 |
 | E-mail transactionnel | Resend / Postmark | Avant phase 3 |
@@ -147,7 +147,8 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
 - L'accès au dépôt passe par `WorkspaceProvider` : aucun dépôt en production tant que le connecteur Git (F-06) n'existe pas ; dossier local en développement (`DEV_WORKSPACES_DIR`).
-- Les correctifs restent au statut `proposed` : la sandbox (étape 5) doit les tester avant toute demande de validation.
+- Les échantillons arrivent pour l'instant avec le webhook (`samples`), en attendant les connecteurs de sources (F-07). Ils doivent être supprimés à la clôture de l'incident (à faire avec F-25).
+- Sans échantillon, ou pour un correctif Python, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
 - Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
 
 ## 8. Risques suivis
@@ -168,3 +169,4 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | 23/10/2026 | Phase 1 — couche données (tenants, rôles, invitations, audit chaîné, RLS), couche API (`/v1`, Supabase Auth, permissions), coffre de secrets par tenant. 48 tests Python dont la suite d'isolation. |
 | 23/10/2026 | Comptes de service et clés d'API ; pipelines, autonomie et arrêt d'urgence ; détection par webhook (F-05, F-08, F-09) ; qualification par règles (F-11) exécutée par le worker Inngest. 124 tests Python. |
 | 23/10/2026 | Agent, étapes 3 et 4 : mémoire d'incidents par tenant (F-28), catalogue de cinq correctifs déterministes (F-14, F-16) testés par exécution DuckDB, correctifs enregistrés et exposés par l'API ; reprise planifiée des incidents bloqués. 151 tests Python. |
+| 23/10/2026 | Agent, étape 5 : sandbox E2B (sans réseau) et exécuteur local, contrôles F-19, rapport de preuve F-20, échantillons reçus par le webhook. 166 tests Python. |

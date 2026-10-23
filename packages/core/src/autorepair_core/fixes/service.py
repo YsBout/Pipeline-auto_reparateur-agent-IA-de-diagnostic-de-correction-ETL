@@ -61,10 +61,7 @@ async def record_proposal(
             proposal.summary,
             proposal.diff,
             Jsonb(
-                [
-                    {"path": c.path, "created": c.before is None, "after": c.after}
-                    for c in proposal.changes
-                ]
+                [{"path": c.path, "before": c.before, "after": c.after} for c in proposal.changes]
             ),
             proposal.confidence,
             list(proposal.notes),

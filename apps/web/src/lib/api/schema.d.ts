@@ -364,6 +364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/fixes/{fix_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fix Report
+         * @description Rapport de preuve du dernier test en sandbox : contrôles, entrées, sorties, métriques.
+         */
+        get: operations["get_fix_report_v1_tenants__tenant_id__fixes__fix_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/runs": {
         parameters: {
             query?: never;
@@ -852,6 +872,13 @@ export interface components {
             context?: {
                 [key: string]: unknown;
             };
+            /**
+             * Samples
+             * @description Échantillon facultatif des tables lues par le run en échec (nom de table -> colonnes et lignes), pour tester le correctif en sandbox. 100 000 lignes au plus.
+             */
+            samples?: {
+                [key: string]: components["schemas"]["SampleTable"];
+            };
         };
         /** RunRef */
         RunRef: {
@@ -872,6 +899,13 @@ export interface components {
             started_at?: string | null;
             /** Finished At */
             finished_at?: string | null;
+        };
+        /** SampleTable */
+        SampleTable: {
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows: unknown[][];
         };
         /** ServiceAccount */
         ServiceAccount: {
@@ -943,6 +977,48 @@ export interface components {
             role_key: string;
             /** Permissions */
             permissions: components["schemas"]["Permission"][];
+        };
+        /** TestReport */
+        TestReport: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Fix Id
+             * Format: uuid
+             */
+            fix_id: string;
+            /** Runner */
+            runner: string;
+            /** Image */
+            image: string;
+            /** Passed */
+            passed: boolean;
+            /** Checks */
+            checks: {
+                [key: string]: unknown;
+            }[];
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            };
+            /** Outputs */
+            outputs: {
+                [key: string]: unknown;
+            };
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** User */
         User: {
@@ -1723,6 +1799,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncidentDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fix_report_v1_tenants__tenant_id__fixes__fix_id__report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                fix_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestReport"];
                 };
             };
             /** @description Validation Error */
