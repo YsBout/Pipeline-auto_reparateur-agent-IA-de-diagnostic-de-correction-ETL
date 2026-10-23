@@ -22,7 +22,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # Supabase : PostgreSQL (RLS, pgvector), Auth, Storage.
-    database_url: str = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+    # L'application se connecte avec le rôle `autorepair_app`, soumis à la RLS.
+    database_url: str = "postgresql://autorepair_app:autorepair_app@127.0.0.1:54322/postgres"
     supabase_url: str = "http://127.0.0.1:54321"
     supabase_anon_key: SecretStr | None = None
     supabase_service_role_key: SecretStr | None = None
