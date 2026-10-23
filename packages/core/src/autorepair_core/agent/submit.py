@@ -1,0 +1,231 @@
+"""Étapes 6 (évaluer le risque) et 7 (soumettre) : Pull Request et demande de validation.
+
+Un correctif n'est soumis que s'il a passé ses tests en sandbox. Il n'est jamais appliqué :
+la Pull Request attend la décision d'un humain (niveau d'autonomie 1, chapitre 4).
+"""
+
+from typing import Any, Literal, Protocol
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel
+
+from autorepair_core.agent.diagnosis import AGENT
+from autorepair_core.db import Database
+from autorepair_core.fixes.workspace import FileChange
+from autorepair_core.git.connections import installation_id
+from autorepair_core.git.github import GitHubApp, PullRequest
+from autorepair_core.pipelines import agent_is_active
+from autorepair_core.tenancy import audit
+
+RiskLevel = Literal["low", "medium", "high"]
+SubmitOutcome = Literal[
+    "submitted", "not_tested", "already_handled", "agent_paused", "no_git_connection"
+]
+
+_CHECK_MARK = {True: "✅", False: "❌", None: "non évalué"}
+_RISK_LABEL = {"low": "faible", "medium": "moyen", "high": "élevé"}
+_CHECK_LABEL = {
+    "reproduction": "Panne reproduite avant correctif",
+    "corrected_model_runs": "Modèle corrigé exécuté sans erreur",
+    "output_schema": "Schéma de sortie conforme",
+    "no_regression": "Aucune régression sur les données saines",
+    "no_row_lost": "Aucune ligne perdue",
+    "not_null": "Plus aucune valeur nulle",
+    "no_duplicate_rows": "Plus aucun doublon",
+}
+
+
+class Risk(BaseModel):
+    confidence: float
+    level: RiskLevel
+    files: list[str]
+    new_files: list[str]
+    reasons: list[str]
+
+
+def assess_risk(
+    *,
+    diagnosis_confidence: float,
+    fix_confidence: float,
+    checks: list[dict[str, Any]],
+    changes: list[dict[str, Any]],
+) -> Risk:
+    """Étape 6. Rayon d'impact limité aux fichiers modifiés tant que la lignée (F-17, F-31)
+    n'est pas disponible."""
+    confidence = min(diagnosis_confidence, fix_confidence)
+    reasons = []
+    unknown = [c["name"] for c in checks if c["passed"] is None and c["name"] != "reproduction"]
+    for name in unknown:
+        confidence *= 0.9
+        reasons.append(f"contrôle non évaluable : {_CHECK_LABEL.get(name, name)}")
+    files = [c["path"] for c in changes]
+    new_files = [c["path"] for c in changes if c.get("before") is None]
+    if len(files) > 3:
+        reasons.append(f"{len(files)} fichiers modifiés")
+    level: RiskLevel = (
+        "high"
+        if confidence < 0.5 or len(files) > 3
+        else "medium"
+        if confidence < 0.75 or unknown
+        else "low"
+    )
+    return Risk(
+        confidence=round(confidence, 3),
+        level=level,
+        files=files,
+        new_files=new_files,
+        reasons=reasons,
+    )
+
+
+class Submitter(Protocol):
+    async def open(
+        self, tenant_id: UUID, repository: str, request: dict[str, Any]
+    ) -> PullRequest | None: ...
+
+
+class GitHubSubmitter:
+    def __init__(self, db: Database, github: GitHubApp) -> None:
+        self._db = db
+        self._github = github
+
+    async def open(
+        self, tenant_id: UUID, repository: str, request: dict[str, Any]
+    ) -> PullRequest | None:
+        async with self._db.tenant(tenant_id) as conn:
+            installation = await installation_id(conn)
+        if installation is None:
+            return None
+        token = await self._github.repository_token(installation, repository)
+        return await self._github.open_pull_request(token, repository, **request)
+
+
+class SubmitResult(BaseModel):
+    outcome: SubmitOutcome
+    risk: Risk | None = None
+    pr_url: str | None = None
+
+
+def pull_request_body(fix: dict[str, Any], risk: Risk, checks: list[dict[str, Any]]) -> str:
+    lines = [
+        "## Correctif proposé par le pipeline auto-réparateur",
+        "",
+        f"**Pipeline :** {fix['pipeline_name']}  ",
+        f"**Erreur :** `{fix['error_message'][:300]}`",
+        "",
+        "### Diagnostic",
+        "",
+        fix["cause"],
+        "",
+        f"Catégorie : {fix['category']} / {fix['subcategory']} — règle `{fix['rule_id']}`.",
+        "",
+        "### Correctif",
+        "",
+        fix["summary"],
+        "",
+        *[f"- {note}" for note in fix["notes"]],
+        "",
+        "### Preuve de test en sandbox",
+        "",
+        "| Contrôle | Résultat | Détail |",
+        "| --- | --- | --- |",
+        *[
+            f"| {_CHECK_LABEL.get(c['name'], c['name'])} | {_CHECK_MARK[c['passed']]} | "
+            f"{str(c['detail']).replace('|', '/')} |"
+            for c in checks
+        ],
+        "",
+        "### Risque",
+        "",
+        f"Confiance **{risk.confidence:.0%}**, risque **{_RISK_LABEL[risk.level]}**.",
+        *[f"- {reason}" for reason in risk.reasons],
+        "",
+        "---",
+        "Rien n'a été appliqué. Cette Pull Request attend votre validation : fusionnez-la pour "
+        "appliquer le correctif, ou fermez-la pour le rejeter.",
+    ]
+    return "\n".join(lines)
+
+
+async def submit_step(
+    db: Database, tenant_id: UUID, incident_id: UUID, submitter: Submitter
+) -> SubmitResult:
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            """
+            select f.id, f.attempt, f.status, f.summary, f.notes, f.changes, f.rule_id,
+                   f.confidence::float as fix_confidence, f.base_branch, f.base_revision,
+                   d.cause, d.category, d.subcategory, d.confidence::float as diagnosis_confidence,
+                   i.error_message, i.pipeline_id, p.name as pipeline_name, p.repository,
+                   (select t.checks from app.test_reports t where t.fix_id = f.id
+                    order by t.created_at desc limit 1) as checks
+            from app.fixes f
+            join app.incidents i on i.id = f.incident_id
+            join app.pipelines p on p.id = i.pipeline_id
+            left join app.diagnoses d on d.id = f.diagnosis_id
+            where f.incident_id = %s
+            order by f.attempt desc
+            limit 1
+            """,
+            (incident_id,),
+        )
+        fix = await cur.fetchone()
+        if fix is None or fix["status"] in {"proposed", "test_failed"}:
+            return SubmitResult(outcome="not_tested")
+        if fix["status"] != "tested":
+            return SubmitResult(outcome="already_handled")
+        if not await agent_is_active(conn, fix["pipeline_id"]):
+            return SubmitResult(outcome="agent_paused")
+
+    checks = fix["checks"] or []
+    risk = assess_risk(
+        diagnosis_confidence=fix["diagnosis_confidence"] or 0.0,
+        fix_confidence=fix["fix_confidence"],
+        checks=checks,
+        changes=fix["changes"],
+    )
+    if not fix["repository"] or not fix["base_branch"] or not fix["base_revision"]:
+        return SubmitResult(outcome="no_git_connection", risk=risk)
+
+    branch = f"autorepair/incident-{str(incident_id)[:8]}-{fix['attempt']}"
+    pull = await submitter.open(
+        tenant_id,
+        fix["repository"],
+        {
+            "base_branch": fix["base_branch"],
+            "base_revision": fix["base_revision"],
+            "branch": branch,
+            "changes": [FileChange(c["path"], c.get("before"), c["after"]) for c in fix["changes"]],
+            "commit_message": f"fix(autorepair): {fix['summary']}",
+            "title": f"Correctif automatique : {fix['summary']}",
+            "body": pull_request_body(fix, risk, checks),
+        },
+    )
+    if pull is None:
+        return SubmitResult(outcome="no_git_connection", risk=risk)
+
+    async with db.tenant(tenant_id) as conn:
+        await conn.execute(
+            """
+            update app.fixes
+            set status = 'submitted', risk = %s, branch = %s, pr_number = %s, pr_url = %s,
+                updated_at = now()
+            where id = %s
+            """,
+            (Jsonb(risk.model_dump()), pull.branch, pull.number, pull.url, fix["id"]),
+        )
+        await conn.execute(
+            "update app.incidents set status = 'awaiting_validation', updated_at = now() "
+            "where id = %s",
+            (incident_id,),
+        )
+        await audit.record(
+            conn,
+            AGENT,
+            "fix.submitted",
+            "fix",
+            fix["id"],
+            {"pr_url": pull.url, "risk": risk.level, "confidence": risk.confidence},
+        )
+    return SubmitResult(outcome="submitted", risk=risk, pr_url=pull.url)

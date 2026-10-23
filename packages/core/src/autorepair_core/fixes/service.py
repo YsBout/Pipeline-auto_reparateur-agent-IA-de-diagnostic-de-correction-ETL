@@ -1,0 +1,88 @@
+"""Enregistrement et lecture des correctifs proposés."""
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel
+
+from autorepair_core.db import Connection, Database, fetch_one
+from autorepair_core.fixes.models import FixForm, FixProposal
+
+Origin = Literal["rule", "memory", "llm"]
+
+_COLUMNS = (
+    "id, incident_id, attempt, origin, rule_id, form, summary, diff, confidence::float, "
+    "notes, parameters, status, risk, branch, pr_number, pr_url, created_at"
+)
+
+
+class Fix(BaseModel):
+    id: UUID
+    incident_id: UUID
+    attempt: int
+    origin: Origin
+    rule_id: str | None
+    form: FixForm
+    summary: str
+    diff: str
+    confidence: float
+    notes: list[str]
+    parameters: dict[str, Any]
+    status: str
+    risk: dict[str, Any] | None
+    branch: str | None
+    pr_number: int | None
+    pr_url: str | None
+    created_at: datetime
+
+
+async def record_proposal(
+    conn: Connection,
+    *,
+    incident_id: UUID,
+    diagnosis_id: UUID | None,
+    proposal: FixProposal,
+    origin: Origin,
+    attempt: int = 1,
+    base_branch: str | None = None,
+    base_revision: str | None = None,
+) -> Fix:
+    cur = await conn.execute(
+        f"""
+        insert into app.fixes
+          (tenant_id, incident_id, diagnosis_id, attempt, origin, rule_id, form, summary, diff,
+           changes, confidence, notes, parameters, base_branch, base_revision)
+        values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        returning {_COLUMNS}
+        """,  # noqa: S608 (colonnes constantes)
+        (
+            incident_id,
+            diagnosis_id,
+            attempt,
+            origin,
+            proposal.rule_id,
+            proposal.form,
+            proposal.summary,
+            proposal.diff,
+            Jsonb(
+                [{"path": c.path, "before": c.before, "after": c.after} for c in proposal.changes]
+            ),
+            proposal.confidence,
+            list(proposal.notes),
+            Jsonb(proposal.parameters),
+            base_branch,
+            base_revision,
+        ),
+    )
+    return Fix.model_validate(await fetch_one(cur))
+
+
+async def list_fixes(db: Database, tenant_id: UUID, user_id: UUID, incident_id: UUID) -> list[Fix]:
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(
+            f"select {_COLUMNS} from app.fixes where incident_id = %s order by attempt",  # noqa: S608
+            (incident_id,),
+        )
+        return [Fix.model_validate(row) for row in await cur.fetchall()]

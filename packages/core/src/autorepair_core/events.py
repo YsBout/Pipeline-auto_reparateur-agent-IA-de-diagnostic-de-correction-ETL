@@ -1,0 +1,51 @@
+"""Événements internes, transportés par Inngest (workflows durables, chapitre 6)."""
+
+import logging
+from typing import Any, Protocol
+
+import inngest
+
+from autorepair_core.config import Settings
+
+INCIDENT_OPENED = "autorepair/incident.opened"
+
+logger = logging.getLogger(__name__)
+
+
+def make_inngest_client(settings: Settings, app_id: str) -> inngest.Inngest:
+    dev = settings.inngest_dev
+    return inngest.Inngest(
+        app_id=app_id,
+        is_production=not dev,
+        api_base_url=settings.inngest_base_url if dev else None,
+        event_api_base_url=settings.inngest_base_url if dev else None,
+        event_key=settings.inngest_event_key.get_secret_value()
+        if settings.inngest_event_key
+        else None,
+        signing_key=settings.inngest_signing_key.get_secret_value()
+        if settings.inngest_signing_key
+        else None,
+        logger=logging.getLogger(app_id),
+    )
+
+
+class EventPublisher(Protocol):
+    async def publish(self, name: str, data: dict[str, Any]) -> None: ...
+
+
+class InngestPublisher:
+    def __init__(self, client: inngest.Inngest) -> None:
+        self._client = client
+
+    async def publish(self, name: str, data: dict[str, Any]) -> None:
+        await self._client.send(inngest.Event(name=name, data=data))
+
+
+class RecordingPublisher:
+    """Publieur des tests : garde les événements en mémoire."""
+
+    def __init__(self) -> None:
+        self.events: list[tuple[str, dict[str, Any]]] = []
+
+    async def publish(self, name: str, data: dict[str, Any]) -> None:
+        self.events.append((name, data))

@@ -1,0 +1,244 @@
+"""Pipelines surveillés, niveaux d'autonomie et arrêt d'urgence (F-26, F-27)."""
+
+from datetime import datetime
+from enum import IntEnum
+from typing import Literal
+from uuid import UUID
+
+from psycopg import errors
+from pydantic import BaseModel
+
+from autorepair_core.db import Connection, Database, fetch_one
+from autorepair_core.tenancy import audit
+from autorepair_core.tenancy.models import Actor
+
+Orchestrator = Literal["airflow", "prefect", "dagster", "dbt", "webhook"]
+
+
+class AutonomyLevel(IntEnum):
+    OBSERVATION = 0
+    SUGGESTION = 1
+    LIGHT_VALIDATION = 2
+    AUTO_APPLY = 3
+
+
+# Niveaux ouverts au MVP (chapitre 3, F-26) ; 2 et 3 viendront ensuite.
+AVAILABLE_AUTONOMY_LEVELS = frozenset({AutonomyLevel.OBSERVATION, AutonomyLevel.SUGGESTION})
+DEFAULT_AUTONOMY_LEVEL = AutonomyLevel.SUGGESTION
+
+
+class PipelineError(Exception):
+    pass
+
+
+class PipelineExistsError(PipelineError):
+    pass
+
+
+class PipelineNotFoundError(PipelineError):
+    pass
+
+
+class AutonomyNotAvailableError(PipelineError):
+    pass
+
+
+class Pipeline(BaseModel):
+    id: UUID
+    name: str
+    orchestrator: Orchestrator
+    external_id: str
+    repository: str | None
+    autonomy_level: AutonomyLevel
+    agent_paused: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+_COLUMNS = (
+    "id, name, orchestrator, external_id, repository, autonomy_level, agent_paused, "
+    "created_at, updated_at"
+)
+
+
+def _check_autonomy(level: AutonomyLevel) -> None:
+    if level not in AVAILABLE_AUTONOMY_LEVELS:
+        raise AutonomyNotAvailableError(level)
+
+
+async def create_pipeline(
+    db: Database,
+    tenant_id: UUID,
+    actor: Actor,
+    *,
+    name: str,
+    orchestrator: Orchestrator,
+    external_id: str,
+    repository: str | None = None,
+    autonomy_level: AutonomyLevel = DEFAULT_AUTONOMY_LEVEL,
+) -> Pipeline:
+    _check_autonomy(autonomy_level)
+    try:
+        async with db.tenant(tenant_id, actor.id) as conn:
+            pipeline = await _insert(
+                conn, name, orchestrator, external_id, repository, autonomy_level
+            )
+            await audit.record(
+                conn,
+                actor,
+                "pipeline.created",
+                "pipeline",
+                pipeline.id,
+                {"orchestrator": orchestrator, "external_id": external_id},
+            )
+    except errors.UniqueViolation as exc:
+        raise PipelineExistsError(external_id) from exc
+    return pipeline
+
+
+async def register_from_event(
+    conn: Connection, actor: Actor, orchestrator: Orchestrator, external_id: str, name: str
+) -> Pipeline:
+    """Pipeline connu, ou créé au premier événement reçu avec le niveau par défaut."""
+    cur = await conn.execute(
+        f"select {_COLUMNS} from app.pipelines "  # noqa: S608 (colonnes constantes)
+        "where orchestrator = %s and external_id = %s",
+        (orchestrator, external_id),
+    )
+    row = await cur.fetchone()
+    if row is not None:
+        return Pipeline.model_validate(row)
+    cur = await conn.execute(
+        f"""
+        insert into app.pipelines (tenant_id, name, orchestrator, external_id)
+        values (app.current_tenant_id(), %s, %s, %s)
+        on conflict (tenant_id, orchestrator, external_id)
+          do update set updated_at = app.pipelines.updated_at
+        returning {_COLUMNS}
+        """,  # noqa: S608 (colonnes constantes)
+        (name, orchestrator, external_id),
+    )
+    pipeline = Pipeline.model_validate(await fetch_one(cur))
+    await audit.record(
+        conn,
+        actor,
+        "pipeline.registered",
+        "pipeline",
+        pipeline.id,
+        {"orchestrator": orchestrator, "external_id": external_id},
+    )
+    return pipeline
+
+
+async def list_pipelines(db: Database, tenant_id: UUID, user_id: UUID) -> list[Pipeline]:
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(
+            f"select {_COLUMNS} from app.pipelines order by name"  # noqa: S608
+        )
+        return [Pipeline.model_validate(row) for row in await cur.fetchall()]
+
+
+async def get_pipeline(db: Database, tenant_id: UUID, user_id: UUID, pipeline_id: UUID) -> Pipeline:
+    async with db.tenant(tenant_id, user_id) as conn:
+        return await _get(conn, pipeline_id)
+
+
+async def update_pipeline(
+    db: Database,
+    tenant_id: UUID,
+    actor: Actor,
+    pipeline_id: UUID,
+    *,
+    name: str | None = None,
+    repository: str | None = None,
+    autonomy_level: AutonomyLevel | None = None,
+    agent_paused: bool | None = None,
+) -> Pipeline:
+    if autonomy_level is not None:
+        _check_autonomy(autonomy_level)
+    async with db.tenant(tenant_id, actor.id) as conn:
+        before = await _get(conn, pipeline_id)
+        cur = await conn.execute(
+            f"""
+            update app.pipelines set
+              name = coalesce(%(name)s, name),
+              repository = coalesce(%(repository)s, repository),
+              autonomy_level = coalesce(%(autonomy_level)s, autonomy_level),
+              agent_paused = coalesce(%(agent_paused)s, agent_paused),
+              updated_at = now()
+            where id = %(id)s
+            returning {_COLUMNS}
+            """,  # noqa: S608 (colonnes constantes)
+            {
+                "id": pipeline_id,
+                "name": name,
+                "repository": repository,
+                "autonomy_level": None if autonomy_level is None else int(autonomy_level),
+                "agent_paused": agent_paused,
+            },
+        )
+        after = Pipeline.model_validate(await fetch_one(cur))
+        changes = {
+            field: {"avant": getattr(before, field), "après": getattr(after, field)}
+            for field in ("name", "repository", "autonomy_level", "agent_paused")
+            if getattr(before, field) != getattr(after, field)
+        }
+        if changes:
+            await audit.record(conn, actor, "pipeline.updated", "pipeline", pipeline_id, changes)
+    return after
+
+
+async def set_tenant_agent_paused(
+    db: Database, tenant_id: UUID, actor: Actor, paused: bool
+) -> None:
+    """Arrêt d'urgence de l'agent pour tout le tenant (F-27)."""
+    async with db.tenant(tenant_id, actor.id) as conn:
+        await conn.execute("update app.tenants set agent_paused = %s", (paused,))
+        await audit.record(
+            conn, actor, "agent.paused" if paused else "agent.resumed", "tenant", tenant_id
+        )
+
+
+async def agent_is_active(conn: Connection, pipeline_id: UUID) -> bool:
+    """Faux si l'arrêt d'urgence est actif pour le tenant ou pour ce pipeline."""
+    cur = await conn.execute(
+        """
+        select not (t.agent_paused or p.agent_paused) as active
+        from app.pipelines p join app.tenants t on t.id = p.tenant_id
+        where p.id = %s
+        """,
+        (pipeline_id,),
+    )
+    row = await cur.fetchone()
+    return bool(row and row["active"])
+
+
+async def _insert(
+    conn: Connection,
+    name: str,
+    orchestrator: Orchestrator,
+    external_id: str,
+    repository: str | None,
+    autonomy_level: AutonomyLevel,
+) -> Pipeline:
+    cur = await conn.execute(
+        f"""
+        insert into app.pipelines
+          (tenant_id, name, orchestrator, external_id, repository, autonomy_level)
+        values (app.current_tenant_id(), %s, %s, %s, %s, %s)
+        returning {_COLUMNS}
+        """,  # noqa: S608 (colonnes constantes)
+        (name, orchestrator, external_id, repository, int(autonomy_level)),
+    )
+    return Pipeline.model_validate(await fetch_one(cur))
+
+
+async def _get(conn: Connection, pipeline_id: UUID) -> Pipeline:
+    cur = await conn.execute(
+        f"select {_COLUMNS} from app.pipelines where id = %s",  # noqa: S608
+        (pipeline_id,),
+    )
+    row = await cur.fetchone()
+    if row is None:
+        raise PipelineNotFoundError(pipeline_id)
+    return Pipeline.model_validate(row)

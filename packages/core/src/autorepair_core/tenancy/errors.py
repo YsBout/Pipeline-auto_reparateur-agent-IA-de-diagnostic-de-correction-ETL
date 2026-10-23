@@ -24,3 +24,11 @@ class LastOwnerError(TenancyError):
 
 class RoleEscalationError(TenancyError):
     """Attribuer un rôle plus puissant que le sien est interdit."""
+
+
+class ServiceAccountNotFoundError(TenancyError):
+    pass
+
+
+class NameTakenError(TenancyError):
+    pass

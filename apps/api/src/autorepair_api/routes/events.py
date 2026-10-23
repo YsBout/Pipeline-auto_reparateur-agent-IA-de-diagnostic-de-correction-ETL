@@ -1,0 +1,39 @@
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, status
+
+from autorepair_api.deps import DbDep, require_service
+from autorepair_core.detection import service as detection
+from autorepair_core.detection.models import IngestResult, RunEvent
+from autorepair_core.events import INCIDENT_OPENED, EventPublisher
+from autorepair_core.tenancy.models import ServicePrincipal
+from autorepair_core.tenancy.permissions import Permission
+
+router = APIRouter(prefix="/events", tags=["événements"])
+logger = logging.getLogger(__name__)
+
+Ingestor = Annotated[ServicePrincipal, Depends(require_service(Permission.EVENTS_INGEST))]
+
+
+@router.post("/runs", status_code=status.HTTP_202_ACCEPTED)
+async def ingest_run(
+    event: RunEvent, principal: Ingestor, db: DbDep, request: Request
+) -> IngestResult:
+    """Webhook générique (F-05) : l'orchestrateur pousse le résultat d'un run.
+
+    Authentification par clé d'API d'un compte de service portant `events:ingest`.
+    Un run déjà reçu est accepté sans effet, pour que l'orchestrateur puisse réessayer.
+    """
+    result = await detection.ingest_run(db, principal.tenant_id, principal.actor, event)
+    if result.incident_created and result.incident_id is not None:
+        publisher: EventPublisher = request.app.state.publisher
+        try:
+            await publisher.publish(
+                INCIDENT_OPENED,
+                {"tenant_id": str(principal.tenant_id), "incident_id": str(result.incident_id)},
+            )
+        except Exception:
+            # L'incident est enregistré ; sa prise en charge sera relancée (reprise à prévoir).
+            logger.exception("publication de l'incident %s impossible", result.incident_id)
+    return result

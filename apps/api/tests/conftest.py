@@ -9,12 +9,18 @@ from fastapi.testclient import TestClient
 
 from autorepair_api.main import create_app
 from autorepair_core import Settings
+from autorepair_core.events import RecordingPublisher
 
 
 @pytest.fixture
-def client(app_url: str) -> Iterator[TestClient]:
+def publisher() -> RecordingPublisher:
+    return RecordingPublisher()
+
+
+@pytest.fixture
+def client(app_url: str, publisher: RecordingPublisher) -> Iterator[TestClient]:
     settings = Settings(_env_file=None, database_url=app_url, supabase_jwt_secret=JWT_SECRET)
-    with TestClient(create_app(settings)) as test_client:
+    with TestClient(create_app(settings, publisher)) as test_client:
         yield test_client
 
 

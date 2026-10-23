@@ -21,6 +21,7 @@ class Tenant(BaseModel):
     name: str
     slug: str
     plan: Plan
+    agent_paused: bool = False
     created_at: datetime
 
 
@@ -72,3 +73,37 @@ class AuditEvent(BaseModel):
     data: dict[str, Any]
     created_at: datetime
     hash: str
+
+
+class ServiceAccount(BaseModel):
+    id: UUID
+    name: str
+    permissions: frozenset[Permission]
+    created_at: datetime
+    disabled_at: datetime | None
+
+
+class ApiKey(BaseModel):
+    id: UUID
+    service_account_id: UUID
+    prefix: str
+    expires_at: datetime
+    revoked_at: datetime | None
+    last_used_at: datetime | None
+    created_at: datetime
+
+
+class ServicePrincipal(BaseModel):
+    """Appelant authentifié par une clé d'API."""
+
+    tenant_id: UUID
+    service_account_id: UUID
+    api_key_id: UUID
+    permissions: frozenset[Permission]
+
+    def can(self, permission: Permission) -> bool:
+        return permission in self.permissions
+
+    @property
+    def actor(self) -> Actor:
+        return Actor(type="service_account", id=self.service_account_id)

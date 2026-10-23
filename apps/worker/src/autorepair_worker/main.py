@@ -1,16 +1,58 @@
 """Point d'entrée du worker : `uvicorn autorepair_worker.main:app --port 8001`."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 import inngest.fast_api
 from fastapi import FastAPI
 
 from autorepair_core import get_settings
+from autorepair_core.agent.submit import GitHubSubmitter
+from autorepair_core.db import Database
+from autorepair_core.fixes.repository import LocalDirectories, NoRepository, WorkspaceProvider
+from autorepair_core.git.connections import GitHubWorkspaces
+from autorepair_core.git.github import github_app_from_settings
 from autorepair_core.logging import configure_logging
+from autorepair_core.sandbox.runners import runner_from_settings
+from autorepair_worker import state
 from autorepair_worker.client import inngest_client
 from autorepair_worker.functions import functions
 
-configure_logging(get_settings().log_level)
+settings = get_settings()
+configure_logging(settings.log_level)
 
-app = FastAPI(title="autorepair-worker", docs_url=None, redoc_url=None)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    db = Database(settings.database_url)
+    await db.open()
+    github = github_app_from_settings(settings)
+    workspaces: WorkspaceProvider
+    if github is not None:
+        workspaces = GitHubWorkspaces(db, github)
+    elif settings.dev_workspaces_dir and not settings.is_production:
+        workspaces = LocalDirectories(Path(settings.dev_workspaces_dir))
+    else:
+        workspaces = NoRepository()
+    state.set_resources(
+        state.Resources(
+            db=db,
+            workspaces=workspaces,
+            sandbox=runner_from_settings(settings),
+            submitter=GitHubSubmitter(db, github) if github is not None else None,
+        )
+    )
+    try:
+        yield
+    finally:
+        state.set_resources(None)
+        if github is not None:
+            await github.close()
+        await db.close()
+
+
+app = FastAPI(title="autorepair-worker", docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
 @app.get("/health")

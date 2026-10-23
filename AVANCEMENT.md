@@ -4,8 +4,8 @@
 > Mettre à jour ce fichier à chaque Pull Request fusionnée.
 
 **Dernière mise à jour :** 23/10/2026
-**Phase en cours :** Phase 1 — Fondations
-**État global :** environnement de développement en place. Phase 1 entamée : base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets.
+**Phase en cours :** Phase 1 — Fondations (fin) et Phase 2 — Tranche verticale de l'agent (début)
+**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Reste pour la phase 2 : banc d'injection de pannes (barrière de sortie), essais avec une vraie App GitHub et une vraie clé E2B.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -29,7 +29,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- | --- | --- |
 | 0. Cadrage | Cahier des charges, choix d'outils, environnement de développement | — | ✅ |
 | 1. Fondations | Monodépôt, CI, Supabase + RLS, comptes/tenants, secrets, audit | Tests d'isolation entre tenants verts et bloquants (ch. 8) | ⬜ |
-| 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 13) | ⬜ |
+| 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 13) | 🟨 |
 | 3. MVP complet + bêta fermée | Validation, notifications, tableau de bord, LLM BYOK, facturation, admin | Go / no-go de la recette (ch. 13) | ⬜ |
 | 4. Ouverture commerciale | Exploitation, page d'état, test d'intrusion, support | Objectifs de service tenus (ch. 9) | ⬜ |
 | 5. Extensions | Exigences « Ensuite » et « Plus tard » selon demandes clients | — | ⬜ |
@@ -40,31 +40,31 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- | --- | --- | --- |
 | F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` : profil, tenants, rôles intégrés, membres, invitations. Reste : interface web, envoi de l'invitation par e-mail, rôles personnalisés |
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ⬜ | |
-| F-05 | Connecteurs | Webhook générique d'échec | ⬜ | |
-| F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | ⬜ | |
+| F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
+| F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
 | F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ⬜ | |
-| F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ⬜ | |
-| F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ⬜ | |
-| F-11 | Diagnostic | Classification dans la taxonomie | ⬜ | |
+| F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
+| F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
+| F-11 | Diagnostic | Classification dans la taxonomie | 🟨 | 30 règles déterministes, 7 catégories, signature normalisée. Reste : repli LLM pour les cas inconnus |
 | F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ⬜ | |
-| F-13 | Diagnostic | Cause en langage clair + confiance + preuves | ⬜ | |
-| F-14 | Correctif | Catalogue de règles déterministes | ⬜ | |
+| F-13 | Diagnostic | Cause en langage clair + confiance + preuves | 🟨 | Cause, confiance et preuves issues des règles. Reste : explications par le LLM |
+| F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, conversion de format de date, cast de type, dédoublonnage, quarantaine des nulls ; chaque règle vérifiée par exécution DuckDB. Reste : filtrage des valeurs aberrantes, encodage |
 | F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ⬜ | |
-| F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ⬜ | |
-| F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | ⬜ | |
-| F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ⬜ | |
-| F-20 | Sandbox | Rapport de preuve joint | ⬜ | |
+| F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ✅ | Trois formes ; diff minimal sur le texte d'origine, Jinja dbt préservé |
+| F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | 🟨 | E2B retenu : micro-VM neuve, Internet coupé, image `sandbox/e2b.Dockerfile` ; exécuteur local en dev. Reste : construire le modèle E2B et l'essayer avec une vraie clé ; exécuter les correctifs Python |
+| F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ✅ | Reproduction, exécution, schéma de sortie, non-régression (si échantillon sain), lignes conservées (quarantaine), plus de nulls ni de doublons |
+| F-20 | Sandbox | Rapport de preuve joint | ✅ | `app.test_reports` : contrôles, entrées, sorties, métriques, image ; `GET …/fixes/{id}/report` |
 | F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ⬜ | |
-| F-22 | Validation | Branche + Pull Request automatiques | ⬜ | |
+| F-22 | Validation | Branche + Pull Request automatiques | ✅ | Branche `autorepair/incident-…`, commit sur la révision analysée, PR avec diagnostic, preuve de test et risque |
 | F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | ⬜ | |
 | F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ⬜ | |
-| F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ⬜ | |
-| F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ⬜ | |
-| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | ⬜ | |
+| F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
+| F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
+| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Table et recherche (signature, sous-catégorie, catégorie, vecteur par modèle). Reste : alimentation à la clôture d'un incident (F-25), embeddings (couche LLM) |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ⬜ | |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, empreinte SHA-256 chaînée par tenant, vérification. Reste : export CSV/JSON (avec ré-authentification) et copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
-| F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | Préfixe `/v1`, OpenAPI et client TypeScript générés. Reste : comptes de service, clés d'API, webhooks sortants, limites de débit |
+| F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée. Reste : webhooks sortants, limites de débit |
 | F-37 | Facturation | Plans, essai, usage mesuré, factures, portail | ⬜ | |
 | F-38 | Administration | Config LLM, politiques, rétention, export/suppression | ⬜ | |
 
@@ -74,7 +74,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- | --- | --- |
 | F-02 | SSO SAML/OIDC, 2FA, SCIM | Ensuite | ⬜ |
 | F-04 | Connecteurs Prefect, Dagster, dbt | Ensuite | ⬜ |
-| F-17 | Estimation du rayon d'impact | Ensuite | ⬜ |
+| F-17 | Estimation du rayon d'impact | Ensuite | 🟨 | Étape 6 : confiance et fichiers touchés ; aval (tables, tableaux de bord) avec la lignée |
 | F-24 | Double validation, « quatre yeux » | Ensuite | ⬜ |
 | F-29 | Réutilisation d'un correctif validé (seuil de similarité) | Ensuite | ⬜ |
 | F-30 | Retour humain réinjecté dans le classement | Ensuite | ⬜ |
@@ -92,11 +92,11 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Schéma de base + RLS sur toutes les tables | ✅ | Schéma `app`, rôle `autorepair_app` sans BYPASSRLS, contexte par transaction |
 | Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
 | Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Fournisseur local en dev ; fournisseur KMS du cloud à brancher (dépend de l'hébergeur) |
-| Workflows Inngest (attente de validation, reprises) | 🟨 | Serveur local + worker + fonction `ping` vérifiés de bout en bout |
-| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | ⬜ | |
+| Workflows Inngest (attente de validation, reprises) | 🟨 | `handle-incident` (étapes 2 à 4, un déroulé à la fois par incident) et reprise planifiée des incidents bloqués. Reste : attente de validation |
+| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | 7 étapes enchaînées par `handle-incident`. Reste : boucle de 3 tentatives et budgets (avec le LLM) |
 | Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
 | Analyse statique des correctifs générés | ⬜ | |
-| Intégration sandbox (E2B ou Modal) | ⬜ | |
+| Intégration sandbox (E2B ou Modal) | 🟨 | E2B choisi ; script autonome DuckDB ; modèles dbt rendus et traduits en DuckDB par sqlglot avant envoi |
 | Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ⬜ | |
 | Observabilité : Sentry, Langfuse, sonde de disponibilité | ⬜ | |
 | Interface Next.js (FR + EN) | 🟨 | Next.js 16 + Tailwind ; client TypeScript généré depuis l'OpenAPI ; i18n et shadcn/ui à ajouter |
@@ -130,7 +130,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Sujet | Options | Échéance |
 | --- | --- | --- |
-| Sandbox | E2B / Modal | Avant phase 2 |
+| ~~Sandbox~~ | E2B retenu | Décidé le 23/10/2026 |
 | Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction ; décide aussi du KMS |
 | Facturation | Paddle / Stripe (selon pays d'immatriculation) | Avant phase 3 |
 | E-mail transactionnel | Resend / Postmark | Avant phase 3 |
@@ -142,6 +142,15 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 - Permissions : catalogue de base en code (`Permission`), rôles stockés par tenant ; on ne peut ni attribuer un rôle plus puissant que le sien, ni agir sur un membre plus puissant.
 - Audit : chaînage par tenant calculé en base (déclencheur), modification et suppression refusées.
 - Jetons : Supabase Auth, vérifiés par JWKS ; HS256 accepté seulement si un secret est configuré.
+
+### Points ouverts connus
+
+- ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
+- L'App GitHub reste à créer chez GitHub (identifiants dans `.env`) et à essayer sur un vrai dépôt : le client est testé contre un faux GitHub. Sans App configurée, le worker lit un dossier local (`DEV_WORKSPACES_DIR`) et ne soumet rien.
+- La suite de la validation (F-25) : écouter la fusion ou la fermeture de la Pull Request (webhook GitHub), relancer le pipeline, alimenter la mémoire.
+- Les échantillons arrivent pour l'instant avec le webhook (`samples`), en attendant les connecteurs de sources (F-07). Ils doivent être supprimés à la clôture de l'incident (à faire avec F-25).
+- Sans échantillon, ou pour un correctif Python, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
+- Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
 
 ## 8. Risques suivis
 
@@ -159,3 +168,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | 23/10/2026 | Rédaction du cahier des charges. Création de `CONTEXTE.md` et `AVANCEMENT.md`. |
 | 23/10/2026 | Mise en place de l'environnement de développement : workspace uv (Python 3.12) et pnpm, API FastAPI, worker Inngest, interface Next.js, Supabase local, Makefile, CI (tests, Semgrep, gitleaks) et Dependabot. |
 | 23/10/2026 | Phase 1 — couche données (tenants, rôles, invitations, audit chaîné, RLS), couche API (`/v1`, Supabase Auth, permissions), coffre de secrets par tenant. 48 tests Python dont la suite d'isolation. |
+| 23/10/2026 | Comptes de service et clés d'API ; pipelines, autonomie et arrêt d'urgence ; détection par webhook (F-05, F-08, F-09) ; qualification par règles (F-11) exécutée par le worker Inngest. 124 tests Python. |
+| 23/10/2026 | Agent, étapes 3 et 4 : mémoire d'incidents par tenant (F-28), catalogue de cinq correctifs déterministes (F-14, F-16) testés par exécution DuckDB, correctifs enregistrés et exposés par l'API ; reprise planifiée des incidents bloqués. 151 tests Python. |
+| 23/10/2026 | Agent, étape 5 : sandbox E2B (sans réseau) et exécuteur local, contrôles F-19, rapport de preuve F-20, échantillons reçus par le webhook. 166 tests Python. |
+| 23/10/2026 | Connecteur GitHub (F-06) et étapes 6 et 7 : risque, branche et Pull Request (F-22). Boucle complète testée de l'échec à la PR. 180 tests Python. |

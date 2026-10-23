@@ -19,6 +19,10 @@ setup: ## Installe les dépendances Python et JS, crée .env
 		grep -v '^SECRETS_MASTER_KEY=' .env > .env.tmp; \
 		echo "SECRETS_MASTER_KEY=$$(openssl rand -base64 32)" >> .env.tmp; \
 		mv .env.tmp .env; }
+	@grep -q '^APP_SIGNING_SECRET=.' .env || { \
+		grep -v '^APP_SIGNING_SECRET=' .env > .env.tmp; \
+		echo "APP_SIGNING_SECRET=$$(openssl rand -base64 32)" >> .env.tmp; \
+		mv .env.tmp .env; }
 
 dev: dev-api dev-worker dev-inngest dev-web ## Lance API, worker, Inngest et web (avec -j4)
 

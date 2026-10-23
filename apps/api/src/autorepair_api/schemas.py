@@ -5,7 +5,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
-from autorepair_core.tenancy.models import Invitation, TenantMembership, User
+from autorepair_core.agent.diagnosis import Diagnosis
+from autorepair_core.detection.models import Incident
+from autorepair_core.fixes.service import Fix
+from autorepair_core.pipelines import AutonomyLevel, Orchestrator
+from autorepair_core.tenancy.models import ApiKey, Invitation, TenantMembership, User
+from autorepair_core.tenancy.permissions import Permission
 
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
 RoleKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,40}$")]
@@ -46,3 +51,49 @@ class InvitationAccepted(BaseModel):
 class AuditChainStatus(BaseModel):
     intact: bool
     first_broken_seq: int | None
+
+
+class ServiceAccountCreate(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    permissions: frozenset[Permission] = Field(min_length=1)
+
+
+class ApiKeyCreate(BaseModel):
+    expires_in_days: int = Field(ge=1, le=365, description="Durée de validité, 365 jours au plus.")
+
+
+class ApiKeyCreated(BaseModel):
+    api_key: ApiKey
+    key: str = Field(
+        description="Clé à transmettre à l'intégration. Elle n'est affichée qu'une fois."
+    )
+
+
+class PipelineCreate(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    orchestrator: Orchestrator
+    external_id: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    ]
+    repository: Annotated[str, StringConstraints(max_length=500)] | None = None
+    autonomy_level: AutonomyLevel = AutonomyLevel.SUGGESTION
+
+
+class PipelineUpdate(BaseModel):
+    name: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+        | None
+    ) = None
+    repository: Annotated[str, StringConstraints(max_length=500)] | None = None
+    autonomy_level: AutonomyLevel | None = None
+    agent_paused: bool | None = None
+
+
+class AgentSwitch(BaseModel):
+    paused: bool
+
+
+class IncidentDetail(BaseModel):
+    incident: Incident
+    diagnosis: Diagnosis | None
+    fixes: list[Fix]

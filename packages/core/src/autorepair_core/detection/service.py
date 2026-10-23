@@ -1,0 +1,172 @@
+"""Réception des runs et ouverture des incidents, avec dédoublonnage (F-05, F-08, F-09)."""
+
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+
+from autorepair_core.db import Connection, Database, fetch_one
+from autorepair_core.detection.extract import detection_signature, extract
+from autorepair_core.detection.models import MAX_LOGS_LENGTH, Incident, IngestResult, RunEvent
+from autorepair_core.pipelines import register_from_event
+from autorepair_core.tenancy import audit
+from autorepair_core.tenancy.models import Actor
+
+_OPEN_STATUSES = "('open', 'diagnosed', 'awaiting_validation')"
+_INCIDENT_COLUMNS = (
+    "id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, category, "
+    "occurrences, created_at, updated_at"
+)
+
+
+async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEvent) -> IngestResult:
+    async with db.tenant(tenant_id) as conn:
+        pipeline = await register_from_event(
+            conn,
+            actor,
+            event.pipeline.orchestrator,
+            event.pipeline.external_id,
+            event.pipeline.name or event.pipeline.external_id,
+        )
+        logs = event.logs
+        truncated = logs is not None and len(logs) > MAX_LOGS_LENGTH
+        if logs is not None and truncated:
+            logs = logs[-MAX_LOGS_LENGTH:]
+
+        cur = await conn.execute(
+            """
+            insert into app.runs
+              (tenant_id, pipeline_id, external_run_id, status, task_id, started_at,
+               finished_at, logs, logs_truncated, context)
+            values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            on conflict (tenant_id, pipeline_id, external_run_id) do nothing
+            returning id
+            """,
+            (
+                pipeline.id,
+                event.run.external_id,
+                event.run.status,
+                event.run.task_id,
+                event.run.started_at,
+                event.run.finished_at,
+                logs,
+                truncated,
+                Jsonb(event.context),
+            ),
+        )
+        inserted = await cur.fetchone()
+        if inserted is None:
+            return await _existing_run(conn, pipeline.id, event.run.external_id)
+        run_id: UUID = inserted["id"]
+
+        if event.run.status != "failed":
+            return IngestResult(
+                run_id=run_id,
+                pipeline_id=pipeline.id,
+                incident_id=None,
+                incident_created=False,
+                duplicate_run=False,
+            )
+
+        if event.samples:
+            async with conn.cursor() as samples_cur:
+                await samples_cur.executemany(
+                    "insert into app.run_samples (tenant_id, run_id, table_name, columns, rows) "
+                    "values (app.current_tenant_id(), %s, %s, %s, %s)",
+                    [
+                        (run_id, name, Jsonb(table.columns), Jsonb(table.rows))
+                        for name, table in event.samples.items()
+                    ],
+                )
+
+        error = extract(
+            logs=logs,
+            error_type=event.error.type if event.error else None,
+            error_message=event.error.message if event.error else None,
+            traceback=event.error.traceback if event.error else None,
+            dataset=event.dataset,
+        )
+        cur = await conn.execute(
+            f"""
+            insert into app.incidents
+              (tenant_id, pipeline_id, detection_signature, error_type, error_message,
+               traceback, task_id, dataset)
+            values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s)
+            on conflict (tenant_id, pipeline_id, detection_signature)
+              where status in {_OPEN_STATUSES}
+              do update set occurrences = app.incidents.occurrences + 1, updated_at = now()
+            returning id, (xmax = 0) as created
+            """,  # noqa: S608 (liste de statuts constante)
+            (
+                pipeline.id,
+                detection_signature(error, event.run.task_id),
+                error.error_type,
+                error.message,
+                error.traceback,
+                event.run.task_id,
+                error.dataset,
+            ),
+        )
+        incident = await fetch_one(cur)
+        await conn.execute(
+            "update app.runs set incident_id = %s where id = %s", (incident["id"], run_id)
+        )
+        if incident["created"]:
+            await audit.record(
+                conn,
+                actor,
+                "incident.opened",
+                "incident",
+                incident["id"],
+                {"pipeline_id": str(pipeline.id), "run_id": str(run_id)},
+            )
+    return IngestResult(
+        run_id=run_id,
+        pipeline_id=pipeline.id,
+        incident_id=incident["id"],
+        incident_created=incident["created"],
+        duplicate_run=False,
+    )
+
+
+async def list_incidents(
+    db: Database, tenant_id: UUID, user_id: UUID, *, limit: int = 50
+) -> list[Incident]:
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(
+            f"select {_INCIDENT_COLUMNS} from app.incidents "  # noqa: S608 (colonnes constantes)
+            "order by created_at desc limit %s",
+            (limit,),
+        )
+        return [Incident.model_validate(row) for row in await cur.fetchall()]
+
+
+async def get_incident(conn: Connection, incident_id: UUID) -> Incident | None:
+    cur = await conn.execute(
+        f"select {_INCIDENT_COLUMNS} from app.incidents where id = %s",  # noqa: S608
+        (incident_id,),
+    )
+    row = await cur.fetchone()
+    return None if row is None else Incident.model_validate(row)
+
+
+async def _existing_run(conn: Connection, pipeline_id: UUID, external_run_id: str) -> IngestResult:
+    """Run déjà reçu (renvoi de l'orchestrateur) : on répond à l'identique, sans effet."""
+    cur = await conn.execute(
+        "select id, incident_id from app.runs where pipeline_id = %s and external_run_id = %s",
+        (pipeline_id, external_run_id),
+    )
+    row = await fetch_one(cur)
+    return IngestResult(
+        run_id=row["id"],
+        pipeline_id=pipeline_id,
+        incident_id=row["incident_id"],
+        incident_created=False,
+        duplicate_run=True,
+    )
+
+
+async def find_incident(
+    db: Database, tenant_id: UUID, user_id: UUID, incident_id: UUID
+) -> Incident | None:
+    async with db.tenant(tenant_id, user_id) as conn:
+        return await get_incident(conn, incident_id)

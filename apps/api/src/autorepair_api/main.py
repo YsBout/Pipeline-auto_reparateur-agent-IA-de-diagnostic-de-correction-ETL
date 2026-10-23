@@ -9,9 +9,11 @@ from pydantic import BaseModel
 
 from autorepair_api import errors
 from autorepair_api.auth import TokenVerifier
-from autorepair_api.routes import me, tenants
+from autorepair_api.routes import events, git, me, pipelines, service_accounts, tenants
 from autorepair_core import Environment, Settings, get_settings
 from autorepair_core.db import Database
+from autorepair_core.events import EventPublisher, InngestPublisher, make_inngest_client
+from autorepair_core.git.github import GitHubApp, github_app_from_settings
 from autorepair_core.logging import configure_logging
 
 API_VERSION = "0.1.0"
@@ -23,7 +25,11 @@ class Health(BaseModel):
     environment: Environment
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    publisher: EventPublisher | None = None,
+    github: GitHubApp | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -32,9 +38,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db = Database(settings.database_url)
         await db.open()
         app.state.db = db
+        app.state.github = github or github_app_from_settings(settings)
         try:
             yield
         finally:
+            if app.state.github is not None:
+                await app.state.github.close()
             await db.close()
 
     app = FastAPI(
@@ -43,7 +52,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if settings.is_production else "/docs",
         lifespan=lifespan,
     )
+    app.state.settings = settings
     app.state.token_verifier = TokenVerifier(settings)
+    app.state.publisher = publisher or InngestPublisher(
+        make_inngest_client(settings, "autorepair-api")
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -58,6 +71,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(me.router, prefix="/v1")
     app.include_router(tenants.router, prefix="/v1")
+    app.include_router(service_accounts.router, prefix="/v1")
+    app.include_router(pipelines.router, prefix="/v1")
+    app.include_router(events.router, prefix="/v1")
+    app.include_router(git.router, prefix="/v1")
     return app
 
 
