@@ -197,4 +197,4 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 | 23/10/2026 | Connecteur GitHub (F-06) et étapes 6 et 7 : risque, branche et Pull Request (F-22). Boucle complète testée de l'échec à la PR. 180 tests Python. |
 | 23/10/2026 | Validation et application (F-23, F-25) : webhook GitHub signé, approbation et rejet par l'API, vérification par le run suivant, retour arrière automatique par Pull Request, mémoire alimentée. 190 tests Python. |
 | 23/10/2026 | Banc d'injection de pannes (120 pannes) et barrière en CI ; règle de format de nombre ; abstention sur les dates ambiguës ; clé des doublons vérifiée en sandbox. Réparation 59,2 %, diagnostic 100 %, fausses corrections 0 %. 204 tests Python. |
-| 23/10/2026 | Couche LLM : masquage (F-12), profils du client et passerelle LiteLLM (chapitre 5), analyse statique, qualification et correctifs par le LLM (F-15) avec 3 tentatives et escalade. 262 tests Python. |
+| 23/10/2026 | Couche LLM : masquage (F-12), profils du client et passerelle LiteLLM (chapitre 5), analyse statique, qualification et correctifs par le LLM (F-15) avec 3 tentatives et escalade. 272 tests Python. |
