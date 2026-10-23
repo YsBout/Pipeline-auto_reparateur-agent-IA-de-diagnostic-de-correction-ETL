@@ -14,10 +14,10 @@ def test_defaults_target_local_services() -> None:
 
 def test_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "secret")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "valeur-confidentielle")
 
     settings = Settings(_env_file=None)
 
     assert settings.is_production
     assert settings.supabase_service_role_key is not None
-    assert "secret" not in repr(settings)
+    assert "valeur-confidentielle" not in repr(settings)

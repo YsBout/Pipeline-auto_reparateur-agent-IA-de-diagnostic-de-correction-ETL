@@ -4,12 +4,11 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from core_factories import TenantWithOwner, make_tenant, make_user
 from psycopg import errors
 
 from autorepair_core.db import Database
 from autorepair_core.tenancy import service
-
-from .factories import TenantWithOwner, make_tenant, make_user
 
 # Tables sans colonne tenant_id, isolées par une politique dédiée.
 GLOBAL_TABLES = {"tenants", "users"}

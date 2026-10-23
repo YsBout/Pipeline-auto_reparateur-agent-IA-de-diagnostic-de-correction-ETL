@@ -1,12 +1,11 @@
 import psycopg
 import pytest
+from core_factories import make_tenant, make_user
 from psycopg import errors
 
 from autorepair_core.db import Database
 from autorepair_core.tenancy import audit, service
 from autorepair_core.tenancy.models import Actor
-
-from .factories import make_tenant, make_user
 
 
 async def test_events_are_chained(db: Database) -> None:

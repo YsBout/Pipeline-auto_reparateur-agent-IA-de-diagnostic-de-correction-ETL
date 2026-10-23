@@ -14,6 +14,7 @@ from autorepair_core.tenancy.errors import (
     EmailTakenError,
     InvitationInvalidError,
     LastOwnerError,
+    RoleEscalationError,
     RoleNotFoundError,
     SlugTakenError,
 )
@@ -161,7 +162,8 @@ async def change_member_role(
     db: Database, tenant_id: UUID, actor_id: UUID, member_id: UUID, role_key: str
 ) -> None:
     async with db.tenant(tenant_id, actor_id) as conn:
-        role_id = await _role_id(conn, role_key)
+        role_id = await _grantable_role_id(conn, role_key)
+        await _guard_target(conn, member_id)
         await _guard_last_owner(conn, member_id, losing_owner=role_key != OWNER_ROLE)
         cur = await conn.execute(
             "update app.memberships set role_id = %s where user_id = %s", (role_id, member_id)
@@ -180,6 +182,7 @@ async def change_member_role(
 
 async def remove_member(db: Database, tenant_id: UUID, actor_id: UUID, member_id: UUID) -> bool:
     async with db.tenant(tenant_id, actor_id) as conn:
+        await _guard_target(conn, member_id)
         await _guard_last_owner(conn, member_id, losing_owner=True)
         cur = await conn.execute("delete from app.memberships where user_id = %s", (member_id,))
         if cur.rowcount:
@@ -196,7 +199,7 @@ async def create_invitation(
     token = secrets.token_urlsafe(32)
     expires_at = datetime.now(UTC) + INVITATION_TTL
     async with db.tenant(tenant_id, inviter_id) as conn:
-        role_id = await _role_id(conn, role_key)
+        role_id = await _grantable_role_id(conn, role_key)
         cur = await conn.execute(
             """
             insert into app.invitations
@@ -241,13 +244,48 @@ async def accept_invitation(db: Database, user_id: UUID, token: str) -> UUID:
     return tenant_id
 
 
-async def _role_id(conn: Connection, role_key: str) -> UUID:
-    cur = await conn.execute("select id from app.roles where key = %s", (role_key,))
+async def _grantable_role_id(conn: Connection, role_key: str) -> UUID:
+    """Rôle attribuable par l'utilisateur courant, dont les permissions couvrent celles du rôle."""
+    cur = await conn.execute(
+        """
+        select r.id, r.permissions <@ coalesce(own.permissions, '{}') as grantable
+        from app.roles r
+        left join lateral (
+          select ro.permissions
+          from app.memberships m join app.roles ro on ro.id = m.role_id
+          where m.user_id = app.current_user_id()
+        ) own on true
+        where r.key = %s
+        """,
+        (role_key,),
+    )
     row = await cur.fetchone()
     if row is None:
         raise RoleNotFoundError(role_key)
+    if not row["grantable"]:
+        raise RoleEscalationError(role_key)
     role_id: UUID = row["id"]
     return role_id
+
+
+async def _guard_target(conn: Connection, member_id: UUID) -> None:
+    """On ne modifie ni ne retire un membre plus puissant que soi."""
+    cur = await conn.execute(
+        """
+        select target.permissions <@ coalesce(own.permissions, '{}') as allowed
+        from app.memberships m join app.roles target on target.id = m.role_id
+        left join lateral (
+          select ro.permissions
+          from app.memberships om join app.roles ro on ro.id = om.role_id
+          where om.user_id = app.current_user_id()
+        ) own on true
+        where m.user_id = %s
+        """,
+        (member_id,),
+    )
+    row = await cur.fetchone()
+    if row is not None and not row["allowed"]:
+        raise RoleEscalationError("membre plus puissant")
 
 
 async def _guard_last_owner(conn: Connection, member_id: UUID, *, losing_owner: bool) -> None:

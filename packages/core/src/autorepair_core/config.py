@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     supabase_url: str = "http://127.0.0.1:54321"
     supabase_anon_key: SecretStr | None = None
     supabase_service_role_key: SecretStr | None = None
+    # Vérification des jetons Supabase Auth : clés publiques (JWKS) par défaut ;
+    # secret partagé HS256 seulement s'il est fourni (projets anciens, tests).
+    supabase_jwt_secret: SecretStr | None = None
+    supabase_jwt_audience: str = "authenticated"
 
     # Inngest : en développement, le serveur local tourne sans clés.
     inngest_dev: bool = True
@@ -39,6 +43,10 @@ class Settings(BaseSettings):
 
     # Observabilité, facultative en développement.
     sentry_dsn: SecretStr | None = None
+
+    @property
+    def supabase_jwks_url(self) -> str:
+        return f"{self.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
 
     @property
     def is_production(self) -> bool:

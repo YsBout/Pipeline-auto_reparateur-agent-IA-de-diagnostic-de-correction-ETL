@@ -1,10 +1,17 @@
 """Point d'entrée de l'API : `uvicorn autorepair_api.main:app`."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from autorepair_core import Environment, get_settings
+from autorepair_api import errors
+from autorepair_api.auth import TokenVerifier
+from autorepair_api.routes import me, tenants
+from autorepair_core import Environment, Settings, get_settings
+from autorepair_core.db import Database
 from autorepair_core.logging import configure_logging
 
 API_VERSION = "0.1.0"
@@ -16,26 +23,41 @@ class Health(BaseModel):
     environment: Environment
 
 
-def create_app() -> FastAPI:
-    settings = get_settings()
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
     configure_logging(settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        db = Database(settings.database_url)
+        await db.open()
+        app.state.db = db
+        try:
+            yield
+        finally:
+            await db.close()
 
     app = FastAPI(
         title="Pipeline auto-réparateur",
         version=API_VERSION,
         docs_url=None if settings.is_production else "/docs",
+        lifespan=lifespan,
     )
+    app.state.token_verifier = TokenVerifier(settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    errors.register(app)
 
     @app.get("/health", tags=["système"])
     def health() -> Health:
         return Health(status="ok", version=API_VERSION, environment=settings.app_env)
 
+    app.include_router(me.router, prefix="/v1")
+    app.include_router(tenants.router, prefix="/v1")
     return app
 
 

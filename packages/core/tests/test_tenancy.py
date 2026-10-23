@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
+from core_factories import make_tenant, make_user
 
 from autorepair_core.db import Database
 from autorepair_core.tenancy import service
@@ -9,12 +10,11 @@ from autorepair_core.tenancy.errors import (
     EmailTakenError,
     InvitationInvalidError,
     LastOwnerError,
+    RoleEscalationError,
     RoleNotFoundError,
     SlugTakenError,
 )
 from autorepair_core.tenancy.permissions import BUILTIN_ROLES, Permission
-
-from .factories import make_tenant, make_user
 
 
 async def test_create_tenant_with_builtin_roles_and_owner(db: Database) -> None:
@@ -124,3 +124,25 @@ async def test_last_owner_cannot_leave_or_be_demoted(db: Database) -> None:
 
     members = {m.user.id: m.role_key for m in await service.list_members(db, tid, second.id)}
     assert members == {owner: "admin", second.id: "owner"}
+
+
+async def test_cannot_grant_a_role_stronger_than_ones_own(db: Database) -> None:
+    created = await make_tenant(db)
+    tid, owner = created.tenant.id, created.owner.id
+    admin = await make_user(db)
+    _, token = await service.create_invitation(db, tid, owner, admin.email, "admin")
+    await service.accept_invitation(db, admin.id, token)
+
+    with pytest.raises(RoleEscalationError):
+        await service.create_invitation(db, tid, admin.id, "x@example.com", "owner")
+    with pytest.raises(RoleEscalationError):
+        await service.change_member_role(db, tid, admin.id, admin.id, "owner")
+
+    invitation, _ = await service.create_invitation(db, tid, admin.id, "y@example.com", "validator")
+    assert invitation.role_key == "validator"
+
+    # Un administrateur ne rétrograde ni ne retire le propriétaire.
+    with pytest.raises(RoleEscalationError):
+        await service.change_member_role(db, tid, admin.id, owner, "reader")
+    with pytest.raises(RoleEscalationError):
+        await service.remove_member(db, tid, admin.id, owner)

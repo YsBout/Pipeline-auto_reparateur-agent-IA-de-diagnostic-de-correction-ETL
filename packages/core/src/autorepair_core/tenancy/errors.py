@@ -20,3 +20,7 @@ class InvitationInvalidError(TenancyError):
 
 class LastOwnerError(TenancyError):
     pass
+
+
+class RoleEscalationError(TenancyError):
+    """Attribuer un rôle plus puissant que le sien est interdit."""
