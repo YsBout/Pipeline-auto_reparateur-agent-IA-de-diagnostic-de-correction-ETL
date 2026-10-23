@@ -15,6 +15,7 @@ def test_functions_registered() -> None:
         "autorepair-worker-rollback-fix",
         "autorepair-worker-relaunch-pipeline",
         "autorepair-worker-poll-airflow",
+        "autorepair-worker-dispatch-notifications",
         "autorepair-worker-resume-stalled-incidents",
     ]
 

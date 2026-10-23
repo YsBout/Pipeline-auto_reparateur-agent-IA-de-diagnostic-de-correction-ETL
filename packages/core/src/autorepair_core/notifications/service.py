@@ -1,0 +1,270 @@
+"""Canaux de notification et distribution des événements du journal d'audit (F-32)."""
+
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
+
+from autorepair_core.db import Connection, Database, fetch_one
+from autorepair_core.notifications.senders import DeliveryError, Message, Sender
+from autorepair_core.secrets import SecretNotFoundError, SecretStore
+from autorepair_core.tenancy import audit
+from autorepair_core.tenancy.models import Actor
+
+Severity = Literal["info", "warning", "critical"]
+_RANK = {"info": 0, "warning": 1, "critical": 2}
+BATCH = 200
+
+# Action du journal -> (gravité, titre). Seules ces actions sont notifiées.
+RULES: dict[str, tuple[Severity, str]] = {
+    "incident.opened": ("warning", "Panne détectée"),
+    "fix.submitted": ("info", "Correctif prêt à valider"),
+    "incident.resolved": ("info", "Incident résolu"),
+    "agent.escalated": ("critical", "Panne à traiter par un humain"),
+    "fix.verification_failed": ("critical", "Le correctif fusionné n'a pas réparé"),
+    "fix.rollback_proposed": ("critical", "Retour arrière proposé"),
+    "connector.unhealthy": ("warning", "Connecteur en erreur"),
+    "connector.recovered": ("info", "Connecteur rétabli"),
+    "llm.budget_warning": ("warning", "Budget LLM consommé à 80 %"),
+    "agent.paused": ("warning", "Agent mis en pause"),
+}
+
+
+class ChannelCreate(BaseModel):
+    kind: Literal["email", "slack"]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    recipients: list[EmailStr] = Field(default_factory=list, max_length=50)
+    slack_webhook_url: (
+        Annotated[str, StringConstraints(pattern=r"^https://hooks\.slack\.com/")] | None
+    ) = None
+    min_severity: Severity = "warning"
+    pipeline_ids: list[UUID] = Field(default_factory=list)
+
+
+class Channel(BaseModel):
+    id: UUID
+    kind: Literal["email", "slack"]
+    name: str
+    recipients: list[str]
+    min_severity: Severity
+    pipeline_ids: list[UUID]
+    enabled: bool
+    created_at: datetime
+
+
+_COLUMNS = "id, kind, name, recipients, min_severity, pipeline_ids, enabled, created_at"
+
+
+class ChannelError(Exception):
+    pass
+
+
+async def create_channel(
+    db: Database, secrets: SecretStore, tenant_id: UUID, actor: Actor, body: ChannelCreate
+) -> Channel:
+    if body.kind == "email" and not body.recipients:
+        raise ChannelError("au moins un destinataire")
+    if body.kind == "slack" and not body.slack_webhook_url:
+        raise ChannelError("URL du webhook Slack requise")
+    channel_id = uuid4()
+    secret = f"notification.{channel_id}" if body.kind == "slack" else None
+    if secret and body.slack_webhook_url:
+        await secrets.put(tenant_id, actor, secret, body.slack_webhook_url)
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute(
+            f"""
+            insert into app.notification_channels
+              (id, tenant_id, kind, name, recipients, secret_name, min_severity, pipeline_ids,
+               last_seq)
+            values (%s, app.current_tenant_id(), %s, %s, %s, %s, %s, %s,
+                    (select coalesce(max(seq), 0) from app.audit_events))
+            returning {_COLUMNS}
+            """,  # noqa: S608 (colonnes constantes)
+            (
+                channel_id,
+                body.kind,
+                body.name,
+                [str(r) for r in body.recipients],
+                secret,
+                body.min_severity,
+                body.pipeline_ids,
+            ),
+        )
+        channel = Channel.model_validate(await fetch_one(cur))
+        await audit.record(
+            conn,
+            actor,
+            "notification_channel.created",
+            "notification_channel",
+            channel_id,
+            {"kind": body.kind},
+        )
+    return channel
+
+
+async def list_channels(db: Database, tenant_id: UUID, user_id: UUID) -> list[Channel]:
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(f"select {_COLUMNS} from app.notification_channels order by name")  # noqa: S608
+        return [Channel.model_validate(row) for row in await cur.fetchall()]
+
+
+async def delete_channel(
+    db: Database, secrets: SecretStore, tenant_id: UUID, actor: Actor, channel_id: UUID
+) -> None:
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute(
+            "delete from app.notification_channels where id = %s returning secret_name",
+            (channel_id,),
+        )
+        row = await cur.fetchone()
+        if row is None:
+            raise ChannelError("canal introuvable")
+        await audit.record(
+            conn, actor, "notification_channel.deleted", "notification_channel", channel_id
+        )
+    if row["secret_name"]:
+        await secrets.delete(tenant_id, actor, row["secret_name"])
+
+
+async def _context(conn: Connection, object_type: str, object_id: str | None) -> dict[str, Any]:
+    """Pipeline, incident et liens utiles derrière un événement."""
+    if not object_id:
+        return {}
+    if object_type == "incident":
+        query = """
+            select i.id as incident_id, i.pipeline_id, p.name as pipeline, i.error_message,
+                   (select d.cause from app.diagnoses d where d.incident_id = i.id
+                    order by d.created_at desc limit 1) as cause, null::text as pr_url
+            from app.incidents i join app.pipelines p on p.id = i.pipeline_id
+            where i.id::text = %s"""
+    elif object_type == "fix":
+        query = """
+            select i.id as incident_id, i.pipeline_id, p.name as pipeline, i.error_message,
+                   f.summary as cause, coalesce(f.revert_pr_url, f.pr_url) as pr_url
+            from app.fixes f join app.incidents i on i.id = f.incident_id
+            join app.pipelines p on p.id = i.pipeline_id
+            where f.id::text = %s"""
+    else:
+        return {}
+    cur = await conn.execute(query, (object_id,))
+    return dict(await cur.fetchone() or {})
+
+
+def render(
+    action: str, data: dict[str, Any], context: dict[str, Any], app_url: str | None
+) -> Message:
+    _, title = RULES[action]
+    lines = []
+    if context.get("pipeline"):
+        title = f"{title} — {context['pipeline']}"
+    if context.get("error_message") and action in {
+        "incident.opened",
+        "agent.escalated",
+        "fix.verification_failed",
+    }:
+        lines.append(f"Erreur : {str(context['error_message'])[:300]}")
+    if context.get("cause"):
+        lines.append(str(context["cause"])[:500])
+    if action == "agent.escalated":
+        lines.append(f"Tentatives : {data.get('attempts', '?')}")
+    if action.startswith("connector."):
+        lines.append(
+            f"Connecteur : {data.get('name')}"
+            + (f" — {data['error']}" if data.get("error") else "")
+        )
+    if action == "llm.budget_warning":
+        lines.append(
+            f"Consommation du mois : {float(data.get('usage', 0)):.0%} du budget du profil."
+        )
+    if context.get("pr_url"):
+        return Message(title, lines, str(context["pr_url"]), "Voir la Pull Request")
+    if context.get("incident_id") and app_url:
+        return Message(
+            title,
+            lines,
+            f"{app_url.rstrip('/')}/incidents/{context['incident_id']}",
+            "Voir l'incident",
+        )
+    return Message(title, lines)
+
+
+async def dispatch(
+    db: Database,
+    secrets: SecretStore,
+    tenant_id: UUID,
+    sender: Sender,
+    *,
+    app_url: str | None = None,
+) -> dict[str, int]:
+    """Envoie, pour chaque canal actif, les événements notifiables pas encore traités."""
+    sent = failed = 0
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            "select id, kind, recipients, secret_name, min_severity, pipeline_ids, last_seq "
+            "from app.notification_channels where enabled"
+        )
+        channels = await cur.fetchall()
+    for channel in channels:
+        async with db.tenant(tenant_id) as conn:
+            cur = await conn.execute(
+                "select seq, action, object_type, object_id, data from app.audit_events "
+                "where seq > %s and action = any(%s) order by seq limit %s",
+                (channel["last_seq"], list(RULES), BATCH),
+            )
+            events = await cur.fetchall()
+            contexts = [await _context(conn, e["object_type"], e["object_id"]) for e in events]
+        webhook = None
+        if channel["kind"] == "slack":
+            try:
+                webhook = await secrets.get(tenant_id, channel["secret_name"])
+            except SecretNotFoundError:
+                webhook = None
+        last = channel["last_seq"]
+        for event, context in zip(events, contexts, strict=True):
+            last = event["seq"]
+            severity, _ = RULES[event["action"]]
+            if _RANK[severity] < _RANK[channel["min_severity"]]:
+                continue
+            if (
+                channel["pipeline_ids"]
+                and context.get("pipeline_id") not in channel["pipeline_ids"]
+            ):
+                continue
+            message = render(event["action"], event["data"], context, app_url)
+            error = None
+            try:
+                if channel["kind"] == "email":
+                    await sender.email(list(channel["recipients"]), message)
+                elif webhook is None:
+                    raise DeliveryError("webhook Slack introuvable")
+                else:
+                    await sender.slack(webhook, message)
+                sent += 1
+            except DeliveryError as exc:
+                error, failed = str(exc), failed + 1
+            async with db.tenant(tenant_id) as conn:
+                await conn.execute(
+                    "insert into app.notifications "
+                    "(tenant_id, channel_id, audit_seq, action, status, error) "
+                    "values (app.current_tenant_id(), %s, %s, %s, %s, %s) on conflict do nothing",
+                    (
+                        channel["id"],
+                        event["seq"],
+                        event["action"],
+                        "failed" if error else "sent",
+                        error,
+                    ),
+                )
+        async with db.tenant(tenant_id) as conn:
+            await conn.execute(
+                "update app.notification_channels set last_seq = %s where id = %s",
+                (last, channel["id"]),
+            )
+    return {"sent": sent, "failed": failed}
+
+
+async def tenants_with_channels(db: Database, limit: int = 1000) -> list[UUID]:
+    async with db.anonymous() as conn:
+        cur = await conn.execute("select tenant_id from app.tenants_with_channels(%s)", (limit,))
+        return [row["tenant_id"] for row in await cur.fetchall()]

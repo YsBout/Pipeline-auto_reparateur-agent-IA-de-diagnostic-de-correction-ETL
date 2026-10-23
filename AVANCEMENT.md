@@ -61,7 +61,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
 | F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Reste : embeddings (couche LLM) |
-| F-32 | Notifications | E-mail et Slack par gravité et pipeline | ⬜ | |
+| F-32 | Notifications | E-mail et Slack par gravité et pipeline | ✅ | Tirées du journal d'audit (aucun doublon, pas d'historique à la création) ; e-mail (Resend) et Slack (webhook au coffre) ; gravité, pipelines suivis, lien vers la PR ou l'incident |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, empreinte SHA-256 chaînée par tenant, vérification. Reste : export CSV/JSON (avec ré-authentification) et copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
 | F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée. Reste : webhooks sortants, limites de débit |
@@ -200,3 +200,4 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 | 23/10/2026 | Couche LLM : masquage (F-12), profils du client et passerelle LiteLLM (chapitre 5), analyse statique, qualification et correctifs par le LLM (F-15) avec 3 tentatives et escalade. 272 tests Python. |
 | 23/10/2026 | Connecteurs : socle commun (secrets, santé) et Airflow (F-03) : scrutation des runs, tâches et logs, relance après fusion (F-25). 278 tests Python. |
 | 23/10/2026 | Source PostgreSQL en lecture seule (F-07) : échantillon lu par l'agent quand le run n'en fournit pas. 283 tests Python. |
+| 23/10/2026 | Notifications e-mail et Slack (F-32) tirées du journal d'audit ; pannes de connecteur journalisées. 290 tests Python. |

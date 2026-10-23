@@ -15,6 +15,7 @@ from autorepair_core.git.connections import GitHubWorkspaces
 from autorepair_core.git.github import github_app_from_settings
 from autorepair_core.llm.gateway import Gateway, LiteLLMClient
 from autorepair_core.logging import configure_logging
+from autorepair_core.notifications.senders import HttpSender
 from autorepair_core.sandbox.runners import runner_from_settings
 from autorepair_core.secrets import SecretStore, key_provider_from_settings
 from autorepair_worker import state
@@ -43,11 +44,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         secrets = None
     # Sans coffre de secrets, ni clé LLM ni connecteur : l'agent reste en mode déterministe.
     gateway = Gateway(db, secrets, LiteLLMClient()) if secrets is not None else None
+    sender = HttpSender(
+        email_api_key=settings.email_api_key.get_secret_value() if settings.email_api_key else None,
+        email_from=settings.email_from,
+    )
     state.set_resources(
         state.Resources(
             db=db,
             gateway=gateway,
             secrets=secrets,
+            sender=sender,
+            app_url=settings.app_url,
             workspaces=workspaces,
             sandbox=runner_from_settings(settings),
             submitter=GitHubSubmitter(db, github) if github is not None else None,
@@ -57,6 +64,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         state.set_resources(None)
+        await sender.close()
         if github is not None:
             await github.close()
         await db.close()

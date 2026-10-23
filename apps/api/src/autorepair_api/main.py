@@ -15,6 +15,7 @@ from autorepair_api.routes import (
     git,
     llm,
     me,
+    notifications,
     pipelines,
     service_accounts,
     tenants,
@@ -94,6 +95,7 @@ def create_app(
     app.include_router(git.router, prefix="/v1")
     app.include_router(llm.router, prefix="/v1")
     app.include_router(connectors.router, prefix="/v1")
+    app.include_router(notifications.router, prefix="/v1")
     return app
 
 

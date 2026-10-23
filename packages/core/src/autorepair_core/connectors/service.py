@@ -186,6 +186,20 @@ async def _load(
 async def _set_health(
     conn: Connection, connector_id: UUID, error: str | None, cursor: datetime | None = None
 ) -> None:
+    # Transition vers l'erreur ou retour à la normale : journalisée, donc notifiée (F-32).
+    cur = await conn.execute(
+        "select health, name from app.connectors where id = %s", (connector_id,)
+    )
+    previous = await cur.fetchone()
+    if previous is not None and (previous["health"] == "error") != (error is not None):
+        await audit.record(
+            conn,
+            SYSTEM,
+            "connector.unhealthy" if error else "connector.recovered",
+            "connector",
+            connector_id,
+            {"name": previous["name"], "error": error},
+        )
     await conn.execute(
         """
         update app.connectors

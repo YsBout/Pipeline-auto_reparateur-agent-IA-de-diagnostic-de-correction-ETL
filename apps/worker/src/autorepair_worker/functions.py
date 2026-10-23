@@ -11,6 +11,7 @@ from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.airflow import AirflowError
 from autorepair_core.detection.models import IngestResult
 from autorepair_core.events import FIX_APPLIED, FIX_ROLLBACK, INCIDENT_OPENED
+from autorepair_core.notifications import service as notifications
 from autorepair_core.sandbox.job import SampleTable
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
@@ -220,6 +221,33 @@ async def poll_airflow(ctx: inngest.Context) -> dict[str, Any]:
 
 
 @inngest_client.create_function(
+    fn_id="dispatch-notifications",
+    trigger=inngest.TriggerCron(cron="* * * * *"),
+    concurrency=[inngest.Concurrency(limit=1)],
+)
+async def dispatch_notifications(ctx: inngest.Context) -> dict[str, Any]:
+    """Alertes e-mail et Slack (F-32), tirées du journal d'audit de chaque tenant."""
+
+    async def send() -> dict[str, int]:
+        resources = state.get()
+        if resources.secrets is None or resources.sender is None:
+            return {"sent": 0, "failed": 0}
+        totals = {"sent": 0, "failed": 0}
+        for tenant_id in await notifications.tenants_with_channels(resources.db):
+            result = await notifications.dispatch(
+                resources.db,
+                resources.secrets,
+                tenant_id,
+                resources.sender,
+                app_url=resources.app_url,
+            )
+            totals = {k: totals[k] + result[k] for k in totals}
+        return totals
+
+    return await ctx.step.run("envoyer", send)
+
+
+@inngest_client.create_function(
     fn_id="resume-stalled-incidents",
     trigger=inngest.TriggerCron(cron="*/5 * * * *"),
 )
@@ -250,5 +278,6 @@ functions = [
     rollback_fix,
     relaunch_pipeline,
     poll_airflow,
+    dispatch_notifications,
     resume_stalled_incidents,
 ]

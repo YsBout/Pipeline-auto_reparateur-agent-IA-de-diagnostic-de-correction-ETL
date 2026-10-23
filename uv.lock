@@ -232,6 +232,7 @@ source = { editable = "packages/core" }
 dependencies = [
     { name = "cryptography" },
     { name = "e2b" },
+    { name = "email-validator" },
     { name = "httpx" },
     { name = "inngest" },
     { name = "litellm" },
@@ -247,6 +248,7 @@ dependencies = [
 requires-dist = [
     { name = "cryptography", specifier = ">=46" },
     { name = "e2b", specifier = ">=2" },
+    { name = "email-validator", specifier = ">=2.2" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "inngest", specifier = ">=0.5" },
     { name = "litellm", specifier = ">=1.80" },
