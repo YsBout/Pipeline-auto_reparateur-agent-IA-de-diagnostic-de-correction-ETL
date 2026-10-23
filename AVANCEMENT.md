@@ -4,8 +4,8 @@
 > Mettre à jour ce fichier à chaque Pull Request fusionnée.
 
 **Dernière mise à jour :** 23/10/2026
-**Phase en cours :** Phase 0 — Cadrage
-**État global :** cahier des charges rédigé, aucun code produit.
+**Phase en cours :** Phase 1 — Fondations
+**État global :** environnement de développement en place (monodépôt, services locaux, CI). Aucune exigence fonctionnelle livrée.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -27,7 +27,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Phase | Contenu | Barrière de sortie | État |
 | --- | --- | --- | --- |
-| 0. Cadrage | Cahier des charges, choix d'outils, monodépôt | — | 🟨 |
+| 0. Cadrage | Cahier des charges, choix d'outils, environnement de développement | — | ✅ |
 | 1. Fondations | Monodépôt, CI, Supabase + RLS, comptes/tenants, secrets, audit | Tests d'isolation entre tenants verts et bloquants (ch. 8) | ⬜ |
 | 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 13) | ⬜ |
 | 3. MVP complet + bêta fermée | Validation, notifications, tableau de bord, LLM BYOK, facturation, admin | Go / no-go de la recette (ch. 13) | ⬜ |
@@ -86,20 +86,20 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Élément | État | Notes |
 | --- | --- | --- |
-| Monodépôt (`uv`, `pnpm`) | ⬜ | |
-| CI GitHub Actions (tests, Semgrep, Dependabot, scan de secrets) | ⬜ | |
-| Projet Supabase dev / préprod / prod | ⬜ | |
+| Monodépôt (`uv`, `pnpm`) | ✅ | `apps/api`, `apps/worker`, `apps/web`, `packages/core` |
+| CI GitHub Actions (tests, Semgrep, Dependabot, scan de secrets) | 🟨 | Workflows écrits, pas encore exécutés sur GitHub |
+| Projet Supabase dev / préprod / prod | 🟨 | Dev local configuré (`supabase/`, pgvector) ; préprod et prod à créer |
 | Schéma de base + RLS sur toutes les tables | ⬜ | |
 | Tests d'isolation entre tenants (bloquants) | ⬜ | |
 | Chiffrement des secrets par tenant (KMS) | ⬜ | |
-| Workflows Inngest (attente de validation, reprises) | ⬜ | |
+| Workflows Inngest (attente de validation, reprises) | 🟨 | Serveur local + worker + fonction `ping` vérifiés de bout en bout |
 | Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | ⬜ | |
 | Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
 | Analyse statique des correctifs générés | ⬜ | |
 | Intégration sandbox (E2B ou Modal) | ⬜ | |
 | Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ⬜ | |
 | Observabilité : Sentry, Langfuse, sonde de disponibilité | ⬜ | |
-| Interface Next.js (FR + EN) | ⬜ | |
+| Interface Next.js (FR + EN) | 🟨 | Next.js 16 + Tailwind ; client TypeScript généré depuis l'OpenAPI ; i18n et shadcn/ui à ajouter |
 | Hébergement Vercel + workers | ⬜ | |
 
 ## 6. Barrières de qualité et critères go / no-go
@@ -131,7 +131,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Sujet | Options | Échéance |
 | --- | --- | --- |
 | Sandbox | E2B / Modal | Avant phase 2 |
-| Hébergement des workers | Fly.io / Railway / Render | Avant phase 1 |
+| Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction |
 | Facturation | Paddle / Stripe (selon pays d'immatriculation) | Avant phase 3 |
 | E-mail transactionnel | Resend / Postmark | Avant phase 3 |
 | Moteur de workflows dans les tests | Inngest (ch. 6) vs Temporal (cité ch. 13) — incohérence à corriger | Phase 1 |
@@ -150,3 +150,4 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Date | Événement |
 | --- | --- |
 | 23/10/2026 | Rédaction du cahier des charges. Création de `CONTEXTE.md` et `AVANCEMENT.md`. |
+| 23/10/2026 | Mise en place de l'environnement de développement : workspace uv (Python 3.12) et pnpm, API FastAPI, worker Inngest, interface Next.js, Supabase local, Makefile, CI (tests, Semgrep, gitleaks) et Dependabot. |

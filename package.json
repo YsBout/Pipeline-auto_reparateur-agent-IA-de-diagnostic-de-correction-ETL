@@ -1,0 +1,16 @@
+{
+  "name": "autorepair",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "supabase": "supabase",
+    "inngest:dev": "inngest-cli dev --no-discovery -u http://127.0.0.1:8001/api/inngest"
+  },
+  "devDependencies": {
+    "inngest-cli": "^1.48.0",
+    "supabase": "^2.122.0"
+  }
+}

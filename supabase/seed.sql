@@ -1,0 +1,2 @@
+-- Données synthétiques de développement (chapitre 10 : jamais de données clients).
+-- Rejouées par `pnpm supabase db reset`.
