@@ -1,12 +1,19 @@
 """Fonctions Inngest : les étapes durables de l'agent (chapitre 4)."""
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID
 
 import inngest
 
+from autorepair_core import metrics
 from autorepair_core.agent import diagnosis, repair, submit, verify
-from autorepair_core.events import INCIDENT_OPENED
+from autorepair_core.connectors import service as connectors
+from autorepair_core.connectors.airflow import AirflowError
+from autorepair_core.detection.models import IngestResult
+from autorepair_core.events import FIX_APPLIED, FIX_ROLLBACK, INCIDENT_OPENED
+from autorepair_core.notifications import service as notifications
+from autorepair_core.sandbox.job import SampleTable
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
 
@@ -40,31 +47,40 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         raise inngest.NonRetriableError("événement d'incident mal formé") from exc
 
     async def qualify() -> dict[str, Any]:
-        result = await diagnosis.qualify_incident(state.get().db, tenant_id, incident_id)
+        resources = state.get()
+        result = await diagnosis.qualify_incident(
+            resources.db, tenant_id, incident_id, gateway=resources.gateway
+        )
         return result.model_dump(mode="json")
 
     async def recall() -> dict[str, Any]:
         result = await repair.recall_step(state.get().db, tenant_id, incident_id)
         return result.model_dump(mode="json")
 
-    async def fix() -> dict[str, Any]:
-        resources = state.get()
-        result = await repair.fix_step(resources.db, tenant_id, incident_id, resources.workspaces)
-        return result.model_dump(mode="json", exclude={"fix": {"diff"}})
+    def fix(attempt: int) -> Callable[[], Awaitable[dict[str, Any]]]:
+        async def run() -> dict[str, Any]:
+            resources = state.get()
+            secrets = resources.secrets
 
-    qualified = await ctx.step.run("qualifier", qualify)
-    if qualified["outcome"] not in {"diagnosed", "already_handled"}:
-        return {"qualification": qualified}
+            async def sampler(pipeline_id: UUID, tables: list[str]) -> dict[str, SampleTable]:
+                if secrets is None:
+                    return {}
+                return await connectors.fetch_sample(
+                    resources.db, secrets, tenant_id, pipeline_id, tables
+                )
+
+            result = await repair.fix_step(
+                resources.db, tenant_id, incident_id, resources.workspaces,
+                gateway=resources.gateway, attempt=attempt, sampler=sampler,
+            )  # fmt: skip
+            return result.model_dump(mode="json", exclude={"fix": {"diff"}})
+
+        return run
 
     async def test() -> dict[str, Any]:
         resources = state.get()
         result = await verify.test_step(resources.db, tenant_id, incident_id, resources.sandbox)
         return result.model_dump(mode="json", exclude={"report": {"outputs"}})
-
-    recalled = await ctx.step.run("chercher-en-memoire", recall)
-    fixed = await ctx.step.run("corriger", fix)
-    if fixed["outcome"] not in {"proposed", "already_handled"}:
-        return {"qualification": qualified, "memoire": recalled, "correctif": fixed}
 
     async def send() -> dict[str, Any]:
         resources = state.get()
@@ -73,11 +89,176 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         result = await submit.submit_step(resources.db, tenant_id, incident_id, resources.submitter)
         return result.model_dump(mode="json")
 
-    tested = await ctx.step.run("tester", test)
-    steps = {"qualification": qualified, "memoire": recalled, "correctif": fixed, "test": tested}
-    if tested["outcome"] not in {"passed", "already_handled"}:
-        return steps
-    return {**steps, "soumission": await ctx.step.run("soumettre", send)}
+    async def escalate(attempts: int) -> dict[str, Any]:
+        await repair.escalate(state.get().db, tenant_id, incident_id, attempts)
+        return {"escalated": True, "attempts": attempts}
+
+    qualified = await ctx.step.run("qualifier", qualify)
+    if qualified["outcome"] not in {"diagnosed", "already_handled"}:
+        return {"qualification": qualified}
+    steps: dict[str, Any] = {
+        "qualification": qualified,
+        "memoire": await ctx.step.run("chercher-en-memoire", recall),
+    }
+    # Boucle bornée : corriger puis tester, trois tentatives au plus (chapitre 4).
+    for attempt in range(1, repair.MAX_ATTEMPTS + 1):
+        fixed = await ctx.step.run(f"corriger-{attempt}", fix(attempt))
+        steps[f"correctif-{attempt}"] = fixed
+        if fixed["outcome"] not in {"proposed", "already_handled"}:
+            break
+        tested = await ctx.step.run(f"tester-{attempt}", test)
+        steps[f"test-{attempt}"] = tested
+        if tested["outcome"] in {"passed", "already_handled"}:
+            steps["soumission"] = await ctx.step.run("soumettre", send)
+            return steps
+        if tested["outcome"] != "failed":
+            return steps
+    if any(str(k).startswith("test-") for k in steps):
+        steps["escalade"] = await ctx.step.run("escalader", lambda: escalate(attempt))
+    return steps
+
+
+@inngest_client.create_function(
+    fn_id="rollback-fix",
+    trigger=inngest.TriggerEvent(event=FIX_ROLLBACK),
+    retries=3,
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.fix_id")],
+)
+async def rollback_fix(ctx: inngest.Context) -> dict[str, Any]:
+    """Retour arrière automatique d'un correctif fusionné qui n'a pas réparé (F-25)."""
+    try:
+        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
+        fix_id = UUID(str(ctx.event.data["fix_id"]))
+    except (KeyError, ValueError) as exc:
+        raise inngest.NonRetriableError("événement de retour arrière mal formé") from exc
+
+    async def revert() -> dict[str, Any]:
+        resources = state.get()
+        if resources.submitter is None:
+            return {"outcome": "no_git_connection"}
+        result = await submit.rollback_step(resources.db, tenant_id, fix_id, resources.submitter)
+        return result.model_dump(mode="json")
+
+    return await ctx.step.run("proposer-le-retour-arriere", revert)
+
+
+@inngest_client.create_function(
+    fn_id="relaunch-pipeline",
+    trigger=inngest.TriggerEvent(event=FIX_APPLIED),
+    retries=3,
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.fix_id")],
+)
+async def relaunch_pipeline(ctx: inngest.Context) -> dict[str, Any]:
+    """Après fusion d'un correctif, relance le pipeline : son run vérifie la réparation (F-25)."""
+    try:
+        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
+        fix_id = UUID(str(ctx.event.data["fix_id"]))
+    except (KeyError, ValueError) as exc:
+        raise inngest.NonRetriableError("événement de relance mal formé") from exc
+
+    async def relaunch() -> dict[str, Any]:
+        resources = state.get()
+        if resources.secrets is None:
+            return {"outcome": "no_connector"}
+        result = await connectors.relaunch_after_fix(
+            resources.db, resources.secrets, tenant_id, fix_id
+        )
+        return result.model_dump(mode="json")
+
+    return await ctx.step.run("relancer", relaunch)
+
+
+def _follow_ups(tenant_id: UUID, results: list[IngestResult]) -> list[inngest.Event]:
+    """Mêmes suites qu'après le webhook : incident ouvert, retour arrière à proposer."""
+    events = [
+        inngest.Event(
+            name=INCIDENT_OPENED,
+            data={"tenant_id": str(tenant_id), "incident_id": str(r.incident_id)},
+        )
+        for r in results
+        if r.incident_created and r.incident_id is not None
+    ]
+    events += [
+        inngest.Event(name=FIX_ROLLBACK, data={"tenant_id": str(tenant_id), "fix_id": str(f)})
+        for r in results
+        for f in r.rollback_fixes
+    ]
+    return events
+
+
+@inngest_client.create_function(
+    fn_id="poll-airflow",
+    trigger=inngest.TriggerCron(cron="*/2 * * * *"),
+)
+async def poll_airflow(ctx: inngest.Context) -> dict[str, Any]:
+    """Scrutation des orchestrateurs Airflow (F-03) : runs terminés, tâches et logs."""
+
+    async def poll() -> dict[str, Any]:
+        resources = state.get()
+        if resources.secrets is None:
+            return {"connecteurs": 0, "evenements": []}
+        follow_ups: list[dict[str, Any]] = []
+        errors = 0
+        targets = await connectors.connectors_to_poll(resources.db, "airflow")
+        for tenant_id, connector_id in targets:
+            try:
+                results = await connectors.poll_airflow(
+                    resources.db, resources.secrets, tenant_id, connector_id
+                )
+            except AirflowError:
+                errors += 1  # état du connecteur mis à jour : le client est prévenu
+                continue
+            follow_ups += [
+                {"name": e.name, "data": e.data} for e in _follow_ups(tenant_id, results)
+            ]
+        return {"connecteurs": len(targets), "erreurs": errors, "evenements": follow_ups}
+
+    polled = await ctx.step.run("scruter", poll)
+    if polled["evenements"]:
+        await ctx.step.send_event(
+            "suites", [inngest.Event(name=e["name"], data=e["data"]) for e in polled["evenements"]]
+        )
+    return {"connecteurs": polled["connecteurs"], "erreurs": polled.get("erreurs", 0)}
+
+
+@inngest_client.create_function(
+    fn_id="dispatch-notifications",
+    trigger=inngest.TriggerCron(cron="* * * * *"),
+    concurrency=[inngest.Concurrency(limit=1)],
+)
+async def dispatch_notifications(ctx: inngest.Context) -> dict[str, Any]:
+    """Alertes e-mail et Slack (F-32), tirées du journal d'audit de chaque tenant."""
+
+    async def send() -> dict[str, int]:
+        resources = state.get()
+        if resources.secrets is None or resources.sender is None:
+            return {"sent": 0, "failed": 0}
+        totals = {"sent": 0, "failed": 0}
+        for tenant_id in await notifications.tenants_with_channels(resources.db):
+            result = await notifications.dispatch(
+                resources.db,
+                resources.secrets,
+                tenant_id,
+                resources.sender,
+                app_url=resources.app_url,
+            )
+            totals = {k: totals[k] + result[k] for k in totals}
+        return totals
+
+    return await ctx.step.run("envoyer", send)
+
+
+@inngest_client.create_function(
+    fn_id="purge-expired-data",
+    trigger=inngest.TriggerCron(cron="17 3 * * *"),
+)
+async def purge_expired_data(ctx: inngest.Context) -> dict[str, int]:
+    """Durées de conservation du chapitre 7 : prompts LLM, échantillons, exécutions."""
+
+    async def purge() -> dict[str, int]:
+        return await metrics.purge_expired(state.get().db)
+
+    return await ctx.step.run("purger", purge)
 
 
 @inngest_client.create_function(
@@ -105,4 +286,13 @@ async def resume_stalled_incidents(ctx: inngest.Context) -> dict[str, Any]:
     return {"relances": len(stalled)}
 
 
-functions = [ping, handle_incident, resume_stalled_incidents]
+functions = [
+    ping,
+    handle_incident,
+    rollback_fix,
+    relaunch_pipeline,
+    poll_airflow,
+    dispatch_notifications,
+    purge_expired_data,
+    resume_stalled_incidents,
+]

@@ -10,12 +10,7 @@ from autorepair_core.detection.models import MAX_LOGS_LENGTH, Incident, IngestRe
 from autorepair_core.pipelines import register_from_event
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
-
-_OPEN_STATUSES = "('open', 'diagnosed', 'awaiting_validation')"
-_INCIDENT_COLUMNS = (
-    "id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, category, "
-    "occurrences, created_at, updated_at"
-)
+from autorepair_core.validation import verify_after_run
 
 
 async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEvent) -> IngestResult:
@@ -59,12 +54,16 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
         run_id: UUID = inserted["id"]
 
         if event.run.status != "failed":
+            verified = await verify_after_run(
+                conn, pipeline.id, succeeded=True, detection_signature=None
+            )
             return IngestResult(
                 run_id=run_id,
                 pipeline_id=pipeline.id,
                 incident_id=None,
                 incident_created=False,
                 duplicate_run=False,
+                resolved_incidents=verified["resolved"],
             )
 
         if event.samples:
@@ -77,6 +76,13 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
                         for name, table in event.samples.items()
                     ],
                 )
+        if event.files:
+            async with conn.cursor() as files_cur:
+                await files_cur.executemany(
+                    "insert into app.run_files (tenant_id, run_id, name, content) "
+                    "values (app.current_tenant_id(), %s, %s, %s)",
+                    [(run_id, name, sample.content) for name, sample in event.files.items()],
+                )
 
         error = extract(
             logs=logs,
@@ -85,20 +91,24 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
             traceback=event.error.traceback if event.error else None,
             dataset=event.dataset,
         )
+        signature = detection_signature(error, event.run.task_id)
+        verified = await verify_after_run(
+            conn, pipeline.id, succeeded=False, detection_signature=signature
+        )
         cur = await conn.execute(
-            f"""
+            """
             insert into app.incidents
               (tenant_id, pipeline_id, detection_signature, error_type, error_message,
                traceback, task_id, dataset)
             values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s)
             on conflict (tenant_id, pipeline_id, detection_signature)
-              where status in {_OPEN_STATUSES}
+              where status in ('open', 'diagnosed', 'awaiting_validation', 'verifying')
               do update set occurrences = app.incidents.occurrences + 1, updated_at = now()
             returning id, (xmax = 0) as created
-            """,  # noqa: S608 (liste de statuts constante)
+            """,
             (
                 pipeline.id,
-                detection_signature(error, event.run.task_id),
+                signature,
                 error.error_type,
                 error.message,
                 error.traceback,
@@ -125,6 +135,7 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
         incident_id=incident["id"],
         incident_created=incident["created"],
         duplicate_run=False,
+        rollback_fixes=verified["rollbacks"],
     )
 
 
@@ -133,7 +144,8 @@ async def list_incidents(
 ) -> list[Incident]:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            f"select {_INCIDENT_COLUMNS} from app.incidents "  # noqa: S608 (colonnes constantes)
+            "select id, pipeline_id, status, error_type, error_message, traceback, task_id, "
+            "dataset, category, occurrences, created_at, updated_at from app.incidents "
             "order by created_at desc limit %s",
             (limit,),
         )
@@ -142,7 +154,8 @@ async def list_incidents(
 
 async def get_incident(conn: Connection, incident_id: UUID) -> Incident | None:
     cur = await conn.execute(
-        f"select {_INCIDENT_COLUMNS} from app.incidents where id = %s",  # noqa: S608
+        "select id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, "
+        "category, occurrences, created_at, updated_at from app.incidents where id = %s",
         (incident_id,),
     )
     row = await cur.fetchone()

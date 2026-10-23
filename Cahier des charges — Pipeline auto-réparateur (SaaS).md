@@ -34,8 +34,8 @@ Les droits suivent le principe du moindre privilège. Chaque tenant gère ses pr
 
 | Rôle | Qui | Peut faire | Ne peut pas |
 | --- | --- | --- | --- |
-| Propriétaire du tenant | Responsable de la plateforme données | Tout : facturation, SSO, clés LLM, suppression du tenant | — |
-| Administrateur | Data engineer senior | Connecteurs, politiques d'autonomie, configuration LLM, utilisateurs | Gérer la facturation |
+| Propriétaire du tenant | Responsable de la plateforme données | Tout : SSO, clés LLM, suppression du tenant | — |
+| Administrateur | Data engineer senior | Connecteurs, politiques d'autonomie, configuration LLM, utilisateurs | Supprimer le tenant |
 | Validateur | Data engineer, responsable de pipeline | Approuver ou rejeter un correctif, relancer un diagnostic | Modifier les connecteurs ou les clés |
 | Lecteur | Analyste, manager | Consulter incidents, métriques, rapports | Approuver, modifier |
 | Auditeur | Sécurité, conformité | Lire le journal d'audit et exporter les preuves | Toute modification |
@@ -50,7 +50,7 @@ Les droits suivent le principe du moindre privilège. Chaque tenant gère ses pr
 
 ## 3. Exigences fonctionnelles
 
-Le produit est construit par un seul développeur assisté par l'IA. Les 38 exigences sont donc classées en trois vagues : **MVP** (ce qu'il faut pour le premier client payant), **Ensuite** (après les retours des clients pilotes) et **Plus tard** (seulement si des clients réels le demandent).
+Le produit est construit par un seul développeur assisté par l'IA. Les 37 exigences sont donc classées en trois vagues : **MVP** (ce qu'il faut pour le premier client payant), **Ensuite** (après les retours des clients pilotes) et **Plus tard** (seulement si des clients réels le demandent).
 
 | ID | Module | Exigence | Vague |
 | --- | --- | --- | --- |
@@ -90,7 +90,6 @@ Le produit est construit par un seul développeur assisté par l'IA. Les 38 exig
 | F-34 | Tableau de bord | Incidents ouverts, taux de réparation, temps moyen de correction, fausses corrections, coût LLM | MVP |
 | F-35 | API | API REST publique versionnée, clés d'API par compte de service, webhooks sortants | MVP |
 | F-36 | Évaluation | Banc d'injection de pannes que le client lance sur ses propres pipelines de test | Ensuite |
-| F-37 | Facturation | Plans, essai gratuit, usage mesuré, factures et portail de gestion | MVP |
 | F-38 | Administration | Espace d'administration : configuration LLM, politiques, rétention, suppression et export des données | MVP |
 
 ## 4. L'agent IA
@@ -168,7 +167,7 @@ La plateforme n'embarque aucun modèle et ne détient aucune clé LLM : chaque t
 
 **Coûts et transparence**
 
-- Les appels LLM sont facturés par le fournisseur directement au client. La plateforme n'ajoute aucune marge dessus.
+- Les appels LLM sont payés par le client directement à son fournisseur. La plateforme n'ajoute aucune marge dessus.
 - Chaque appel est mesuré (jetons, coût estimé, latence, tâche, incident) et visible dans le tableau de bord.
 - Alerte à 80 % du budget, coupure automatique à 100 % avec bascule sur le repli ou sur le mode déterministe.
 - Le client règle la conservation des prompts et des réponses, jusqu'à la rétention zéro : seules les métriques restent.
@@ -177,7 +176,7 @@ La plateforme n'embarque aucun modèle et ne détient aucune clé LLM : chaque t
 
 ## 6. Architecture technique et choix d'outils
 
-L'architecture se compose de cinq plans : expérience (interface et API), contrôle (comptes, politiques, facturation), exécution de l'agent, données, et plateforme (hébergement et surveillance). Le projet est conduit par un seul développeur assisté par l'IA : chaque outil est donc un service managé, courant et bien documenté, pour qu'il y ait le moins possible de composants à exploiter. Le plan d'exécution de l'agent reste séparé du reste et n'a jamais d'accès direct aux bases des clients.
+L'architecture se compose de cinq plans : expérience (interface et API), contrôle (comptes, politiques), exécution de l'agent, données, et plateforme (hébergement et surveillance). Le projet est conduit par un seul développeur assisté par l'IA : chaque outil est donc un service managé, courant et bien documenté, pour qu'il y ait le moins possible de composants à exploiter. Le plan d'exécution de l'agent reste séparé du reste et n'a jamais d'accès direct aux bases des clients.
 
 &#91;embedded content: architecture · 5 plans, 1 zone isolée\]
 
@@ -198,7 +197,6 @@ Les deux flèches latérales sont les seules sorties de l'agent : vers les fourn
 | Connecteurs | Un module Python par système, exécuté par les workers | — | Ajout d'un système sans toucher au cœur |
 | Secrets (clés LLM des clients) | Chiffrement applicatif avec le KMS du cloud, une clé par tenant | Supabase Vault | Jamais de clé en clair en base |
 | Erreurs et logs | Sentry, logs de l'hébergeur | Grafana Cloud | Deux outils à surveiller au lieu de cinq |
-| Facturation | Paddle ou Stripe, selon le pays d'immatriculation | Lemon Squeezy | Paddle et Lemon Squeezy gèrent aussi la TVA ; à vérifier avant de bâtir dessus |
 | Notifications | E-mail transactionnel (Resend ou Postmark), puis Slack et Teams | — | Boutons Approuver et Rejeter dans le message, une fois les applications prêtes |
 | Hébergement | Vercel (interface), Fly.io, Railway ou Render (workers Python) | Kubernetes seulement si un client l'exige | Déploiement à chaque fusion, aucun serveur à administrer |
 | Intégration continue | GitHub Actions, Semgrep, Dependabot | GitLab CI | Tests, analyse statique et scan des dépendances automatiques |
@@ -226,7 +224,6 @@ Toutes les tables métier portent un identifiant de tenant, et PostgreSQL appliq
 | Appel LLM | Tâche, jetons, coût, latence, incident ; prompt et réponse selon la rétention choisie | 30 jours, ou zéro |
 | Politique | Seuils de confiance, limites de rayon d'impact, règles de masquage, canaux de notification | Durée du contrat |
 | Événement d'audit | Acteur, action, objet, horodatage, empreinte chaînée | 5 ans |
-| Usage et facturation | Compteurs de réparations et de pipelines, abonnement, factures | 10 ans (obligation comptable) |
 
 **Isolation entre tenants**
 
@@ -264,7 +261,7 @@ Le produit lit des logs et des échantillons de données d'entreprise et exécut
 
 **Conformité**
 
-- **RGPD :** accord de sous-traitance (DPA) signé avec chaque client, registre des sous-traitants (hébergeur, fournisseur de facturation), hébergement dans la région choisie, droit d'accès, d'export et d'effacement exécutable depuis l'interface, notification de violation sous 72 heures.
+- **RGPD :** accord de sous-traitance (DPA) signé avec chaque client, registre des sous-traitants (hébergeur, fournisseurs de services managés), hébergement dans la région choisie, droit d'accès, d'export et d'effacement exécutable depuis l'interface, notification de violation sous 72 heures.
 - **Sur mesure pour la finance :** journal d'audit complet, séparation des rôles, conservation configurable, environnement dédié disponible, compatible avec les exigences de clients bancaires.
 - **Certifications visées :** aucune au départ ; SOC 2 Type I à engager quand un client l'exige.
 - **Contrôles externes :** test d'intrusion externe avant le premier client payant puis chaque année, et relecture ligne par ligne de tout changement touchant l'authentification, la RLS, les secrets ou la sandbox.
@@ -293,7 +290,7 @@ Ces cibles sont dimensionnées pour un développeur seul : elles ne montent d'un
 | Accessibilité | Parcours principaux de l'interface | WCAG 2.2 niveau AA visé |
 | Langues | Interface et notifications | Français et anglais |
 | Qualité du code | Tests obligatoires sur l'isolation entre tenants, l'agent et la sandbox | Bloquants en intégration continue |
-| Support | Délai de première réponse | Communauté (Free), 2 jours ouvrés par e-mail (payants) |
+| Support | Délai de première réponse | 2 jours ouvrés par e-mail |
 | Documentation | API et guides | Référence OpenAPI à jour, guide par connecteur, guide de configuration LLM |
 
 ## 10. Infrastructure, déploiement et environnements
@@ -330,7 +327,7 @@ L'infrastructure repose entièrement sur des services managés : il n'y a aucun 
 - Migrations de base compatibles avec l'ancienne et la nouvelle version, pour déployer sans arrêt.
 - Région : une seule au lancement (Union européenne), une seconde ouverte seulement à la demande de clients.
 - Continuité : restauration de sauvegarde testée chaque trimestre, et export régulier de la base hors du fournisseur.
-- Suivi du coût par tenant et par réparation, pour piloter les marges de chaque plan.
+- Suivi du coût d'infrastructure par tenant et par réparation.
 
 ## 11. Observabilité, exploitation et support
 
@@ -358,37 +355,7 @@ Un développeur seul ne peut pas surveiller dix outils : la surveillance se limi
 - Support par e-mail avec réponse sous 2 jours ouvrés ; un assistant de documentation traite les questions courantes.
 - Revue des indicateurs avec chaque client payant : réparations réussies, temps gagné, coûts LLM.
 
-## 12. Facturation, plans et modèle économique
-
-La plateforme facture la valeur livrée, c'est-à-dire les réparations approuvées, et non les appels au modèle : le client paie son fournisseur LLM directement (chapitre 5). Les limites et les prix du tableau sont des hypothèses de départ, à confronter à une étude de marché et aux premiers clients.
-
-|  | Free | Pro | Clients pilotes |
-| --- | --- | --- | --- |
-| Prix indicatif | 0 € | 149 € par mois | Sur devis |
-| Pipelines surveillés | 3 | 25 | Selon contrat |
-| Réparations approuvées incluses par mois | 5 | 100, puis tarif à l'unité | Forfait négocié |
-| Utilisateurs | 2 | 15 | Selon contrat |
-| Niveaux d'autonomie | 0 et 1 | 0 et 1 au lancement, 2 ensuite | 0 à 3 quand ils sont disponibles |
-| Connecteurs | Un orchestrateur, un dépôt | Tous les connecteurs disponibles | Plus connecteurs sur mesure |
-| Conservation de l'historique | 30 jours | 12 mois | Configurable |
-| SSO et SCIM | Non | Non | Quand disponible |
-| Journal d'audit exportable | Non | Oui | Oui |
-| Environnement dédié | Non | Non | Hors périmètre |
-| Support | Communauté | E-mail, 2 jours ouvrés | E-mail prioritaire, 1 jour ouvré |
-
-**Mesure de l'usage.** La plateforme compte les réparations approuvées et appliquées avec succès, et les pipelines actifs. Un diagnostic sans correctif approuvé ne se facture pas. Les compteurs se voient en temps réel dans l'interface.
-
-**Mise en œuvre**
-
-- Abonnement mensuel ou annuel, avec essai gratuit de 14 jours sur le plan Pro.
-- Événements d'usage envoyés au prestataire de facturation pour la part à l'unité, et rapprochés des compteurs internes chaque jour.
-- Alerte à 80 % du quota, dépassement du quota Free bloqué proprement (les incidents restent détectés, sans correctif proposé).
-- Portail client pour changer de plan, mettre à jour le moyen de paiement et télécharger les factures.
-- Gestion des taxes (TVA européenne), confiée à Paddle ou à Stripe Tax selon le pays d'immatriculation, relances en cas d'échec de paiement, suspension progressive plutôt que coupure brutale.
-
-**Indicateurs économiques suivis :** coût d'infrastructure par réparation, marge par plan, taux de conversion de Free vers Pro, taux de résiliation, revenu mensuel récurrent.
-
-## 13. Tests et évaluation de l'agent
+## 12. Tests et évaluation de l'agent
 
 La qualité du produit se mesure sur un banc d'injection de pannes exécuté à chaque version, et sur des tests de sécurité qui bloquent la livraison en cas d'échec.
 
@@ -423,15 +390,15 @@ La qualité du produit se mesure sur un banc d'injection de pannes exécuté à 
 
 **Recette.** Une bêta fermée avec trois à cinq clients pilotes précède l'ouverture commerciale. Les critères de passage (go / no-go) sont : métriques du banc atteintes, zéro écriture non validée constatée, test d'intrusion sans faille critique, restauration de sauvegarde réussie, et deux clients bêta qui valident le parcours sur leurs pipelines réels.
 
-## 14. Feuille de route
+## 13. Feuille de route
 
 Le lancement commercial intervient après quatre phases dont chacune se ferme par une barrière de qualité ; une cinquième phase, déclenchée par les demandes de clients réels, élargit ensuite l'offre.
 
 &#91;embedded content: feuille de route · 5 phases, 4 barrières de qualité\]
 
-Chaque barrière reprend un critère déjà défini dans ce document : l'isolation entre tenants (chapitre 8), les cibles du banc de pannes et le go / no-go (chapitre 13), les objectifs de service (chapitre 9). L'ordre des phases est ferme ; le projet est conduit par un seul développeur assisté par l'IA, et le calendrier se fixera selon sa disponibilité.
+Chaque barrière reprend un critère déjà défini dans ce document : l'isolation entre tenants (chapitre 8), les cibles du banc de pannes et le go / no-go (chapitre 12), les objectifs de service (chapitre 9). L'ordre des phases est ferme ; le projet est conduit par un seul développeur assisté par l'IA, et le calendrier se fixera selon sa disponibilité.
 
-## 15. Risques et mesures d'atténuation
+## 14. Risques et mesures d'atténuation
 
 Les deux risques qui décident du succès sont la confiance des clients envers un agent qui touche à leur code, et les fausses corrections qui passent les tests. Les mesures du produit visent d'abord ces deux-là.
 
@@ -446,7 +413,7 @@ Les deux risques qui décident du succès sont la confiance des clients envers u
 | Fuite ou mélange de données entre clients | Faible | Critique | Chapitre 8 : Row-Level Security, clés par tenant, tests d'isolation bloquants |
 | Évasion de la sandbox | Faible | Critique | Sandbox managée sans réseau, analyse statique du correctif, fournisseur remplaçable ; conteneurs auto-gérés seulement si nécessaire |
 | Dépendance à une seule personne (indisponibilité, continuité) | Moyenne | Élevé | Infrastructure et configuration décrites dans le dépôt, documentation à jour, services managés, export régulier des données, procédure de reprise écrite |
-| Dépendance à des services managés (prix, arrêt d'un service) | Moyenne | Moyen | Sandbox, workflows et facturation derrière des interfaces internes, alternatives identifiées au chapitre 6 |
+| Dépendance à des services managés (prix, arrêt d'un service) | Moyenne | Moyen | Sandbox et workflows derrière des interfaces internes, alternatives identifiées au chapitre 6 |
 | Périmètre trop large pour un développeur seul | Élevée | Élevé | Priorités MVP, Ensuite, Plus tard ; une seule tranche verticale d'abord ; extensions déclenchées par des demandes de clients réels |
 | Charge de conformité qui retarde le lancement | Moyenne | Moyen | Politiques écrites dès le départ ; certification engagée seulement quand un client l'exige |
 | Changement d'API d'un orchestrateur ou d'un fournisseur | Moyenne | Moyen | Connecteurs isolés, tests contre plusieurs versions, surveillance des annonces de dépréciation |

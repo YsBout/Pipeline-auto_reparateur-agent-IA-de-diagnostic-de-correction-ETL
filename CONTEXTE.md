@@ -67,7 +67,7 @@ Une plateforme SaaS multi-clients qui **détecte** la panne d'un pipeline ETL, *
 - **Affectation par tâche** : qualification, génération de correctif, explications, embeddings + chaîne de repli.
 - Vérification à l'enregistrement : connexion, sortie structurée, contexte, latence, score indicatif sur un jeu de pannes.
 - **Niveaux d'envoi** : 1 métadonnées seules · 2 échantillon masqué (**défaut**) · 3 échantillon brut (confirmation admin).
-- Coûts : facturés directement au client, zéro marge, alerte 80 %, coupure 100 % avec repli/déterministe, rétention zéro possible.
+- Coûts : payés par le client directement à son fournisseur, zéro marge, alerte 80 %, coupure 100 % avec repli/déterministe, rétention zéro possible.
 - Changement de modèle d'embeddings → réindexation en tâche de fond.
 
 ## 7. Stack technique retenue
@@ -85,7 +85,6 @@ Une plateforme SaaS multi-clients qui **détecte** la panne d'un pipeline ETL, *
 | Secrets | Chiffrement applicatif via KMS, une clé par tenant |
 | Erreurs / logs | Sentry + logs de l'hébergeur |
 | Workers | Fly.io, Railway ou Render |
-| Facturation | Paddle ou Stripe (selon pays d'immatriculation) |
 | Notifications | Resend ou Postmark, puis Slack/Teams |
 | CI | GitHub Actions, Semgrep, Dependabot |
 
@@ -93,7 +92,7 @@ Architecture en 5 plans : expérience, contrôle, exécution de l'agent (isolée
 
 ## 8. Modèle de données (entités principales)
 
-Tenant/utilisateur/rôle · Connecteur · Pipeline · Exécution (90 j) · Incident (24 mois) · Diagnostic · Correctif · Rapport de test · Validation (5 ans) · Mémoire d'incident · Profil LLM · Appel LLM (30 j ou zéro) · Politique · Événement d'audit (5 ans, chaîné, export WORM) · Usage/facturation (10 ans).
+Tenant/utilisateur/rôle · Connecteur · Pipeline · Exécution (90 j) · Incident (24 mois) · Diagnostic · Correctif · Rapport de test · Validation (5 ans) · Mémoire d'incident · Profil LLM · Appel LLM (30 j ou zéro) · Politique · Événement d'audit (5 ans, chaîné, export WORM).
 
 États d'un incident : `ouvert → diagnostiqué → en validation → résolu | rejeté`.
 
@@ -121,25 +120,15 @@ Règles : « quatre yeux » optionnel, double validation pour fort impact, ré-a
 
 **Banc d'injection de pannes :** ≥ 120 pannes (6 catégories × 20, 3 niveaux), sous-ensemble secret. Barrière : pas de mise en prod si réparation −2 pts, fausses corrections > 2 % ou test de sécurité en échec.
 
-## 11. Modèle économique
-
-| | Free | Pro | Pilotes |
-| --- | --- | --- | --- |
-| Prix | 0 € | 149 €/mois | Sur devis |
-| Pipelines | 3 | 25 | Contrat |
-| Réparations approuvées / mois | 5 | 100 puis à l'unité | Forfait |
-| Utilisateurs | 2 | 15 | Contrat |
-
-On facture les **réparations approuvées et appliquées avec succès**, pas les appels LLM. Essai Pro 14 jours.
-
-## 12. Risques principaux
+## 11. Risques principaux
 
 1. **Fausse correction qui passe les tests** → sortie attendue dans le banc, rayon d'impact, double validation, retour arrière.
 2. **Méfiance envers un agent qui modifie du code** → PR uniquement, niveau 1 par défaut, preuve jointe, audit.
 3. **Périmètre trop large pour un développeur seul** → vagues MVP/Ensuite/Plus tard, une tranche verticale d'abord.
 
-## 13. Points à clarifier dans le cahier des charges
+## 12. Points à clarifier dans le cahier des charges
 
-- Chapitre 13 (tests d'intégration) cite **Temporal** alors que le chapitre 6 retient **Inngest** pour les workflows.
-- Les schémas intégrés (architecture, ch. 6 ; feuille de route, ch. 14) ne sont pas lisibles dans le Markdown : le détail des 5 phases n'est pas disponible en texte.
-- Choix encore ouverts : E2B vs Modal, Fly.io vs Railway vs Render, Paddle vs Stripe, Resend vs Postmark.
+- Chapitre 12 (tests d'intégration) cite **Temporal** alors que le chapitre 6 retient **Inngest** pour les workflows.
+- Les schémas intégrés (architecture, ch. 6 ; feuille de route, ch. 13) ne sont pas lisibles dans le Markdown : le détail des 5 phases n'est pas disponible en texte.
+- Choix encore ouverts : E2B vs Modal, Fly.io vs Railway vs Render, Resend vs Postmark.
+- La facturation (plans, abonnements, paiement) a été retirée du périmètre et du cahier des charges.

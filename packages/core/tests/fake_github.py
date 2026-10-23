@@ -41,7 +41,11 @@ class FakeGitHub:
         self.commits: list[dict[str, Any]] = []
         self.refs: list[dict[str, Any]] = []
         self.pulls: list[dict[str, Any]] = []
+        self.merges: list[dict[str, Any]] = []
+        self.comments: list[dict[str, Any]] = []
+        self.closed: list[int] = []
         self.public_key: Any = None
+        self.head_moved = False
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self._handle)
@@ -79,7 +83,8 @@ class FakeGitHub:
         if path == "/repos/acme/shop":
             return httpx.Response(200, json={"default_branch": "main"})
         if path == "/repos/acme/shop/git/ref/heads/main":
-            return httpx.Response(200, json={"object": {"sha": "base-sha"}})
+            head = "merged-sha" if self.merges or self.head_moved else "base-sha"
+            return httpx.Response(200, json={"object": {"sha": head}})
         if path == "/repos/acme/shop/tarball/base-sha":
             return httpx.Response(200, content=tarball(self.files))
         if path == "/repos/acme/shop/git/commits/base-sha":
@@ -95,7 +100,20 @@ class FakeGitHub:
             return httpx.Response(201, json={})
         if path == "/repos/acme/shop/pulls" and method == "POST":
             self.pulls.append(body)
+            number = 6 + len(self.pulls)
             return httpx.Response(
-                201, json={"number": 7, "html_url": "https://github.com/acme/shop/pull/7"}
+                201,
+                json={"number": number, "html_url": f"https://github.com/acme/shop/pull/{number}"},
             )
+        if path.endswith("/merge") and method == "PUT":
+            self.merges.append({"path": path, **body})
+            return httpx.Response(200, json={"merged": True})
+        if "/issues/" in path and path.endswith("/comments") and method == "POST":
+            self.comments.append({"path": path, **body})
+            return httpx.Response(201, json={})
+        if path.startswith("/repos/acme/shop/pulls/") and method == "PATCH":
+            self.closed.append(int(path.rsplit("/", 1)[1]))
+            return httpx.Response(200, json={})
+        if path == "/repos/acme/shop/git/commits/merged-sha":
+            return httpx.Response(200, json={"tree": {"sha": "merged-tree"}})
         return httpx.Response(404, json={"message": f"non simulé : {method} {path}"})

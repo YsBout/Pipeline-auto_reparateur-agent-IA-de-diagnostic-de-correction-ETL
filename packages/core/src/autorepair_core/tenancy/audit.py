@@ -1,5 +1,6 @@
 """Écriture et lecture du journal d'audit chaîné (F-33)."""
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -60,3 +61,41 @@ async def verify_chain(db: Database, tenant_id: UUID) -> int | None:
         cur = await conn.execute("select app.verify_audit_chain(%s) as broken", (tenant_id,))
         row = await cur.fetchone()
         return None if row is None else row["broken"]
+
+
+EXPORT_COLUMNS = [
+    "seq", "created_at", "actor_type", "actor_id", "action", "object_type", "object_id", "data",
+    "prev_hash", "hash",
+]  # fmt: skip
+
+
+async def export_rows(
+    db: Database, tenant_id: UUID, user_id: UUID, *, since: datetime | None, until: datetime | None
+) -> list[dict[str, Any]]:
+    """Événements à exporter (F-33), empreintes comprises : la chaîne se revérifie ailleurs."""
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(
+            """
+            select seq, created_at, actor_type, actor_id, action, object_type, object_id, data,
+                   encode(prev_hash, 'hex') as prev_hash, encode(hash, 'hex') as hash
+            from app.audit_events
+            where (%(since)s::timestamptz is null or created_at >= %(since)s)
+              and (%(until)s::timestamptz is null or created_at < %(until)s)
+            order by seq
+            """,
+            {"since": since, "until": until},
+        )
+        rows = await cur.fetchall()
+        await record(
+            conn,
+            Actor(type="user", id=user_id),
+            "audit.exported",
+            "audit",
+            None,
+            {
+                "events": len(rows),
+                "since": str(since) if since else None,
+                "until": str(until) if until else None,
+            },
+        )
+    return [dict(row) for row in rows]

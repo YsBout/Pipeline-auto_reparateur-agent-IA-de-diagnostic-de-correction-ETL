@@ -7,9 +7,12 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from autorepair_core.agent.qualify import Category, qualify
+from autorepair_core.agent.assist import llm_qualify
+from autorepair_core.agent.qualify import Category, Qualification, qualify, signature_for
 from autorepair_core.db import Database, fetch_one
+from autorepair_core.llm.gateway import Gateway
 from autorepair_core.pipelines import agent_is_active
+from autorepair_core.sandbox.samples import incident_samples
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
@@ -36,21 +39,13 @@ class QualifyResult(BaseModel):
     diagnosis: Diagnosis | None = None
 
 
-async def qualify_incident(db: Database, tenant_id: UUID, incident_id: UUID) -> QualifyResult:
-    """Qualifie un incident ouvert. Rejouable sans effet : Inngest peut relancer l'étape."""
+async def qualify_incident(
+    db: Database, tenant_id: UUID, incident_id: UUID, gateway: Gateway | None = None
+) -> QualifyResult:
+    """Qualifie un incident ouvert : règles d'abord, LLM seulement pour une panne inconnue.
+    Rejouable sans effet : Inngest peut relancer l'étape."""
     async with db.tenant(tenant_id) as conn:
-        cur = await conn.execute(
-            """
-            select i.status, i.pipeline_id, i.error_type, i.error_message, i.traceback,
-                   i.dataset,
-                   (select r.logs from app.runs r where r.incident_id = i.id
-                    order by r.received_at desc limit 1) as logs
-            from app.incidents i
-            where i.id = %s
-            for update of i
-            """,
-            (incident_id,),
-        )
+        cur = await conn.execute(_INCIDENT, (incident_id,))
         incident = await cur.fetchone()
         if incident is None:
             return QualifyResult(outcome="not_found")
@@ -58,20 +53,50 @@ async def qualify_incident(db: Database, tenant_id: UUID, incident_id: UUID) -> 
             return QualifyResult(outcome="already_handled")
         if not await agent_is_active(conn, incident["pipeline_id"]):
             return QualifyResult(outcome="agent_paused")
+        tables = await incident_samples(conn, incident_id)
 
-        result = qualify(
-            error_type=incident["error_type"],
-            message=incident["error_message"],
-            traceback=incident["traceback"],
-            logs=incident["logs"],
-            dataset=incident["dataset"],
+    result = qualify(
+        error_type=incident["error_type"],
+        message=incident["error_message"],
+        traceback=incident["traceback"],
+        logs=incident["logs"],
+        dataset=incident["dataset"],
+    )
+    method, llm_profile = "rules", None
+    if result.category is Category.UNKNOWN and gateway is not None:
+        # Hors transaction : l'appel au modèle peut durer, l'incident n'est pas verrouillé.
+        error = {k: incident[k] for k in ("error_type", "error_message", "traceback", "logs")}
+        answer = await llm_qualify(gateway, tenant_id, incident_id, error, tables)
+        if answer is not None:
+            value, llm_profile = answer
+            category = Category(value.category)
+            result = Qualification(
+                category=category,
+                subcategory=value.subcategory,
+                confidence=value.confidence,
+                cause=value.cause,
+                evidence={
+                    **dict(value.evidence),
+                    **({"dataset": incident["dataset"]} if incident["dataset"] else {}),
+                },
+                signature=signature_for(category, value.subcategory, incident["error_message"]),
+                rule_id=None,
+            )
+            method = "llm"
+
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            "select status from app.incidents where id = %s for update", (incident_id,)
         )
+        current = await cur.fetchone()
+        if current is None or current["status"] != "open":
+            return QualifyResult(outcome="already_handled")
         cur = await conn.execute(
             """
             insert into app.diagnoses
               (tenant_id, incident_id, category, subcategory, signature, cause, confidence,
                evidence, method, rule_id)
-            values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, 'rules', %s)
+            values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s)
             returning id, category, subcategory, signature, cause, confidence::float, evidence,
                       method, rule_id, created_at
             """,
@@ -83,6 +108,7 @@ async def qualify_incident(db: Database, tenant_id: UUID, incident_id: UUID) -> 
                 result.cause,
                 result.confidence,
                 Jsonb(result.evidence),
+                method,
                 result.rule_id,
             ),
         )
@@ -105,11 +131,21 @@ async def qualify_incident(db: Database, tenant_id: UUID, incident_id: UUID) -> 
                 "category": result.category,
                 "subcategory": result.subcategory,
                 "confidence": result.confidence,
-                "method": "rules",
+                "method": method,
                 "rule_id": result.rule_id,
+                "llm_profile_id": str(llm_profile) if llm_profile else None,
             },
         )
     return QualifyResult(outcome="diagnosed", diagnosis=diagnosis)
+
+
+_INCIDENT = """
+    select i.status, i.pipeline_id, i.error_type, i.error_message, i.traceback, i.dataset,
+           (select r.logs from app.runs r where r.incident_id = i.id
+            order by r.received_at desc limit 1) as logs
+    from app.incidents i
+    where i.id = %s
+"""
 
 
 async def latest_diagnosis(

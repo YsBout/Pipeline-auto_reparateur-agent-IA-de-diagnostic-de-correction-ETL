@@ -1,3 +1,6 @@
+import hashlib
+import hmac
+import json
 from collections.abc import Iterator
 from urllib.parse import parse_qs, urlparse
 
@@ -26,6 +29,7 @@ def git_client(app_url: str, fake: FakeGitHub) -> Iterator[TestClient]:
         github_app_slug="autorepair-test",
         app_signing_secret="secret-de-signature-des-retours",
         github_url="https://github.test",
+        github_webhook_secret="secret-du-webhook",
     )
     github = GitHubApp(
         app_id="123", private_key=private_key_pem(), client_id="cid", client_secret="cs",
@@ -92,3 +96,52 @@ def test_install_url_requires_connectors_manage(
         f"/v1/tenants/{tenant_id}/git/github/install-url", headers=auth(reader)
     )
     assert response.status_code == 403
+
+
+def test_webhook_requires_valid_signature(git_client: TestClient) -> None:
+    body = json.dumps({"action": "opened"}).encode()
+    headers = {"X-GitHub-Event": "pull_request", "content-type": "application/json"}
+    assert git_client.post("/v1/webhooks/github", content=body, headers=headers).status_code == 401
+    signature = "sha256=" + hmac.new(b"secret-du-webhook", body, hashlib.sha256).hexdigest()
+    response = git_client.post(
+        "/v1/webhooks/github", content=body, headers={**headers, "X-Hub-Signature-256": signature}
+    )
+    assert response.status_code == 202
+    assert response.json() == {"result": "ignored"}
+
+
+def test_decisions_require_fixes_approve_and_a_submitted_fix(
+    git_client: TestClient, make_token: TokenFactory
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(git_client, owner)
+    reader, _, email = make_token()
+    invitation = git_client.post(
+        f"/v1/tenants/{tenant_id}/invitations", json={"email": email, "role": "reader"},
+        headers=auth(owner),
+    ).json()  # fmt: skip
+    git_client.post(
+        "/v1/invitations/accept", json={"token": invitation["token"]}, headers=auth(reader)
+    )
+    unknown = "00000000-0000-0000-0000-000000000000"
+
+    assert (
+        git_client.post(
+            f"/v1/tenants/{tenant_id}/fixes/{unknown}/approve", headers=auth(reader)
+        ).status_code
+        == 403
+    )
+    assert (
+        git_client.post(
+            f"/v1/tenants/{tenant_id}/fixes/{unknown}/approve", headers=auth(owner)
+        ).status_code
+        == 409
+    )
+    assert (
+        git_client.post(
+            f"/v1/tenants/{tenant_id}/fixes/{unknown}/reject",
+            json={"comment": ""},
+            headers=auth(owner),
+        ).status_code
+        == 422
+    )

@@ -33,6 +33,7 @@ _CHECK_LABEL = {
     "no_row_lost": "Aucune ligne perdue",
     "not_null": "Plus aucune valeur nulle",
     "no_duplicate_rows": "Plus aucun doublon",
+    "unique_key": "Clé unique en sortie",
 }
 
 
@@ -98,6 +99,14 @@ class GitHubSubmitter:
         if installation is None:
             return None
         token = await self._github.repository_token(installation, repository)
+        if request.get("base_revision") is None:
+            # Retour arrière : on part de l'état actuel de la branche, correctif fusionné.
+            request = {
+                **request,
+                "base_revision": await self._github.branch_head(
+                    token, repository, request["base_branch"]
+                ),
+            }
         return await self._github.open_pull_request(token, repository, **request)
 
 
@@ -229,3 +238,73 @@ async def submit_step(
             {"pr_url": pull.url, "risk": risk.level, "confidence": risk.confidence},
         )
     return SubmitResult(outcome="submitted", risk=risk, pr_url=pull.url)
+
+
+class RollbackResult(BaseModel):
+    outcome: Literal["proposed", "already_handled", "not_rolled_back", "no_git_connection"]
+    pr_url: str | None = None
+
+
+async def rollback_step(
+    db: Database, tenant_id: UUID, fix_id: UUID, submitter: Submitter
+) -> RollbackResult:
+    """Retour arrière automatique (F-25) : Pull Request qui restaure l'état d'avant le correctif.
+    Elle reste soumise à validation, comme tout changement proposé par l'agent."""
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            """
+            select f.status, f.summary, f.changes, f.base_branch, f.pr_url, f.revert_pr_url,
+                   f.incident_id, p.repository
+            from app.fixes f
+            join app.incidents i on i.id = f.incident_id
+            join app.pipelines p on p.id = i.pipeline_id
+            where f.id = %s
+            """,
+            (fix_id,),
+        )
+        fix = await cur.fetchone()
+    if fix is None or fix["status"] != "rolled_back":
+        return RollbackResult(outcome="not_rolled_back")
+    if fix["revert_pr_url"]:
+        return RollbackResult(outcome="already_handled", pr_url=fix["revert_pr_url"])
+    if not fix["repository"] or not fix["base_branch"]:
+        return RollbackResult(outcome="no_git_connection")
+
+    restored = [
+        FileChange(c["path"], c["after"], c["before"])
+        for c in fix["changes"]
+        if c.get("before") is not None
+    ]
+    created = [c["path"] for c in fix["changes"] if c.get("before") is None]
+    pull = await submitter.open(
+        tenant_id,
+        fix["repository"],
+        {
+            "base_branch": fix["base_branch"],
+            "base_revision": None,
+            "branch": f"autorepair/revert-{str(fix_id)[:8]}",
+            "changes": restored,
+            "deletions": created,
+            "commit_message": f"revert(autorepair): {fix['summary']}",
+            "title": f"Retour arrière : {fix['summary']}",
+            "body": (
+                "## Retour arrière automatique\n\n"
+                f"Le correctif {fix['pr_url']} a été fusionné, mais le pipeline échoue toujours "
+                "avec la même erreur. Cette Pull Request restaure l'état d'avant le correctif.\n\n"
+                "Rien n'a été appliqué : elle attend votre validation. L'incident est repassé "
+                "à un humain."
+            ),
+        },
+    )
+    if pull is None:
+        return RollbackResult(outcome="no_git_connection")
+    async with db.tenant(tenant_id) as conn:
+        await conn.execute(
+            "update app.fixes set revert_pr_number = %s, revert_pr_url = %s, updated_at = now() "
+            "where id = %s",
+            (pull.number, pull.url, fix_id),
+        )
+        await audit.record(
+            conn, AGENT, "fix.rollback_proposed", "fix", fix_id, {"pr_url": pull.url}
+        )
+    return RollbackResult(outcome="proposed", pr_url=pull.url)

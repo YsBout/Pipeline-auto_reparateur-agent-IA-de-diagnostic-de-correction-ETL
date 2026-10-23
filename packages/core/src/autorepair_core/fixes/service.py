@@ -12,11 +12,6 @@ from autorepair_core.fixes.models import FixForm, FixProposal
 
 Origin = Literal["rule", "memory", "llm"]
 
-_COLUMNS = (
-    "id, incident_id, attempt, origin, rule_id, form, summary, diff, confidence::float, "
-    "notes, parameters, status, risk, branch, pr_number, pr_url, created_at"
-)
-
 
 class Fix(BaseModel):
     id: UUID
@@ -35,6 +30,7 @@ class Fix(BaseModel):
     branch: str | None
     pr_number: int | None
     pr_url: str | None
+    revert_pr_url: str | None
     created_at: datetime
 
 
@@ -50,13 +46,14 @@ async def record_proposal(
     base_revision: str | None = None,
 ) -> Fix:
     cur = await conn.execute(
-        f"""
+        """
         insert into app.fixes
           (tenant_id, incident_id, diagnosis_id, attempt, origin, rule_id, form, summary, diff,
            changes, confidence, notes, parameters, base_branch, base_revision)
         values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        returning {_COLUMNS}
-        """,  # noqa: S608 (colonnes constantes)
+        returning id, incident_id, attempt, origin, rule_id, form, summary, diff, confidence::float,
+          notes, parameters, status, risk, branch, pr_number, pr_url, revert_pr_url, created_at
+        """,
         (
             incident_id,
             diagnosis_id,
@@ -82,7 +79,9 @@ async def record_proposal(
 async def list_fixes(db: Database, tenant_id: UUID, user_id: UUID, incident_id: UUID) -> list[Fix]:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            f"select {_COLUMNS} from app.fixes where incident_id = %s order by attempt",  # noqa: S608
+            "select id, incident_id, attempt, origin, rule_id, form, summary, diff, "
+            "confidence::float, notes, parameters, status, risk, branch, pr_number, pr_url, "
+            "revert_pr_url, created_at from app.fixes where incident_id = %s order by attempt",
             (incident_id,),
         )
         return [Fix.model_validate(row) for row in await cur.fetchall()]

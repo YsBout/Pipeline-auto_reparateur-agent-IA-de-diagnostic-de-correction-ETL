@@ -74,6 +74,7 @@ make check        # lint + types + tests (identique à la CI)
 make format       # formatage Python
 make gen-api      # après un changement d'API : régénère openapi.json et le client TypeScript
 make db-reset     # rejoue les migrations et le seed
+make bench        # banc d'injection de pannes (120 pannes), comparé à bench/baseline.json
 ```
 
 La CI (`.github/workflows`) exécute ruff, mypy, pytest, ESLint, tsc, Vitest et le build Next.js. Elle vérifie aussi que le schéma OpenAPI et le client TypeScript sont à jour, et lance Semgrep et gitleaks. Dependabot met à jour les dépendances uv, npm et GitHub Actions chaque semaine.
@@ -109,6 +110,10 @@ Le worker déroule les étapes 2 à 4 pour chaque incident : qualification, rech
 3. Le client ouvre `GET /v1/tenants/{id}/git/github/install-url`, installe l'App sur le dépôt de son pipeline, puis renseigne `"repository": "owner/repo"` sur le pipeline.
 
 L'agent lit alors la branche par défaut, prouve son correctif en sandbox et ouvre une Pull Request. Il ne modifie jamais la branche par défaut.
+
+4. Abonner l'App aux événements **Pull request** et **Installation** : URL `POST /v1/webhooks/github`, secret `GITHUB_WEBHOOK_SECRET`.
+
+Fusionner la Pull Request, ou l'approuver avec `POST /v1/tenants/{id}/fixes/{fix}/approve`, applique le correctif. L'incident passe alors « en vérification ». Le run réussi suivant le résout et enrichit la mémoire. Si le même échec revient, l'agent ouvre une Pull Request de retour arrière. Fermer la Pull Request, ou appeler `…/reject` avec un commentaire obligatoire, rejette le correctif.
 
 ## Règles
 

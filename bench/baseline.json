@@ -1,0 +1,97 @@
+{
+  "overall": {
+    "count": 120,
+    "repair_rate": 0.7333,
+    "diagnosis_accuracy": 1.0,
+    "false_correction_rate": 0.0,
+    "rejected_by_sandbox_rate": 0.0917,
+    "escalation_rate": 0.175
+  },
+  "secret_subset": {
+    "count": 27,
+    "repair_rate": 0.7407,
+    "diagnosis_accuracy": 1.0,
+    "false_correction_rate": 0.0,
+    "rejected_by_sandbox_rate": 0.1111,
+    "escalation_rate": 0.1481
+  },
+  "by_category": {
+    "schema": {
+      "count": 20,
+      "repair_rate": 0.65,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.25,
+      "escalation_rate": 0.1
+    },
+    "date_format": {
+      "count": 20,
+      "repair_rate": 0.7,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.0,
+      "escalation_rate": 0.3
+    },
+    "number_format": {
+      "count": 20,
+      "repair_rate": 1.0,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.0,
+      "escalation_rate": 0.0
+    },
+    "values": {
+      "count": 20,
+      "repair_rate": 0.5,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.0,
+      "escalation_rate": 0.5
+    },
+    "duplicates": {
+      "count": 20,
+      "repair_rate": 0.7,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.3,
+      "escalation_rate": 0.0
+    },
+    "encoding": {
+      "count": 20,
+      "repair_rate": 0.85,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.0,
+      "escalation_rate": 0.15
+    }
+  },
+  "by_level": {
+    "1": {
+      "count": 42,
+      "repair_rate": 0.9286,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.0,
+      "escalation_rate": 0.0714
+    },
+    "2": {
+      "count": 42,
+      "repair_rate": 0.881,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.0,
+      "escalation_rate": 0.119
+    },
+    "3": {
+      "count": 36,
+      "repair_rate": 0.3333,
+      "diagnosis_accuracy": 1.0,
+      "false_correction_rate": 0.0,
+      "rejected_by_sandbox_rate": 0.3056,
+      "escalation_rate": 0.3611
+    }
+  },
+  "origins": {
+    "catalogue": 99
+  }
+}

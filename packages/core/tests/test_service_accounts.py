@@ -100,7 +100,7 @@ async def test_account_cannot_exceed_creator_permissions(db: Database) -> None:
 
     with pytest.raises(RoleEscalationError):
         await sa.create_service_account(
-            db, tid, admin.id, "facturation", frozenset({Permission.BILLING_MANAGE})
+            db, tid, admin.id, "suppression", frozenset({Permission.TENANT_DELETE})
         )
     await sa.create_service_account(db, tid, admin.id, "ingestion", INGEST)
     with pytest.raises(NameTakenError):

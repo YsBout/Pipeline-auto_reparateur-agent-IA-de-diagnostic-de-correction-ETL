@@ -12,6 +12,11 @@ def test_functions_registered() -> None:
     assert [fn.id for fn in functions] == [
         "autorepair-worker-ping",
         "autorepair-worker-handle-incident",
+        "autorepair-worker-rollback-fix",
+        "autorepair-worker-relaunch-pipeline",
+        "autorepair-worker-poll-airflow",
+        "autorepair-worker-dispatch-notifications",
+        "autorepair-worker-purge-expired-data",
         "autorepair-worker-resume-stalled-incidents",
     ]
 

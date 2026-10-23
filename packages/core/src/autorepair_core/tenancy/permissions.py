@@ -5,7 +5,6 @@ from enum import StrEnum
 
 class Permission(StrEnum):
     TENANT_DELETE = "tenant:delete"
-    BILLING_MANAGE = "billing:manage"
     USERS_MANAGE = "users:manage"
     CONNECTORS_MANAGE = "connectors:manage"
     LLM_MANAGE = "llm:manage"
@@ -20,7 +19,7 @@ class Permission(StrEnum):
 
 
 _READ = {Permission.INCIDENTS_READ, Permission.METRICS_READ}
-_OWNER_ONLY = {Permission.TENANT_DELETE, Permission.BILLING_MANAGE}
+_OWNER_ONLY = {Permission.TENANT_DELETE}
 
 OWNER_ROLE = "owner"
 

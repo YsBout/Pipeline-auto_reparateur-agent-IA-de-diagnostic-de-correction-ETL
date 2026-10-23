@@ -4,6 +4,7 @@ Tout ce qui demande l'analyse SQL se fait ici, hors sandbox : la sandbox n'exéc
 script autonome sur du SQL DuckDB déjà prêt.
 """
 
+import base64
 import re
 from typing import Any
 
@@ -11,12 +12,15 @@ import sqlglot
 from pydantic import BaseModel, Field
 from sqlglot.errors import SqlglotError
 
+from autorepair_core.fixes import encoding as file_encoding
 from autorepair_core.fixes.models import FixForm
 
 # Limites par exécution (chapitre 9).
 MAX_SAMPLE_ROWS = 100_000
 MAX_SAMPLE_TABLES = 20
 MAX_DURATION_SECONDS = 600
+MAX_SAMPLE_FILES = 5
+MAX_FILE_BYTES = 1_048_576
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][\w$]{0,127}$")
 _CONFIG = re.compile(r"\{\{\s*config\s*\(.*?\)\s*\}\}", re.DOTALL)
@@ -74,6 +78,32 @@ def check_sample(tables: dict[str, SampleTable]) -> None:
             raise UnsupportedJobError(f"lignes de longueur incohérente dans {name}")
 
 
+def build_decode_job(
+    changes: list[dict[str, Any]], parameters: dict[str, Any], files: dict[str, bytes]
+) -> dict[str, Any]:
+    """Travail de lecture : les fichiers reçus, décodés avec l'encodage d'origine puis corrigé.
+
+    Le correctif ne doit changer que l'encodage déclaré : la preuve porte alors sur tout le
+    correctif, sans exécuter le code du client."""
+    target = str(parameters.get("encoding") or "")
+    if not files:
+        raise UnsupportedJobError("aucun échantillon de fichier pour ce run")
+    if len(files) > MAX_SAMPLE_FILES or any(len(c) > MAX_FILE_BYTES for c in files.values()):
+        raise UnsupportedJobError("échantillon de fichiers trop volumineux")
+    for change in changes:
+        before = change.get("before")
+        if before is None or not file_encoding.only_encoding_changed(
+            before, change["after"], target
+        ):
+            raise UnsupportedJobError("le correctif change autre chose que l'encodage déclaré")
+    return {
+        "kind": "decode",
+        "files": {name: base64.b64encode(data).decode() for name, data in files.items()},
+        "source_encoding": str(parameters.get("source_encoding") or "utf-8"),
+        "encoding": target,
+    }
+
+
 def build_job(
     *,
     form: FixForm,
@@ -83,7 +113,10 @@ def build_job(
     healthy_tables: dict[str, SampleTable] | None = None,
     dialect: str = "postgres",
     assertions: list[dict[str, str]] | None = None,
+    files: dict[str, bytes] | None = None,
 ) -> dict[str, Any]:
+    if form is FixForm.CODE and parameters.get("encoding"):
+        return build_decode_job(changes, parameters, files or {})
     check_sample(tables)
     if healthy_tables:
         check_sample(healthy_tables)
@@ -134,5 +167,8 @@ def assertions_for(
     if (category, subcategory) == ("values", "null") and evidence.get("column"):
         return [{"type": "not_null", "column": str(evidence["column"]).split(".")[-1]}]
     if category == "duplicates":
+        if evidence.get("key_columns"):
+            # La contrainte porte sur une clé : des lignes distinctes de même clé restent fautives.
+            return [{"type": "unique_key", "columns": str(evidence["key_columns"])}]
         return [{"type": "no_duplicate_rows"}]
     return []

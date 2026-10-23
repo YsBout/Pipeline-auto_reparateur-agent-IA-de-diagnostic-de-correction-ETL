@@ -15,8 +15,9 @@ from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.fixes.models import FixForm
 from autorepair_core.pipelines import agent_is_active
-from autorepair_core.sandbox.job import SampleTable, UnsupportedJobError, assertions_for, build_job
+from autorepair_core.sandbox.job import UnsupportedJobError, assertions_for, build_job
 from autorepair_core.sandbox.runners import SandboxRunner
+from autorepair_core.sandbox.samples import incident_files, incident_samples
 from autorepair_core.tenancy import audit
 
 TestOutcome = Literal[
@@ -43,11 +44,6 @@ class TestResult(BaseModel):
     report: TestReport | None = None
 
 
-_REPORT_COLUMNS = (
-    "id, fix_id, runner, image, passed, checks, inputs, outputs, metrics, error, created_at"
-)
-
-
 async def test_step(
     db: Database, tenant_id: UUID, incident_id: UUID, runner: SandboxRunner
 ) -> TestResult:
@@ -72,7 +68,8 @@ async def test_step(
             return TestResult(outcome="already_handled")
         if not await agent_is_active(conn, fix["pipeline_id"]):
             return TestResult(outcome="agent_paused")
-        tables = await _samples(conn, incident_id)
+        tables = await incident_samples(conn, incident_id)
+        files = await incident_files(conn, incident_id)
 
     try:
         job = build_job(
@@ -81,6 +78,7 @@ async def test_step(
             parameters=fix["parameters"],
             tables=tables,
             assertions=assertions_for(fix["category"], fix["subcategory"], fix["evidence"] or {}),
+            files=files,
         )
     except UnsupportedJobError as exc:
         async with db.tenant(tenant_id) as conn:
@@ -120,32 +118,13 @@ async def latest_report(
 ) -> TestReport | None:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            f"select {_REPORT_COLUMNS} from app.test_reports "  # noqa: S608 (colonnes constantes)
+            "select id, fix_id, runner, image, passed, checks, inputs, outputs, metrics, error, "
+            "created_at from app.test_reports "
             "where fix_id = %s order by created_at desc limit 1",
             (fix_id,),
         )
         row = await cur.fetchone()
     return None if row is None else TestReport.model_validate(row)
-
-
-async def _samples(conn: Connection, incident_id: UUID) -> dict[str, SampleTable]:
-    cur = await conn.execute(
-        """
-        select s.table_name, s.columns, s.rows
-        from app.run_samples s
-        where s.run_id = (
-          select r.id from app.runs r
-          where r.incident_id = %s
-            and exists (select 1 from app.run_samples x where x.run_id = r.id)
-          order by r.received_at desc limit 1
-        )
-        """,
-        (incident_id,),
-    )
-    return {
-        row["table_name"]: SampleTable(columns=row["columns"], rows=row["rows"])
-        for row in await cur.fetchall()
-    }
 
 
 async def _store(
@@ -159,12 +138,13 @@ async def _store(
 ) -> TestReport:
     result = result or {}
     cur = await conn.execute(
-        f"""
+        """
         insert into app.test_reports
           (tenant_id, fix_id, runner, image, passed, checks, inputs, outputs, metrics, error)
         values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        returning {_REPORT_COLUMNS}
-        """,  # noqa: S608 (colonnes constantes)
+        returning id, fix_id, runner, image, passed, checks, inputs, outputs, metrics, error,
+          created_at
+        """,
         (
             fix_id,
             runner.name,

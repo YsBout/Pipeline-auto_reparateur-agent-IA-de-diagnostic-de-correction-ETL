@@ -1,5 +1,6 @@
 """Dépendances FastAPI : base, identité, adhésion au tenant et permissions."""
 
+import time
 from collections.abc import Awaitable, Callable
 from typing import Annotated
 from uuid import UUID
@@ -92,3 +93,21 @@ def require_service(
         return principal
 
     return check
+
+
+RECENT_AUTH_SECONDS = 300
+
+
+def recent_identity(identity: IdentityDep) -> Identity:
+    """Action sensible (clé LLM, échantillon brut, export d'audit) : nouvelle authentification
+    exigée, c'est-à-dire un jeton émis il y a moins de cinq minutes (chapitre 2)."""
+    if time.time() - identity.issued_at > RECENT_AUTH_SECONDS:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "authentification récente requise pour cette action",
+            headers={"WWW-Authenticate": 'Bearer error="insufficient_user_authentication"'},
+        )
+    return identity
+
+
+RecentIdentityDep = Annotated[Identity, Depends(recent_identity)]

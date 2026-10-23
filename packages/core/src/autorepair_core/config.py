@@ -55,8 +55,14 @@ class Settings(BaseSettings):
     github_client_secret: SecretStr | None = None
     github_api_url: str = "https://api.github.com"
     github_url: str = "https://github.com"
+    github_webhook_secret: SecretStr | None = None
     # Signature du paramètre `state` des retours d'installation (généré par `make setup`).
     app_signing_secret: SecretStr | None = None
+
+    # E-mail transactionnel (Resend) et adresse de l'interface pour les liens des notifications.
+    email_api_key: SecretStr | None = None
+    email_from: str | None = None
+    app_url: str = "http://localhost:3000"
 
     # Développement : dossier contenant les dépôts locaux des pipelines (en attendant F-06).
     dev_workspaces_dir: str | None = None

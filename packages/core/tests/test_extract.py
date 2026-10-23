@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 from autorepair_core.detection.extract import (
     ExtractedError,
     detection_signature,
@@ -103,3 +104,19 @@ def test_signature_groups_repeated_failures() -> None:
     same_b = detection_signature(err('invalid input syntax for type date: "9/9/2026"'), "load")
     other_task = detection_signature(err('invalid input syntax for type date: "1/2/2026"'), "x")
     assert same_a == same_b != other_task
+
+
+def test_dbt_log_wrapped_by_airflow() -> None:
+    log = "\n".join(
+        [
+            "[2026-10-23, 06:00:10 UTC] {subprocess.py:93} INFO - 06:00:10  Database Error in model fct_orders (models/marts/fct_orders.sql)",
+            '[2026-10-23, 06:00:10 UTC] {subprocess.py:93} INFO -   column "amount_eur" does not exist',
+            "[2026-10-23, 06:00:10 UTC] {taskinstance.py:2890} ERROR - Task failed with exception",
+        ]
+    )
+    error = extract(logs=log)
+    assert (error.error_type, error.message, error.dataset) == (
+        "dbt.DatabaseError",
+        'column "amount_eur" does not exist',
+        "fct_orders",
+    )

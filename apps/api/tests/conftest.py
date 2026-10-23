@@ -1,3 +1,5 @@
+import base64
+import os
 import time
 from collections.abc import Iterator
 from uuid import UUID, uuid4
@@ -19,7 +21,12 @@ def publisher() -> RecordingPublisher:
 
 @pytest.fixture
 def client(app_url: str, publisher: RecordingPublisher) -> Iterator[TestClient]:
-    settings = Settings(_env_file=None, database_url=app_url, supabase_jwt_secret=JWT_SECRET)
+    settings = Settings(
+        _env_file=None,
+        database_url=app_url,
+        supabase_jwt_secret=JWT_SECRET,
+        secrets_master_key=base64.b64encode(os.urandom(32)).decode(),
+    )
     with TestClient(create_app(settings, publisher)) as test_client:
         yield test_client
 
@@ -35,6 +42,7 @@ def make_token() -> TokenFactory:
         role: str = "authenticated",
         expires_in: int = 3600,
         secret: str = JWT_SECRET,
+        issued_ago: int = 0,
     ) -> tuple[str, UUID, str]:
         user_id = user_id or uuid4()
         email = email or f"user-{user_id.hex[:12]}@example.com"
@@ -44,6 +52,7 @@ def make_token() -> TokenFactory:
             "role": role,
             "aud": "authenticated",
             "exp": int(time.time()) + expires_in,
+            "iat": int(time.time()) - issued_ago,
         }
         return jwt.encode(claims, secret, algorithm="HS256"), user_id, email
 

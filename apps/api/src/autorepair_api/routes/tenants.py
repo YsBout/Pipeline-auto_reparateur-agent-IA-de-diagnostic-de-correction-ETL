@@ -1,9 +1,13 @@
-from typing import Annotated
+import csv
+import io
+import json
+from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, require
+from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, RecentIdentityDep, require
 from autorepair_api.schemas import (
     AuditChainStatus,
     InvitationCreate,
@@ -11,6 +15,7 @@ from autorepair_api.schemas import (
     MemberUpdate,
     TenantCreate,
 )
+from autorepair_core import metrics
 from autorepair_core.tenancy import audit, service
 from autorepair_core.tenancy.models import AuditEvent, Member, Role, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
@@ -19,6 +24,8 @@ router = APIRouter(prefix="/tenants", tags=["tenants"])
 
 ManageUsers = Annotated[TenantMembership, Depends(require(Permission.USERS_MANAGE))]
 ReadAudit = Annotated[TenantMembership, Depends(require(Permission.AUDIT_READ))]
+ExportAudit = Annotated[TenantMembership, Depends(require(Permission.AUDIT_EXPORT))]
+ReadMetrics = Annotated[TenantMembership, Depends(require(Permission.METRICS_READ))]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -105,3 +112,46 @@ async def list_audit_events(
 async def verify_audit_chain(tenant_id: UUID, membership: ReadAudit, db: DbDep) -> AuditChainStatus:
     broken = await audit.verify_chain(db, tenant_id)
     return AuditChainStatus(intact=broken is None, first_broken_seq=broken)
+
+
+@router.get("/{tenant_id}/audit-events/export")
+async def export_audit_events(
+    tenant_id: UUID,
+    membership: ExportAudit,
+    identity: RecentIdentityDep,
+    db: DbDep,
+    format: Literal["csv", "json"] = "csv",
+    since: datetime | None = None,
+    until: datetime | None = None,
+) -> Response:
+    """Export du journal d'audit (F-33), empreintes chaînées comprises. Action sensible :
+    authentification récente exigée ; l'export est lui-même journalisé."""
+    rows = await audit.export_rows(db, tenant_id, identity.user_id, since=since, until=until)
+    broken = await audit.verify_chain(db, tenant_id)
+    filename = f"audit-{tenant_id}.{format}"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if format == "json":
+        body = {"chain_intact": broken is None, "first_broken_seq": broken, "events": rows}
+        return Response(
+            json.dumps(body, default=str, ensure_ascii=False),
+            media_type="application/json",
+            headers=headers,
+        )
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=audit.EXPORT_COLUMNS)
+    writer.writeheader()
+    for row in rows:
+        writer.writerow({**row, "data": json.dumps(row["data"], ensure_ascii=False)})
+    return Response(buffer.getvalue(), media_type="text/csv; charset=utf-8", headers=headers)
+
+
+@router.get("/{tenant_id}/dashboard")
+async def get_dashboard(
+    tenant_id: UUID,
+    membership: ReadMetrics,
+    identity: IdentityDep,
+    db: DbDep,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> metrics.Dashboard:
+    """Tableau de bord (F-34) sur la période demandée."""
+    return await metrics.dashboard(db, tenant_id, identity.user_id, days)

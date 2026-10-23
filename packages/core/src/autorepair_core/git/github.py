@@ -156,6 +156,7 @@ class GitHubApp:
         commit_message: str,
         title: str,
         body: str,
+        deletions: list[str] | None = None,
     ) -> PullRequest:
         """Commit sur une nouvelle branche partant de `base_revision`, puis Pull Request."""
         check_repository(repository)
@@ -171,8 +172,15 @@ class GitHubApp:
             json={
                 "base_tree": base["tree"]["sha"],
                 "tree": [
-                    {"path": c.path, "mode": "100644", "type": "blob", "content": c.after}
-                    for c in changes
+                    *(
+                        {"path": c.path, "mode": "100644", "type": "blob", "content": c.after}
+                        for c in changes
+                    ),
+                    # Une entrée sans contenu (sha nul) supprime le fichier.
+                    *(
+                        {"path": path, "mode": "100644", "type": "blob", "sha": None}
+                        for path in deletions or []
+                    ),
                 ],
             },
         )
@@ -206,6 +214,38 @@ class GitHubApp:
         )
         data = pull.json()
         return PullRequest(number=int(data["number"]), url=str(data["html_url"]), branch=branch)
+
+    async def branch_head(self, token: str, repository: str, branch: str) -> str:
+        check_repository(repository)
+        ref = await self._request("GET", f"/repos/{repository}/git/ref/heads/{branch}", token=token)
+        return str(ref.json()["object"]["sha"])
+
+    async def merge_pull_request(
+        self, token: str, repository: str, number: int, title: str
+    ) -> None:
+        """Fusion après approbation dans l'interface (F-25)."""
+        check_repository(repository)
+        await self._request(
+            "PUT",
+            f"/repos/{repository}/pulls/{number}/merge",
+            token=token,
+            json={"merge_method": "squash", "commit_title": title},
+        )
+
+    async def close_pull_request(
+        self, token: str, repository: str, number: int, comment: str
+    ) -> None:
+        """Rejet depuis l'interface : le motif est laissé en commentaire, puis la PR est fermée."""
+        check_repository(repository)
+        await self._request(
+            "POST",
+            f"/repos/{repository}/issues/{number}/comments",
+            token=token,
+            json={"body": comment},
+        )
+        await self._request(
+            "PATCH", f"/repos/{repository}/pulls/{number}", token=token, json={"state": "closed"}
+        )
 
 
 def _read_tarball(content: bytes) -> dict[str, str]:

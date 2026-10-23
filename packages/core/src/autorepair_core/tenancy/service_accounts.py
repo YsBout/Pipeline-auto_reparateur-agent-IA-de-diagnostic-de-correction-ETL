@@ -27,8 +27,6 @@ KEY_PREFIX = "ark"
 MAX_KEY_TTL = timedelta(days=365)
 _KEY_PATTERN = re.compile(rf"^{KEY_PREFIX}_([0-9a-f]{{12}})_([A-Za-z0-9_-]{{20,}})$")
 
-_KEY_COLUMNS = "id, service_account_id, prefix, expires_at, revoked_at, last_used_at, created_at"
-
 
 def _hash(secret: str) -> bytes:
     return hashlib.sha256(secret.encode()).digest()
@@ -128,12 +126,13 @@ async def create_api_key(
         if await cur.fetchone() is None:
             raise ServiceAccountNotFoundError(service_account_id)
         cur = await conn.execute(
-            f"""
+            """
             insert into app.api_keys
               (tenant_id, service_account_id, prefix, secret_hash, expires_at, created_by)
             values (app.current_tenant_id(), %s, %s, %s, %s, %s)
-            returning {_KEY_COLUMNS}
-            """,  # noqa: S608 (liste de colonnes constante)
+            returning id, service_account_id, prefix, expires_at, revoked_at, last_used_at,
+              created_at
+            """,
             (service_account_id, prefix, _hash(secret), datetime.now(UTC) + ttl, actor_id),
         )
         row = await fetch_one(cur)
@@ -153,7 +152,8 @@ async def list_api_keys(
 ) -> list[ApiKey]:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            f"select {_KEY_COLUMNS} from app.api_keys "  # noqa: S608 (colonnes constantes)
+            "select id, service_account_id, prefix, expires_at, revoked_at, last_used_at, "
+            "created_at from app.api_keys "
             "where service_account_id = %s order by created_at",
             (service_account_id,),
         )

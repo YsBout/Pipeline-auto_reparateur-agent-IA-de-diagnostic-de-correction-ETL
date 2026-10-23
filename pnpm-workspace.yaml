@@ -8,3 +8,9 @@ onlyBuiltDependencies:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# Chaîne d'approvisionnement : pas de version publiée depuis moins de 7 jours,
+# pas de baisse du niveau de confiance, pas de sous-dépendance hors registre.
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
+blockExoticSubdeps: true

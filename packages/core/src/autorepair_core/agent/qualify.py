@@ -201,6 +201,10 @@ RULES: tuple[Rule, ...] = (
 # fmt: on
 
 _RENAME_HINT = re.compile(r"Perhaps you meant to reference the column \"(?P<suggestion>[^\"]+)\"")
+# PostgreSQL : « DETAIL:  Key (order_id, line)=(42, 1) already exists. »
+_DUPLICATE_KEY = re.compile(r"Key \((?P<columns>[^)]+)\)=\(.*\) already exists")
+_FRAME = re.compile(r'File "(?P<path>[^"]+)", line (?P<line>\d+)')
+MAX_FRAMES = 20
 
 UNKNOWN_CAUSE = (
     "Cause non reconnue par les règles déterministes ; une analyse par le modèle est nécessaire."
@@ -212,7 +216,7 @@ class _Evidence(dict[str, str]):
         return ""
 
 
-def _signature(category: Category, subcategory: str | None, message: str) -> str:
+def signature_for(category: Category, subcategory: str | None, message: str) -> str:
     material = f"{category}/{subcategory or ''}:{normalize_message(message)}"
     return hashlib.sha256(material.encode()).hexdigest()[:32]
 
@@ -248,13 +252,26 @@ def qualify(
                     "dans la source."
                 )
 
+        if rule.category is Category.DUPLICATES:
+            key = _DUPLICATE_KEY.search("\n".join(filter(None, [message, traceback, logs])))
+            if key:
+                evidence["key_columns"] = ",".join(
+                    c.strip().strip('"') for c in key["columns"].split(",")
+                )
+
+        if rule.category is Category.ENCODING and traceback:
+            # Où le fichier est lu : le correctif d'encodage vise cet appel précis.
+            frames = [f"{m['path']}:{m['line']}" for m in _FRAME.finditer(traceback)]
+            if frames:
+                evidence["frames"] = "\n".join(frames[-MAX_FRAMES:])
+
         return Qualification(
             category=rule.category,
             subcategory=subcategory,
             confidence=confidence,
             cause=" ".join(cause.format_map(evidence).split()),
             evidence=dict(evidence),
-            signature=_signature(rule.category, subcategory, message),
+            signature=signature_for(rule.category, subcategory, message),
             rule_id=rule.id,
         )
 
@@ -264,6 +281,6 @@ def qualify(
         confidence=0.0,
         cause=UNKNOWN_CAUSE,
         evidence={"dataset": dataset} if dataset else {},
-        signature=_signature(Category.UNKNOWN, None, f"{error_type or ''}:{message}"),
+        signature=signature_for(Category.UNKNOWN, None, f"{error_type or ''}:{message}"),
         rule_id=None,
     )

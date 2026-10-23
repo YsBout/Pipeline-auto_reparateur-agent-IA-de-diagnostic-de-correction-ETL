@@ -15,7 +15,7 @@ from typing import Any
 
 from sqlglot import exp
 
-from autorepair_core.fixes import sql
+from autorepair_core.fixes import encoding, sql
 from autorepair_core.fixes.models import FixContext, FixForm, FixProposal
 from autorepair_core.fixes.workspace import FileChange, Workspace
 
@@ -169,10 +169,14 @@ def convert_date_format(
     if (problem.category, problem.subcategory) != ("format", "date_format"):
         return None
     value = problem.evidence.get("value")
-    candidates = infer_date_formats(str(value)) if value else []
-    if not candidates:
+    if not value:
         return None
-    chosen, ambiguous = candidates[0], len(candidates) > 1
+    candidates = _formats_for_all(str(value), context)
+    if len(candidates) != 1:
+        # Aucun format, ou plusieurs lectures possibles (01/02 : 1er février ou 2 janvier ?) :
+        # deviner produirait des dates fausses qui passent les tests. On laisse décider un humain.
+        return None
+    [chosen] = candidates
 
     edited: dict[str, str] = {}
     expected = problem.evidence.get("expected")
@@ -202,20 +206,106 @@ def convert_date_format(
     changes = _changes(workspace, edited)
     if not changes:
         return None
-    notes = [f"Format déduit de la valeur reçue « {value} »."]
-    if ambiguous:
-        notes.append(
-            f"Valeur ambiguë : elle se lit aussi avec {', '.join(candidates[1:])}. "
-            "Le test en sandbox sur l'échantillon tranchera."
-        )
     return FixProposal(
         rule_id="fix.convert_date_format",
         form=FixForm.CODE,
         summary=f"Lire les dates au format {chosen}, désormais utilisé par la source.",
         changes=changes,
-        confidence=round(problem.confidence * (0.5 if ambiguous else 0.9), 3),
-        notes=tuple(notes),
-        parameters={"format": chosen, "postgres_format": target, "ambiguous": ambiguous},
+        confidence=round(problem.confidence * 0.9, 3),
+        notes=(f"Seul format compatible avec la valeur « {value} » et l'échantillon observé.",),
+        parameters={"format": chosen, "postgres_format": target},
+    )
+
+
+def _formats_for_all(value: str, context: FixContext) -> list[str]:
+    """Formats qui lisent la valeur en erreur et toutes les valeurs de sa colonne."""
+    candidates = infer_date_formats(value)
+    for values in context.observed_values.values():
+        if value not in values:
+            continue
+        for other in values:
+            candidates = [fmt for fmt in candidates if fmt in infer_date_formats(other)]
+    return candidates
+
+
+# 2 bis. Conversion de format de nombre -------------------------------------------------
+
+_CURRENCY = "€$£"
+_NUMBER_SHAPE = re.compile(r"^-?[\d \u00a0.,]+\s?[€$£]?$")
+
+
+def number_normalization(values: list[str]) -> tuple[list[str], str | None] | None:
+    """Caractères à retirer et séparateur décimal à convertir, valables pour toutes les valeurs.
+    None si une valeur ne se lit pas sans ambiguïté."""
+    if not values or not all(_NUMBER_SHAPE.match(v.strip()) for v in values):
+        return None
+    strip = [c for c in (" ", "\u00a0", *_CURRENCY) if any(c in v for v in values)]
+    commas = any("," in v for v in values)
+    dots = any("." in v for v in values)
+    if commas and dots:
+        # « 1.234,50 » : le point groupe les milliers, la virgule est décimale.
+        if not all(v.rfind(",") > v.rfind(".") for v in values if "," in v and "." in v):
+            return None
+        strip.append(".")
+    decimal = "," if commas else None
+    for v in values:
+        cleaned = v.strip()
+        for c in strip:
+            cleaned = cleaned.replace(c, "")
+        if decimal:
+            cleaned = cleaned.replace(decimal, ".")
+        try:
+            float(cleaned)
+        except ValueError:
+            return None
+    return strip, decimal
+
+
+def convert_number_format(
+    problem: Problem, workspace: Workspace, context: FixContext
+) -> FixProposal | None:
+    if (problem.category, problem.subcategory) != ("format", "number_format"):
+        return None
+    value = str(problem.evidence.get("value") or "")
+    columns = [c for c, values in context.observed_values.items() if value and value in values]
+    if len(columns) != 1:
+        return None
+    [column] = columns
+    normalization = number_normalization(list(context.observed_values[column]))
+    if normalization is None:
+        return None
+    strip, decimal = normalization
+    expression = "{col}"
+    for c in strip:
+        expression = f"replace({expression}, '{c}', '')"
+    if decimal:
+        expression = f"replace({expression}, '{decimal}', '.')"
+    target_type = str(problem.evidence.get("type") or "numeric")
+    if not re.fullmatch(r"[a-z ]+", target_type):
+        return None
+    template = f"cast({expression} as {target_type})"
+
+    edited: dict[str, str] = {}
+    for path in workspace.paths(".sql"):
+        text = workspace.read(path)
+        trees = sql.parse(text, context.dialect)
+        if trees and (edits := sql.wrap_column_edits(text, trees, column, template)):
+            edited[path] = sql.apply(text, edits)
+    changes = _changes(workspace, edited)
+    if not changes or len(changes) > 3:
+        return None
+    readable = ", ".join(repr(c) for c in strip) or "aucun"
+    return FixProposal(
+        rule_id="fix.convert_number_format",
+        form=FixForm.CODE,
+        summary=f"Convertir la colonne {column}, désormais écrite « {value} », en nombre.",
+        changes=changes,
+        confidence=round(problem.confidence * 0.8, 3),
+        notes=(
+            f"Caractères retirés : {readable} ; séparateur décimal : {decimal or '.'} ; "
+            "règle vérifiée sur toutes les valeurs de l'échantillon.",
+        ),
+        parameters={"column": column, "strip": strip, "decimal": decimal, "type": target_type},
     )
 
 
@@ -344,12 +434,90 @@ def quarantine_nulls(
     )
 
 
+# 6. Encodage du fichier source ------------------------------------------------------------
+
+FRAME_REACH = 10  # lignes après celle de la trace où chercher l'encodage déclaré (appel multiligne)
+
+
+def _frame_lines(problem: Problem, workspace: Workspace) -> dict[str, set[int]]:
+    """Lignes du dépôt citées par la trace : `/opt/airflow/dags/load.py:31` -> `dags/load.py`."""
+    lines: dict[str, set[int]] = {}
+    for frame in str(problem.evidence.get("frames") or "").splitlines():
+        location, _, line = frame.rpartition(":")
+        if not line.isdigit():
+            continue
+        for path in workspace.paths(*CODE_SUFFIXES):
+            if location == path or location.endswith("/" + path):
+                lines.setdefault(path, set()).add(int(line))
+    return lines
+
+
+def declare_file_encoding(
+    problem: Problem, workspace: Workspace, context: FixContext
+) -> FixProposal | None:
+    if (problem.category, problem.subcategory) != ("encoding", "invalid_bytes"):
+        return None
+    if not encoding.is_utf8(str(problem.evidence.get("encoding") or "")):
+        return None
+    detected = {encoding.detect_encoding(data) for data in context.files.values()}
+    # Chaque fichier reçu doit désigner le même encodage, sans doute possible.
+    if len(detected) != 1:
+        return None
+    [chosen] = detected
+    if chosen is None:
+        return None
+
+    found = {
+        path: encoding.literals(workspace.read(path))
+        for path in workspace.paths(*CODE_SUFFIXES, ".sql")
+    }
+    frames = _frame_lines(problem, workspace)
+    if frames:
+        # L'appel qui a échoué : le premier encodage déclaré à sa ligne ou juste après.
+        targets: dict[str, list[encoding.Span]] = {}
+        for path, lines in frames.items():
+            for line in sorted(lines):
+                after = [s for s in found.get(path, []) if line <= s[2] <= line + FRAME_REACH]
+                if after and after[0] not in targets.get(path, []):
+                    targets.setdefault(path, []).append(after[0])
+        candidates = [(path, span) for path, spans in targets.items() for span in spans]
+    else:
+        candidates = [(path, span) for path, spans in found.items() for span in spans]
+    if len(candidates) != 1:
+        # Aucun appel, ou plusieurs lectures possibles : on ne devine pas lequel corriger.
+        return None
+    [(path, span)] = candidates
+    text = workspace.read(path)
+    after_text = encoding.replace_literals(text, [span], chosen)
+    if after_text is None:
+        return None
+    changes = _changes(workspace, {path: after_text})
+    readable = {"cp1252": "Windows-1252 (Latin-1 étendu)", "utf-16": "UTF-16"}[chosen]
+    return FixProposal(
+        rule_id="fix.declare_file_encoding",
+        form=FixForm.CODE,
+        summary=f"Lire le fichier source en {readable} au lieu d'UTF-8.",
+        changes=changes,
+        confidence=round(problem.confidence * 0.85, 3),
+        notes=(
+            f"Encodage déduit des octets de {len(context.files)} fichier(s) reçu(s) : ils ne sont "
+            "pas de l'UTF-8 valide et se lisent entièrement, sans caractère de contrôle, en "
+            f"{readable}.",
+            "Si la source revient à l'UTF-8, la lecture échouera de nouveau : à confirmer avec "
+            "le producteur du fichier.",
+        ),
+        parameters={"encoding": chosen, "source_encoding": "utf-8", "path": path},
+    )
+
+
 CATALOGUE: tuple[Rule, ...] = (
     rename_column,
     convert_date_format,
+    convert_number_format,
     cast_column_type,
     deduplicate,
     quarantine_nulls,
+    declare_file_encoding,
 )
 
 
