@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 from autorepair_core.agent.diagnosis import Diagnosis
 from autorepair_core.detection.models import Incident
+from autorepair_core.fixes.service import Fix
 from autorepair_core.pipelines import AutonomyLevel, Orchestrator
 from autorepair_core.tenancy.models import ApiKey, Invitation, TenantMembership, User
 from autorepair_core.tenancy.permissions import Permission
@@ -95,3 +96,4 @@ class AgentSwitch(BaseModel):
 class IncidentDetail(BaseModel):
     incident: Incident
     diagnosis: Diagnosis | None
+    fixes: list[Fix]

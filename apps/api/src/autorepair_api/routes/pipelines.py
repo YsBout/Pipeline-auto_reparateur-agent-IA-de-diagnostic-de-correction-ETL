@@ -9,6 +9,7 @@ from autorepair_core import pipelines
 from autorepair_core.agent import diagnosis
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import Incident
+from autorepair_core.fixes.service import list_fixes
 from autorepair_core.pipelines import Pipeline
 from autorepair_core.tenancy.models import Actor, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
@@ -103,11 +104,13 @@ async def get_incident(
     identity: IdentityDep,
     db: DbDep,
 ) -> IncidentDetail:
-    """Incident et dernier diagnostic : catégorie, cause en clair, confiance, preuves (F-13)."""
+    """Incident, dernier diagnostic (cause en clair, confiance, preuves) et correctifs proposés,
+    avec leur diff."""
     incident = await detection.find_incident(db, tenant_id, identity.user_id, incident_id)
     if incident is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "incident introuvable")
     return IncidentDetail(
         incident=incident,
         diagnosis=await diagnosis.latest_diagnosis(db, tenant_id, identity.user_id, incident_id),
+        fixes=await list_fixes(db, tenant_id, identity.user_id, incident_id),
     )

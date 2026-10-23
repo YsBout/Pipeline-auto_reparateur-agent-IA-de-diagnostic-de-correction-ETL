@@ -5,7 +5,7 @@
 
 **Dernière mise à jour :** 23/10/2026
 **Phase en cours :** Phase 1 — Fondations (fin) et Phase 2 — Tranche verticale de l'agent (début)
-**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : étapes 1 (détecter) et 2 (qualifier, par règles) en place, de bout en bout via Inngest.
+**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : étapes 1 à 4 en place (détecter, qualifier, chercher en mémoire, corriger par le catalogue), de bout en bout via Inngest. Reste pour la phase 2 : sandbox (5), risque (6), Pull Request (7), connecteur Git.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -48,9 +48,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-11 | Diagnostic | Classification dans la taxonomie | 🟨 | 30 règles déterministes, 7 catégories, signature normalisée. Reste : repli LLM pour les cas inconnus |
 | F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ⬜ | |
 | F-13 | Diagnostic | Cause en langage clair + confiance + preuves | 🟨 | Cause, confiance et preuves issues des règles. Reste : explications par le LLM |
-| F-14 | Correctif | Catalogue de règles déterministes | ⬜ | |
+| F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, conversion de format de date, cast de type, dédoublonnage, quarantaine des nulls ; chaque règle vérifiée par exécution DuckDB. Reste : filtrage des valeurs aberrantes, encodage |
 | F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ⬜ | |
-| F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ⬜ | |
+| F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ✅ | Trois formes ; diff minimal sur le texte d'origine, Jinja dbt préservé |
 | F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | ⬜ | |
 | F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ⬜ | |
 | F-20 | Sandbox | Rapport de preuve joint | ⬜ | |
@@ -58,9 +58,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-22 | Validation | Branche + Pull Request automatiques | ⬜ | |
 | F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | ⬜ | |
 | F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ⬜ | |
-| F-26 | Autonomie | Niveaux 0 et 1 par pipeline | 🟨 | Niveau stocké par pipeline, 2 et 3 refusés. Reste : appliquer le niveau 0 à l'étape « corriger » |
+| F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
-| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | ⬜ | |
+| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Table et recherche (signature, sous-catégorie, catégorie, vecteur par modèle). Reste : alimentation à la clôture d'un incident (F-25), embeddings (couche LLM) |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ⬜ | |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, empreinte SHA-256 chaînée par tenant, vérification. Reste : export CSV/JSON (avec ré-authentification) et copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
@@ -92,8 +92,8 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Schéma de base + RLS sur toutes les tables | ✅ | Schéma `app`, rôle `autorepair_app` sans BYPASSRLS, contexte par transaction |
 | Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
 | Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Fournisseur local en dev ; fournisseur KMS du cloud à brancher (dépend de l'hébergeur) |
-| Workflows Inngest (attente de validation, reprises) | 🟨 | Fonction `handle-incident` (étape 2) vérifiée de bout en bout. Reste : attente de validation, reprise des incidents non publiés |
-| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | Étapes 1 et 2. Reste : mémoire, correctif, sandbox, risque, soumission, budgets |
+| Workflows Inngest (attente de validation, reprises) | 🟨 | `handle-incident` (étapes 2 à 4, un déroulé à la fois par incident) et reprise planifiée des incidents bloqués. Reste : attente de validation |
+| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | Étapes 1 à 4. Reste : sandbox, risque, soumission, boucle de 3 tentatives, budgets |
 | Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
 | Analyse statique des correctifs générés | ⬜ | |
 | Intégration sandbox (E2B ou Modal) | ⬜ | |
@@ -145,7 +145,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 ### Points ouverts connus
 
-- Si la publication vers Inngest échoue, ou si l'agent est en pause à l'arrivée de l'incident, celui-ci reste ouvert sans qualification. Il faut une reprise périodique (tâche planifiée Inngest) pour relancer ces incidents.
+- ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
+- L'accès au dépôt passe par `WorkspaceProvider` : aucun dépôt en production tant que le connecteur Git (F-06) n'existe pas ; dossier local en développement (`DEV_WORKSPACES_DIR`).
+- Les correctifs restent au statut `proposed` : la sandbox (étape 5) doit les tester avant toute demande de validation.
 - Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
 
 ## 8. Risques suivis
@@ -165,3 +167,4 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | 23/10/2026 | Mise en place de l'environnement de développement : workspace uv (Python 3.12) et pnpm, API FastAPI, worker Inngest, interface Next.js, Supabase local, Makefile, CI (tests, Semgrep, gitleaks) et Dependabot. |
 | 23/10/2026 | Phase 1 — couche données (tenants, rôles, invitations, audit chaîné, RLS), couche API (`/v1`, Supabase Auth, permissions), coffre de secrets par tenant. 48 tests Python dont la suite d'isolation. |
 | 23/10/2026 | Comptes de service et clés d'API ; pipelines, autonomie et arrêt d'urgence ; détection par webhook (F-05, F-08, F-09) ; qualification par règles (F-11) exécutée par le worker Inngest. 124 tests Python. |
+| 23/10/2026 | Agent, étapes 3 et 4 : mémoire d'incidents par tenant (F-28), catalogue de cinq correctifs déterministes (F-14, F-16) testés par exécution DuckDB, correctifs enregistrés et exposés par l'API ; reprise planifiée des incidents bloqués. 151 tests Python. |

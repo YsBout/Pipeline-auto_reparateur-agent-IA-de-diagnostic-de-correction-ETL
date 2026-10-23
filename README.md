@@ -98,6 +98,10 @@ curl -X POST http://127.0.0.1:8000/v1/events/runs \
 
 Avec Airflow, l'appel se place dans un `on_failure_callback` qui lit le log de la tâche. Le pipeline est enregistré au premier événement, avec le niveau d'autonomie 1. Un run déjà reçu est accepté sans effet, et les échecs répétés s'ajoutent à l'incident ouvert. Le worker qualifie ensuite l'incident : `GET /v1/tenants/{id}/incidents/{incident}` renvoie la catégorie, la cause en clair, la confiance et les preuves.
 
+## L'agent en développement
+
+Le worker déroule les étapes 2 à 4 pour chaque incident : qualification, recherche en mémoire, puis correctif du catalogue. Pour lui faire lire un dépôt sans connecteur Git, renseigner `DEV_WORKSPACES_DIR` (dossier parent des dépôts locaux), puis donner au pipeline `"repository": "<sous-dossier>"`. Le correctif proposé et son diff apparaissent dans `GET /v1/tenants/{id}/incidents/{incident}`. L'agent ne modifie jamais les fichiers : il ne fait que proposer.
+
 ## Règles
 
 - Données synthétiques uniquement en développement et en préproduction, jamais de données clients.

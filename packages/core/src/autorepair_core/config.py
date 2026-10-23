@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # Clé maître locale du chiffrement des secrets (32 octets en base64), hors production.
     secrets_master_key: SecretStr | None = None
 
+    # Développement : dossier contenant les dépôts locaux des pipelines (en attendant F-06).
+    dev_workspaces_dir: str | None = None
+
     # Origines autorisées à appeler l'API (interface web).
     cors_origins: list[str] = ["http://localhost:3000"]
 

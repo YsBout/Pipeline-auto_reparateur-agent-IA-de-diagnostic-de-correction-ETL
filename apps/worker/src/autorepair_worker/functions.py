@@ -5,10 +5,13 @@ from uuid import UUID
 
 import inngest
 
-from autorepair_core.agent import diagnosis
+from autorepair_core.agent import diagnosis, repair
 from autorepair_core.events import INCIDENT_OPENED
+from autorepair_worker import state
 from autorepair_worker.client import inngest_client
-from autorepair_worker.state import get_db
+
+# Un incident encore ouvert après ce délai n'a pas été pris en charge : on le relance.
+STALLED_AFTER_SECONDS = 120
 
 
 @inngest_client.create_function(
@@ -24,10 +27,12 @@ async def ping(ctx: inngest.Context) -> dict[str, Any]:
     fn_id="handle-incident",
     trigger=inngest.TriggerEvent(event=INCIDENT_OPENED),
     retries=3,
+    # Un seul déroulé à la fois par incident : la reprise périodique peut renvoyer l'événement.
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.incident_id")],
 )
 async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
-    """Graphe de l'agent pour un incident. Étape 2 (qualifier) pour l'instant ; les étapes
-    3 à 7 (mémoire, correctif, sandbox, risque, soumission) s'ajouteront ici."""
+    """Graphe de l'agent pour un incident : étapes 2 (qualifier), 3 (mémoire) et 4 (corriger).
+    Les étapes 5 à 7 (sandbox, risque, soumission) s'ajouteront ici."""
     try:
         tenant_id = UUID(str(ctx.event.data["tenant_id"]))
         incident_id = UUID(str(ctx.event.data["incident_id"]))
@@ -35,11 +40,49 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         raise inngest.NonRetriableError("événement d'incident mal formé") from exc
 
     async def qualify() -> dict[str, Any]:
-        result = await diagnosis.qualify_incident(get_db(), tenant_id, incident_id)
+        result = await diagnosis.qualify_incident(state.get().db, tenant_id, incident_id)
         return result.model_dump(mode="json")
 
+    async def recall() -> dict[str, Any]:
+        result = await repair.recall_step(state.get().db, tenant_id, incident_id)
+        return result.model_dump(mode="json")
+
+    async def fix() -> dict[str, Any]:
+        resources = state.get()
+        result = await repair.fix_step(resources.db, tenant_id, incident_id, resources.workspaces)
+        return result.model_dump(mode="json", exclude={"fix": {"diff"}})
+
     qualified = await ctx.step.run("qualifier", qualify)
-    return {"qualification": qualified}
+    if qualified["outcome"] not in {"diagnosed", "already_handled"}:
+        return {"qualification": qualified}
+    recalled = await ctx.step.run("chercher-en-memoire", recall)
+    fixed = await ctx.step.run("corriger", fix)
+    return {"qualification": qualified, "memoire": recalled, "correctif": fixed}
 
 
-functions = [ping, handle_incident]
+@inngest_client.create_function(
+    fn_id="resume-stalled-incidents",
+    trigger=inngest.TriggerCron(cron="*/5 * * * *"),
+)
+async def resume_stalled_incidents(ctx: inngest.Context) -> dict[str, Any]:
+    """Relance les incidents restés ouverts : publication perdue, arrêt d'urgence levé."""
+
+    async def find() -> list[list[str]]:
+        found = await repair.stalled_incidents(state.get().db, STALLED_AFTER_SECONDS)
+        return [[str(tenant), str(incident)] for tenant, incident in found]
+
+    stalled = await ctx.step.run("trouver", find)
+    if stalled:
+        await ctx.step.send_event(
+            "relancer",
+            [
+                inngest.Event(
+                    name=INCIDENT_OPENED, data={"tenant_id": tenant, "incident_id": incident}
+                )
+                for tenant, incident in stalled
+            ],
+        )
+    return {"relances": len(stalled)}
+
+
+functions = [ping, handle_incident, resume_stalled_incidents]

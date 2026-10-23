@@ -1236,7 +1236,7 @@
           "pipelines"
         ],
         "summary": "Get Incident",
-        "description": "Incident et dernier diagnostic : catégorie, cause en clair, confiance, preuves (F-13).",
+        "description": "Incident, dernier diagnostic (cause en clair, confiance, preuves) et correctifs proposés,\navec leur diff.",
         "operationId": "get_incident_v1_tenants__tenant_id__incidents__incident_id__get",
         "security": [
           {
@@ -1702,6 +1702,107 @@
         "type": "object",
         "title": "ErrorDetails"
       },
+      "Fix": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "incident_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Incident Id"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "memory",
+              "llm"
+            ],
+            "title": "Origin"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "form": {
+            "$ref": "#/components/schemas/FixForm"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "incident_id",
+          "attempt",
+          "origin",
+          "rule_id",
+          "form",
+          "summary",
+          "diff",
+          "confidence",
+          "notes",
+          "parameters",
+          "status",
+          "created_at"
+        ],
+        "title": "Fix"
+      },
+      "FixForm": {
+        "type": "string",
+        "enum": [
+          "code",
+          "mapping",
+          "quarantine"
+        ],
+        "title": "FixForm",
+        "description": "Les trois formes de correctif (F-16)."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1865,12 +1966,20 @@
                 "type": "null"
               }
             ]
+          },
+          "fixes": {
+            "items": {
+              "$ref": "#/components/schemas/Fix"
+            },
+            "type": "array",
+            "title": "Fixes"
           }
         },
         "type": "object",
         "required": [
           "incident",
-          "diagnosis"
+          "diagnosis",
+          "fixes"
         ],
         "title": "IncidentDetail"
       },

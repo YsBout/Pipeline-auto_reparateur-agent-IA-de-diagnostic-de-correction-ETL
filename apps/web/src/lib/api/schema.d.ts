@@ -352,7 +352,8 @@ export interface paths {
         };
         /**
          * Get Incident
-         * @description Incident et dernier diagnostic : catégorie, cause en clair, confiance, preuves (F-13).
+         * @description Incident, dernier diagnostic (cause en clair, confiance, preuves) et correctifs proposés,
+         *     avec leur diff.
          */
         get: operations["get_incident_v1_tenants__tenant_id__incidents__incident_id__get"];
         put?: never;
@@ -535,6 +536,54 @@ export interface components {
             /** Traceback */
             traceback?: string | null;
         };
+        /** Fix */
+        Fix: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Incident Id
+             * Format: uuid
+             */
+            incident_id: string;
+            /** Attempt */
+            attempt: number;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "rule" | "memory" | "llm";
+            /** Rule Id */
+            rule_id: string | null;
+            form: components["schemas"]["FixForm"];
+            /** Summary */
+            summary: string;
+            /** Diff */
+            diff: string;
+            /** Confidence */
+            confidence: number;
+            /** Notes */
+            notes: string[];
+            /** Parameters */
+            parameters: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * FixForm
+         * @description Les trois formes de correctif (F-16).
+         * @enum {string}
+         */
+        FixForm: "code" | "mapping" | "quarantine";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -594,6 +643,8 @@ export interface components {
         IncidentDetail: {
             incident: components["schemas"]["Incident"];
             diagnosis: components["schemas"]["Diagnosis"] | null;
+            /** Fixes */
+            fixes: components["schemas"]["Fix"][];
         };
         /** IngestResult */
         IngestResult: {

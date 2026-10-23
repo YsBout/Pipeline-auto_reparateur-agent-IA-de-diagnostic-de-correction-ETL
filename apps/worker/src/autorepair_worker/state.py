@@ -1,16 +1,26 @@
 """Ressources du worker, ouvertes au démarrage de l'application."""
 
+from dataclasses import dataclass
+
 from autorepair_core.db import Database
-
-_db: Database | None = None
-
-
-def set_db(db: Database | None) -> None:
-    global _db
-    _db = db
+from autorepair_core.fixes.repository import WorkspaceProvider
 
 
-def get_db() -> Database:
-    if _db is None:
-        raise RuntimeError("base non initialisée : le worker n'a pas démarré")
-    return _db
+@dataclass
+class Resources:
+    db: Database
+    workspaces: WorkspaceProvider
+
+
+_resources: Resources | None = None
+
+
+def set_resources(resources: Resources | None) -> None:
+    global _resources
+    _resources = resources
+
+
+def get() -> Resources:
+    if _resources is None:
+        raise RuntimeError("ressources non initialisées : le worker n'a pas démarré")
+    return _resources
