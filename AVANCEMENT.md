@@ -1,0 +1,152 @@
+# Avancement du projet — Pipeline auto-réparateur (SaaS)
+
+> Suivi de l'avancement par rapport au [cahier des charges](./Cahier%20des%20charges%20—%20Pipeline%20auto-réparateur%20(SaaS).md). Contexte résumé : [CONTEXTE.md](./CONTEXTE.md).
+> Mettre à jour ce fichier à chaque Pull Request fusionnée.
+
+**Dernière mise à jour :** 23/10/2026
+**Phase en cours :** Phase 0 — Cadrage
+**État global :** cahier des charges rédigé, aucun code produit.
+
+Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
+
+---
+
+## 1. Synthèse
+
+| Indicateur | Valeur |
+| --- | --- |
+| Exigences MVP terminées | 0 / 29 |
+| Exigences « Ensuite » terminées | 0 / 7 |
+| Exigences « Plus tard » terminées | 0 / 2 |
+| Barrières de qualité franchies | 0 / 4 |
+| Clients pilotes | 0 / 3 à 5 |
+
+## 2. Feuille de route
+
+> Le schéma de la feuille de route (chapitre 14) n'est pas lisible dans le Markdown. Le découpage ci-dessous est **reconstitué** à partir des barrières citées dans le document (isolation ch. 8, banc ch. 13, go/no-go ch. 13, objectifs de service ch. 9) — à confirmer.
+
+| Phase | Contenu | Barrière de sortie | État |
+| --- | --- | --- | --- |
+| 0. Cadrage | Cahier des charges, choix d'outils, monodépôt | — | 🟨 |
+| 1. Fondations | Monodépôt, CI, Supabase + RLS, comptes/tenants, secrets, audit | Tests d'isolation entre tenants verts et bloquants (ch. 8) | ⬜ |
+| 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 13) | ⬜ |
+| 3. MVP complet + bêta fermée | Validation, notifications, tableau de bord, LLM BYOK, facturation, admin | Go / no-go de la recette (ch. 13) | ⬜ |
+| 4. Ouverture commerciale | Exploitation, page d'état, test d'intrusion, support | Objectifs de service tenus (ch. 9) | ⬜ |
+| 5. Extensions | Exigences « Ensuite » et « Plus tard » selon demandes clients | — | ⬜ |
+
+## 3. Exigences fonctionnelles — MVP
+
+| ID | Module | Exigence | État | PR / notes |
+| --- | --- | --- | --- | --- |
+| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | ⬜ | |
+| F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ⬜ | |
+| F-05 | Connecteurs | Webhook générique d'échec | ⬜ | |
+| F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | ⬜ | |
+| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ⬜ | |
+| F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ⬜ | |
+| F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ⬜ | |
+| F-11 | Diagnostic | Classification dans la taxonomie | ⬜ | |
+| F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ⬜ | |
+| F-13 | Diagnostic | Cause en langage clair + confiance + preuves | ⬜ | |
+| F-14 | Correctif | Catalogue de règles déterministes | ⬜ | |
+| F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ⬜ | |
+| F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ⬜ | |
+| F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | ⬜ | |
+| F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ⬜ | |
+| F-20 | Sandbox | Rapport de preuve joint | ⬜ | |
+| F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ⬜ | |
+| F-22 | Validation | Branche + Pull Request automatiques | ⬜ | |
+| F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | ⬜ | |
+| F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ⬜ | |
+| F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ⬜ | |
+| F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ⬜ | |
+| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | ⬜ | |
+| F-32 | Notifications | E-mail et Slack par gravité et pipeline | ⬜ | |
+| F-33 | Audit | Journal immuable chaîné, export CSV/JSON | ⬜ | |
+| F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
+| F-35 | API | API REST versionnée, clés de service, webhooks sortants | ⬜ | |
+| F-37 | Facturation | Plans, essai, usage mesuré, factures, portail | ⬜ | |
+| F-38 | Administration | Config LLM, politiques, rétention, export/suppression | ⬜ | |
+
+## 4. Exigences fonctionnelles — Ensuite / Plus tard
+
+| ID | Exigence | Vague | État |
+| --- | --- | --- | --- |
+| F-02 | SSO SAML/OIDC, 2FA, SCIM | Ensuite | ⬜ |
+| F-04 | Connecteurs Prefect, Dagster, dbt | Ensuite | ⬜ |
+| F-17 | Estimation du rayon d'impact | Ensuite | ⬜ |
+| F-24 | Double validation, « quatre yeux » | Ensuite | ⬜ |
+| F-29 | Réutilisation d'un correctif validé (seuil de similarité) | Ensuite | ⬜ |
+| F-30 | Retour humain réinjecté dans le classement | Ensuite | ⬜ |
+| F-36 | Banc d'injection de pannes côté client | Ensuite | ⬜ |
+| F-10 | Détection du schema drift avant panne | Plus tard | ⬜ |
+| F-31 | Lignée OpenLineage | Plus tard | ⬜ |
+
+## 5. Socle technique et transverse
+
+| Élément | État | Notes |
+| --- | --- | --- |
+| Monodépôt (`uv`, `pnpm`) | ⬜ | |
+| CI GitHub Actions (tests, Semgrep, Dependabot, scan de secrets) | ⬜ | |
+| Projet Supabase dev / préprod / prod | ⬜ | |
+| Schéma de base + RLS sur toutes les tables | ⬜ | |
+| Tests d'isolation entre tenants (bloquants) | ⬜ | |
+| Chiffrement des secrets par tenant (KMS) | ⬜ | |
+| Workflows Inngest (attente de validation, reprises) | ⬜ | |
+| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | ⬜ | |
+| Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
+| Analyse statique des correctifs générés | ⬜ | |
+| Intégration sandbox (E2B ou Modal) | ⬜ | |
+| Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ⬜ | |
+| Observabilité : Sentry, Langfuse, sonde de disponibilité | ⬜ | |
+| Interface Next.js (FR + EN) | ⬜ | |
+| Hébergement Vercel + workers | ⬜ | |
+
+## 6. Barrières de qualité et critères go / no-go
+
+| Critère | Cible | Mesure actuelle | État |
+| --- | --- | --- | --- |
+| Tests d'isolation tenants | 100 % verts, bloquants | — | ⬜ |
+| Taux de réparation (banc) | ≥ 70 % | — | ⬜ |
+| Diagnostic correct | ≥ 90 % | — | ⬜ |
+| Fausses corrections | ≤ 2 % | — | ⬜ |
+| Sorties LLM invalides | ≤ 1 % | — | ⬜ |
+| Temps moyen de correction | < 5 min | — | ⬜ |
+| Écriture prod non validée constatée | 0 | — | ⬜ |
+| Test d'intrusion externe | Aucune faille critique | — | ⬜ |
+| Restauration de sauvegarde | Réussie | — | ⬜ |
+| Clients bêta validant le parcours réel | ≥ 2 | 0 | ⬜ |
+
+## 7. Décisions
+
+### Prises (cahier des charges)
+
+- Supabase (base, auth, stockage, vecteurs), Inngest (workflows), FastAPI + Next.js, LiteLLM, Langfuse, Sentry.
+- Agent en graphe d'états Python maison plutôt que LangGraph.
+- Correctifs livrés uniquement par branche + Pull Request.
+- SaaS mutualisé, une région UE.
+
+### À prendre
+
+| Sujet | Options | Échéance |
+| --- | --- | --- |
+| Sandbox | E2B / Modal | Avant phase 2 |
+| Hébergement des workers | Fly.io / Railway / Render | Avant phase 1 |
+| Facturation | Paddle / Stripe (selon pays d'immatriculation) | Avant phase 3 |
+| E-mail transactionnel | Resend / Postmark | Avant phase 3 |
+| Moteur de workflows dans les tests | Inngest (ch. 6) vs Temporal (cité ch. 13) — incohérence à corriger | Phase 1 |
+
+## 8. Risques suivis
+
+| Risque | Niveau | Statut / action en cours |
+| --- | --- | --- |
+| Périmètre trop large pour un développeur seul | Élevé | Se limiter à la tranche verticale de la phase 2 |
+| Fausse correction qui passe les tests | Élevé | Banc avec sorties attendues à construire tôt |
+| Méfiance des clients | Élevé | Niveau 1 par défaut, PR uniquement |
+| Faille dans le code généré par l'IA | Critique | CI Semgrep/Dependabot dès la phase 1 |
+
+## 9. Journal
+
+| Date | Événement |
+| --- | --- |
+| 23/10/2026 | Rédaction du cahier des charges. Création de `CONTEXTE.md` et `AVANCEMENT.md`. |
