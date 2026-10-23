@@ -16,7 +16,9 @@ def test_functions_registered() -> None:
         "autorepair-worker-relaunch-pipeline",
         "autorepair-worker-poll-airflow",
         "autorepair-worker-dispatch-notifications",
+        "autorepair-worker-dispatch-webhooks",
         "autorepair-worker-purge-expired-data",
+        "autorepair-worker-erase-deleted-tenants",
         "autorepair-worker-resume-stalled-incidents",
     ]
 

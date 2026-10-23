@@ -41,8 +41,8 @@ async def run(db: Database, tenant_id: UUID, *, failed: bool = True) -> IngestRe
     )
 
 
-async def submitted_fix(db: Database, github: GitHubApp) -> tuple[TenantWithOwner, UUID]:
-    """Tenant connecté à GitHub, dont un incident a une Pull Request ouverte."""
+async def tested_fix(db: Database, github: GitHubApp) -> tuple[TenantWithOwner, UUID]:
+    """Tenant connecté à GitHub, dont un incident a un correctif prouvé en sandbox."""
     created = await make_tenant(db)
     tid, owner = created.tenant.id, created.owner.id
     await connections.connect_installation(
@@ -68,6 +68,13 @@ async def submitted_fix(db: Database, github: GitHubApp) -> tuple[TenantWithOwne
     await diagnosis.qualify_incident(db, tid, incident_id)
     await repair.fix_step(db, tid, incident_id, GitHubWorkspaces(db, github))
     await verify.test_step(db, tid, incident_id, LocalRunner(timeout=60))
+    return created, incident_id
+
+
+async def submitted_fix(db: Database, github: GitHubApp) -> tuple[TenantWithOwner, UUID]:
+    """Tenant connecté à GitHub, dont un incident a une Pull Request ouverte."""
+    created, incident_id = await tested_fix(db, github)
+    tid = created.tenant.id
     result = await submit.submit_step(db, tid, incident_id, submit.GitHubSubmitter(db, github))
     assert result.outcome == "submitted"
     return created, incident_id

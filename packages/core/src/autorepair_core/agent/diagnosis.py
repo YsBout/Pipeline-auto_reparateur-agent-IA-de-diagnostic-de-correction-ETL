@@ -7,6 +7,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from autorepair_core.administration import policy_for
 from autorepair_core.agent.assist import llm_qualify
 from autorepair_core.agent.qualify import Category, Qualification, qualify, signature_for
 from autorepair_core.db import Database, fetch_one
@@ -54,6 +55,7 @@ async def qualify_incident(
         if not await agent_is_active(conn, incident["pipeline_id"]):
             return QualifyResult(outcome="agent_paused")
         tables = await incident_samples(conn, incident_id)
+        policy = await policy_for(conn)
 
     result = qualify(
         error_type=incident["error_type"],
@@ -66,7 +68,9 @@ async def qualify_incident(
     if result.category is Category.UNKNOWN and gateway is not None:
         # Hors transaction : l'appel au modèle peut durer, l'incident n'est pas verrouillé.
         error = {k: incident[k] for k in ("error_type", "error_message", "traceback", "logs")}
-        answer = await llm_qualify(gateway, tenant_id, incident_id, error, tables)
+        answer = await llm_qualify(
+            gateway, tenant_id, incident_id, error, tables, policy.sensitive_columns
+        )
         if answer is not None:
             value, llm_profile = answer
             category = Category(value.category)

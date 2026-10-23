@@ -67,7 +67,8 @@ async def create_tenant(db: Database, owner_id: UUID, name: str, slug: str) -> T
         async with db.tenant(tenant_id, owner_id) as conn:
             cur = await conn.execute(
                 "insert into app.tenants as t (id, name, slug) values (%s, %s, %s) "
-                "returning t.id, t.name, t.slug, t.plan, t.agent_paused, t.created_at",
+                "returning t.id, t.name, t.slug, t.agent_paused, t.deletion_scheduled_for, "
+                "t.created_at",
                 (tenant_id, name, slug),
             )
             row = await fetch_one(cur)
@@ -104,7 +105,7 @@ async def list_user_tenants(db: Database, user_id: UUID) -> list[TenantMembershi
     async with db.user(user_id) as conn:
         cur = await conn.execute(
             """
-            select t.id, t.name, t.slug, t.plan, t.agent_paused, t.created_at,
+            select t.id, t.name, t.slug, t.agent_paused, t.deletion_scheduled_for, t.created_at,
                    r.key as role_key, r.permissions
             from app.memberships m
             join app.tenants t on t.id = m.tenant_id
@@ -121,7 +122,7 @@ async def get_membership(db: Database, tenant_id: UUID, user_id: UUID) -> Tenant
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
             """
-            select t.id, t.name, t.slug, t.plan, t.agent_paused, t.created_at,
+            select t.id, t.name, t.slug, t.agent_paused, t.deletion_scheduled_for, t.created_at,
                    r.key as role_key, r.permissions
             from app.memberships m
             join app.tenants t on t.id = m.tenant_id

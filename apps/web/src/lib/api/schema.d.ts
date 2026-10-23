@@ -343,6 +343,7 @@ export interface paths {
         /**
          * Update Pipeline
          * @description Nom, dépôt, niveau d'autonomie (0 ou 1 au MVP) et arrêt d'urgence du pipeline.
+         *     Changer le niveau d'autonomie est une action sensible : authentification récente exigée.
          */
         patch: operations["update_pipeline_v1_tenants__tenant_id__pipelines__pipeline_id__patch"];
         trace?: never;
@@ -842,6 +843,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/webhooks/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Events
+         * @description Événements qu'un webhook peut suivre.
+         */
+        get: operations["list_events_v1_tenants__tenant_id__webhooks_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Endpoints */
+        get: operations["list_endpoints_v1_tenants__tenant_id__webhooks_get"];
+        put?: never;
+        /**
+         * Create Endpoint
+         * @description Le secret de signature n'est affiché qu'ici. L'endpoint reçoit les événements à venir,
+         *     signés (en-tête `X-Autorepair-Signature: t=…,v1=HMAC-SHA256(secret, "t.corps")`).
+         */
+        post: operations["create_endpoint_v1_tenants__tenant_id__webhooks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/webhooks/{endpoint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Endpoint */
+        delete: operations["delete_endpoint_v1_tenants__tenant_id__webhooks__endpoint_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Endpoint
+         * @description Suspend ou réactive l'endpoint. Réactivé, il repart des prochains événements.
+         */
+        patch: operations["update_endpoint_v1_tenants__tenant_id__webhooks__endpoint_id__patch"];
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/webhooks/{endpoint_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Deliveries
+         * @description Dernières livraisons : événement, statut, code HTTP reçu, erreur.
+         */
+        get: operations["list_deliveries_v1_tenants__tenant_id__webhooks__endpoint_id__deliveries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Policy */
+        get: operations["get_policy_v1_tenants__tenant_id__policy_get"];
+        /**
+         * Update Policy
+         * @description Seuil de confiance et rayon d'impact au-delà desquels un correctif n'est pas soumis,
+         *     colonnes sensibles, conservation des échantillons et durées de conservation raccourcies.
+         *     Action sensible : authentification récente exigée.
+         */
+        put: operations["update_policy_v1_tenants__tenant_id__policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/data-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Data
+         * @description Toutes les données du tenant, une ligne JSON par enregistrement, sans secrets.
+         *     Réservé au propriétaire, authentification récente exigée, export journalisé.
+         */
+        get: operations["export_data_v1_tenants__tenant_id__data_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Deletion
+         * @description Programme l'effacement des données dans 7 jours (annulable) et met l'agent en pause.
+         *     Le journal d'audit est conservé 5 ans.
+         */
+        post: operations["request_deletion_v1_tenants__tenant_id__deletion_post"];
+        /**
+         * Cancel Deletion
+         * @description Annule la suppression programmée. L'agent reste en pause jusqu'à sa relance.
+         */
+        delete: operations["cancel_deletion_v1_tenants__tenant_id__deletion_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1052,6 +1205,33 @@ export interface components {
             /** Secret */
             secret?: string | null;
         };
+        /** CreatedEndpoint */
+        CreatedEndpoint: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Events */
+            events: string[];
+            /** Enabled */
+            enabled: boolean;
+            /** Failures */
+            failures: number;
+            /** Disabled Reason */
+            disabled_reason: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Signing Secret */
+            signing_secret: string;
+        };
         /** Dashboard */
         Dashboard: {
             /** Days */
@@ -1089,6 +1269,41 @@ export interface components {
             /** Llm Cost */
             llm_cost: number;
         };
+        /** DeletionRequest */
+        DeletionRequest: {
+            /** Confirm Slug */
+            confirm_slug: string;
+        };
+        /** DeletionStatus */
+        DeletionStatus: {
+            /** Requested At */
+            requested_at: string | null;
+            /** Scheduled For */
+            scheduled_for: string | null;
+        };
+        /** Delivery */
+        Delivery: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Audit Seq */
+            audit_seq: number;
+            /** Event */
+            event: string;
+            /** Status */
+            status: string;
+            /** Response Status */
+            response_status: number | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** Diagnosis */
         Diagnosis: {
             /**
@@ -1121,6 +1336,48 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** Endpoint */
+        Endpoint: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Events */
+            events: string[];
+            /** Enabled */
+            enabled: boolean;
+            /** Failures */
+            failures: number;
+            /** Disabled Reason */
+            disabled_reason: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** EndpointCreate */
+        EndpointCreate: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /**
+             * Events
+             * @description Événements suivis ; vide = tous les événements.
+             */
+            events?: string[];
+        };
+        /** EndpointUpdate */
+        EndpointUpdate: {
+            /** Enabled */
+            enabled: boolean;
         };
         /**
          * Environment
@@ -1465,7 +1722,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "tenant:delete" | "users:manage" | "connectors:manage" | "llm:manage" | "policies:manage" | "fixes:approve" | "diagnostics:run" | "incidents:read" | "metrics:read" | "audit:read" | "audit:export" | "events:ingest";
+        Permission: "tenant:delete" | "data:export" | "users:manage" | "connectors:manage" | "llm:manage" | "policies:manage" | "fixes:approve" | "diagnostics:run" | "incidents:read" | "metrics:read" | "audit:read" | "audit:export" | "events:ingest";
         /** Pipeline */
         Pipeline: {
             /**
@@ -1544,6 +1801,41 @@ export interface components {
             autonomy_level?: components["schemas"]["AutonomyLevel"] | null;
             /** Agent Paused */
             agent_paused?: boolean | null;
+        };
+        /** Policy */
+        Policy: {
+            /**
+             * Min Fix Confidence
+             * @default 0
+             */
+            min_fix_confidence: number;
+            /**
+             * Max Changed Files
+             * @default 10
+             */
+            max_changed_files: number;
+            /** Sensitive Columns */
+            sensitive_columns?: string[];
+            /**
+             * Keep Samples
+             * @default false
+             */
+            keep_samples: boolean;
+            /**
+             * Runs Retention Days
+             * @default 90
+             */
+            runs_retention_days: number;
+            /**
+             * Samples Retention Days
+             * @default 30
+             */
+            samples_retention_days: number;
+            /**
+             * Incidents Retention Days
+             * @default 730
+             */
+            incidents_retention_days: number;
         };
         /** Profile */
         Profile: {
@@ -1794,15 +2086,12 @@ export interface components {
             /** Slug */
             slug: string;
             /**
-             * Plan
-             * @enum {string}
-             */
-            plan: "free" | "pro" | "pilot";
-            /**
              * Agent Paused
              * @default false
              */
             agent_paused: boolean;
+            /** Deletion Scheduled For */
+            deletion_scheduled_for?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3558,6 +3847,364 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ValidationQueue"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_events_v1_tenants__tenant_id__webhooks_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_endpoints_v1_tenants__tenant_id__webhooks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Endpoint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_endpoint_v1_tenants__tenant_id__webhooks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedEndpoint"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_endpoint_v1_tenants__tenant_id__webhooks__endpoint_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_endpoint_v1_tenants__tenant_id__webhooks__endpoint_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndpointUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Endpoint"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_deliveries_v1_tenants__tenant_id__webhooks__endpoint_id__deliveries_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                tenant_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Delivery"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_policy_v1_tenants__tenant_id__policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_policy_v1_tenants__tenant_id__policy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Policy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Policy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_data_v1_tenants__tenant_id__data_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_deletion_v1_tenants__tenant_id__deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_deletion_v1_tenants__tenant_id__deletion_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

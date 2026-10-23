@@ -64,8 +64,8 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ✅ | Tirées du journal d'audit (aucun doublon, pas d'historique à la création) ; e-mail (Resend) et Slack (webhook au coffre) ; gravité, pipelines suivis, lien vers la PR ou l'incident |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé). Reste : copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | 🟨 | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. Reste : écran |
-| F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée. Reste : webhooks sortants, limites de débit |
-| F-38 | Administration | Config LLM, politiques, rétention, export/suppression | 🟨 | Configuration LLM par l'API (profils, clé, vérification, affectation, échantillon brut confirmé, rétention). Reste : politiques, export et suppression des données |
+| F-35 | API | API REST versionnée, clés de service, webhooks sortants | ✅ | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée ; webhooks sortants tirés du journal d'audit (signature HMAC, SSRF bloquée, délai croissant puis suspension après un jour d'échecs, historique des livraisons) ; limites de débit par utilisateur, par clé et par tenant (429 et `Retry-After`) |
+| F-38 | Administration | Config LLM, politiques, rétention, export/suppression | ✅ | Configuration LLM ; politique du tenant (seuil de confiance et rayon d'impact au-delà desquels le correctif est retenu, colonnes sensibles masquées avant le LLM, conservation des échantillons, durées raccourcies) ; export complet en JSON par lignes sans secrets (propriétaire, authentification récente) ; suppression programmée à 7 jours, annulable, qui efface tout sauf le journal d'audit et détruit les clés du tenant |
 
 ## 4. Exigences fonctionnelles — Ensuite / Plus tard
 
@@ -164,7 +164,8 @@ Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, CO
 ### Points ouverts connus
 
 - Le banc ne mesure encore que le mode déterministe ; il doit tourner pour chaque profil LLM (chapitre 12), avec le sous-ensemble secret hors des prompts.
-- Purge planifiée chaque nuit (chapitre 7) : prompts LLM à 30 jours, échantillons à 30 jours, exécutions à 90 jours. Reste : incidents à 24 mois et durées raccourcies par le tenant.
+- Purge planifiée chaque nuit (chapitre 7) : prompts LLM à 30 jours, échantillons à 30 jours, exécutions à 90 jours, incidents clos à 24 mois ; durées raccourcies par la politique du tenant. Un incident dont un correctif porte une validation de moins de 5 ans est conservé.
+- À l'effacement d'un tenant, les décisions de validation ne subsistent que dans le journal d'audit (5 ans) ; la ligne du tenant reste, anonymisée, pour rattacher ce journal.
 
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
 - L'App GitHub reste à créer chez GitHub (identifiants dans `.env`) et à essayer sur un vrai dépôt : le client est testé contre un faux GitHub. Sans App configurée, le worker lit un dossier local (`DEV_WORKSPACES_DIR`) et ne soumet rien.
@@ -173,6 +174,18 @@ Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, CO
 - Les échantillons arrivent avec le webhook (`samples`) ou sont lus dans la source PostgreSQL rattachée au pipeline ; ils sont supprimés à la clôture de l'incident.
 - Sans échantillon, ou pour un correctif Python autre qu'un changement d'encodage, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
 - Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
+
+### Revue des couches livrées (23/10/2026)
+
+Corrigé :
+- Correctif d'encodage : la vérification acceptait un nom d'encodage PostgreSQL (`WIN1252`) dans du code Python, inconnu de Python ; le nom attendu dépend désormais du contexte.
+- Webhooks sortants : le corps de la réponse de l'endpoint n'est plus lu (un endpoint hostile ne peut plus saturer la mémoire du worker).
+- Niveau d'autonomie d'un pipeline : authentification récente exigée, comme le demande le chapitre 2.
+
+Reste, sans urgence :
+- Un correctif retenu par la politique du tenant n'a pas encore d'action pour être soumis manuellement ; l'humain repart de l'incident.
+- L'export RGPD garde une connexion à la base pendant tout le téléchargement ; à déporter vers un fichier en stockage objet si les volumes grandissent.
+- Webhooks : le DNS est vérifié avant l'envoi, mais une résolution qui changerait entre la vérification et la connexion n'est pas exclue (rebinding).
 
 ## 8. Risques suivis
 
@@ -205,3 +218,6 @@ Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, CO
 | 23/10/2026 | Correctif d'encodage (F-14) : octets bruts reçus par le webhook, encodage déduit sans doute possible, appel visé par la trace, preuve par décodage en sandbox (F-18). Banc : réparation 73,3 % (cible 70 % atteinte), fausses corrections 0 %. 304 tests Python. |
 | 23/10/2026 | Facturation (ex-F-37, ex-chapitre 12) retirée du cahier des charges et du projet : permission `billing:manage` supprimée, chapitres suivants renumérotés (tests 12, feuille de route 13, risques 14). |
 | 23/10/2026 | File de validation (F-21) exposée par l'API : correctifs soumis avec diff, preuve, confiance et rayon d'impact. 306 tests Python. |
+| 23/10/2026 | Webhooks sortants et limites de débit de l'API (F-35). Dernier reste de facturation retiré du cahier des charges (risque « Abus des inscriptions »). 317 tests Python. |
+| 23/10/2026 | Administration (F-38) : politique du tenant, durées de conservation raccourcies, export RGPD, suppression programmée du tenant. Colonne `plan` (facturation) retirée ; clé étrangère runs → incidents corrigée. 328 tests Python. |
+| 23/10/2026 | Revue des couches livrées : trois défauts corrigés (nom d'encodage selon le contexte, corps des réponses de webhook non lu, authentification récente pour le niveau d'autonomie). Fusion dans `main`. |

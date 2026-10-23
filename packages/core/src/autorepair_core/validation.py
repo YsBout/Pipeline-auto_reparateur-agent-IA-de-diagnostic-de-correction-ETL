@@ -13,6 +13,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from autorepair_core.administration import policy_for
 from autorepair_core.agent import memory
 from autorepair_core.db import Connection, Database
 from autorepair_core.detection.extract import normalize_message
@@ -192,7 +193,10 @@ async def _remember(conn: Connection, fix_id: UUID, outcome: memory.Outcome) -> 
 
 
 async def _drop_samples(conn: Connection, incident_id: UUID) -> None:
-    """Les échantillons sont temporaires : supprimés à la clôture de l'incident (chapitre 8)."""
+    """Les échantillons sont temporaires : supprimés à la clôture de l'incident (chapitre 8),
+    sauf conservation demandée par le tenant (30 jours au plus, purge planifiée)."""
+    if (await policy_for(conn)).keep_samples:
+        return
     await conn.execute(
         "delete from app.run_samples s using app.runs r "
         "where r.id = s.run_id and r.incident_id = %s",
