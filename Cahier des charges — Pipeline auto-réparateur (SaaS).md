@@ -418,4 +418,4 @@ Les deux risques qui décident du succès sont la confiance des clients envers u
 | Charge de conformité qui retarde le lancement | Moyenne | Moyen | Politiques écrites dès le départ ; certification engagée seulement quand un client l'exige |
 | Changement d'API d'un orchestrateur ou d'un fournisseur | Moyenne | Moyen | Connecteurs isolés, tests contre plusieurs versions, surveillance des annonces de dépréciation |
 | Démarrage à froid de la mémoire d'incidents | Élevée | Faible | Catalogue de règles utile dès le premier jour, mémoire qui s'enrichit ensuite |
-| Abus du plan gratuit | Moyenne | Faible | Limites strictes, vérification de l'e-mail, détection des inscriptions multiples |
+| Abus des inscriptions | Moyenne | Faible | Limites de débit, vérification de l'e-mail, détection des inscriptions multiples |

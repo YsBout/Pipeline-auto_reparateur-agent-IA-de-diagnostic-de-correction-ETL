@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     # Développement : dossier contenant les dépôts locaux des pipelines (en attendant F-06).
     dev_workspaces_dir: str | None = None
 
+    # Limites de débit de l'API, en requêtes par minute (0 = désactivée).
+    rate_limit_user_per_minute: int = 300
+    rate_limit_key_per_minute: int = 600
+    rate_limit_tenant_per_minute: int = 3000
+    rate_limit_window_seconds: int = 60
+
     # Origines autorisées à appeler l'API (interface web).
     cors_origins: list[str] = ["http://localhost:3000"]
 

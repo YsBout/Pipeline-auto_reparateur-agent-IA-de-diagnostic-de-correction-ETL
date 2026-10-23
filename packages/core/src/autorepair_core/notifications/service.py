@@ -28,6 +28,7 @@ RULES: dict[str, tuple[Severity, str]] = {
     "connector.recovered": ("info", "Connecteur rétabli"),
     "llm.budget_warning": ("warning", "Budget LLM consommé à 80 %"),
     "agent.paused": ("warning", "Agent mis en pause"),
+    "webhook.suspended": ("warning", "Webhook sortant suspendu après un jour d'échecs"),
 }
 
 
@@ -127,7 +128,7 @@ async def delete_channel(
         await secrets.delete(tenant_id, actor, row["secret_name"])
 
 
-async def _context(conn: Connection, object_type: str, object_id: str | None) -> dict[str, Any]:
+async def context_for(conn: Connection, object_type: str, object_id: str | None) -> dict[str, Any]:
     """Pipeline, incident et liens utiles derrière un événement."""
     if not object_id:
         return {}
@@ -173,6 +174,8 @@ def render(
             f"Connecteur : {data.get('name')}"
             + (f" — {data['error']}" if data.get("error") else "")
         )
+    if action == "webhook.suspended":
+        lines.append(f"Dernière erreur : {data.get('error')}")
     if action == "llm.budget_warning":
         lines.append(
             f"Consommation du mois : {float(data.get('usage', 0)):.0%} du budget du profil."
@@ -213,7 +216,7 @@ async def dispatch(
                 (channel["last_seq"], list(RULES), BATCH),
             )
             events = await cur.fetchall()
-            contexts = [await _context(conn, e["object_type"], e["object_id"]) for e in events]
+            contexts = [await context_for(conn, e["object_type"], e["object_id"]) for e in events]
         webhook = None
         if channel["kind"] == "slack":
             try:

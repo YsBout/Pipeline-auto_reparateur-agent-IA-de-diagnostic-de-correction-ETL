@@ -64,7 +64,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ✅ | Tirées du journal d'audit (aucun doublon, pas d'historique à la création) ; e-mail (Resend) et Slack (webhook au coffre) ; gravité, pipelines suivis, lien vers la PR ou l'incident |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé). Reste : copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | 🟨 | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. Reste : écran |
-| F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée. Reste : webhooks sortants, limites de débit |
+| F-35 | API | API REST versionnée, clés de service, webhooks sortants | ✅ | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée ; webhooks sortants tirés du journal d'audit (signature HMAC, SSRF bloquée, délai croissant puis suspension après un jour d'échecs, historique des livraisons) ; limites de débit par utilisateur, par clé et par tenant (429 et `Retry-After`) |
 | F-38 | Administration | Config LLM, politiques, rétention, export/suppression | 🟨 | Configuration LLM par l'API (profils, clé, vérification, affectation, échantillon brut confirmé, rétention). Reste : politiques, export et suppression des données |
 
 ## 4. Exigences fonctionnelles — Ensuite / Plus tard
@@ -205,3 +205,4 @@ Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, CO
 | 23/10/2026 | Correctif d'encodage (F-14) : octets bruts reçus par le webhook, encodage déduit sans doute possible, appel visé par la trace, preuve par décodage en sandbox (F-18). Banc : réparation 73,3 % (cible 70 % atteinte), fausses corrections 0 %. 304 tests Python. |
 | 23/10/2026 | Facturation (ex-F-37, ex-chapitre 12) retirée du cahier des charges et du projet : permission `billing:manage` supprimée, chapitres suivants renumérotés (tests 12, feuille de route 13, risques 14). |
 | 23/10/2026 | File de validation (F-21) exposée par l'API : correctifs soumis avec diff, preuve, confiance et rayon d'impact. 306 tests Python. |
+| 23/10/2026 | Webhooks sortants et limites de débit de l'API (F-35). Dernier reste de facturation retiré du cahier des charges (risque « Abus des inscriptions »). 317 tests Python. |

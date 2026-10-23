@@ -13,6 +13,7 @@ from autorepair_core.connectors.airflow import AirflowError
 from autorepair_core.detection.models import IngestResult
 from autorepair_core.events import FIX_APPLIED, FIX_ROLLBACK, INCIDENT_OPENED
 from autorepair_core.notifications import service as notifications
+from autorepair_core.notifications import webhooks
 from autorepair_core.sandbox.job import SampleTable
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
@@ -249,6 +250,27 @@ async def dispatch_notifications(ctx: inngest.Context) -> dict[str, Any]:
 
 
 @inngest_client.create_function(
+    fn_id="dispatch-webhooks",
+    trigger=inngest.TriggerCron(cron="* * * * *"),
+    concurrency=[inngest.Concurrency(limit=1)],
+)
+async def dispatch_webhooks(ctx: inngest.Context) -> dict[str, Any]:
+    """Webhooks sortants (F-35), tirés du journal d'audit de chaque tenant."""
+
+    async def send() -> dict[str, int]:
+        resources = state.get()
+        if resources.secrets is None:
+            return {"delivered": 0, "failed": 0}
+        totals = {"delivered": 0, "failed": 0}
+        for tenant_id in await webhooks.tenants_with_webhooks(resources.db):
+            result = await webhooks.dispatch(resources.db, resources.secrets, tenant_id)
+            totals = {k: totals[k] + result[k] for k in totals}
+        return totals
+
+    return await ctx.step.run("livrer", send)
+
+
+@inngest_client.create_function(
     fn_id="purge-expired-data",
     trigger=inngest.TriggerCron(cron="17 3 * * *"),
 )
@@ -293,6 +315,7 @@ functions = [
     relaunch_pipeline,
     poll_airflow,
     dispatch_notifications,
+    dispatch_webhooks,
     purge_expired_data,
     resume_stalled_incidents,
 ]
