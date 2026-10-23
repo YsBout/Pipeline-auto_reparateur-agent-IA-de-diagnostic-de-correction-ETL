@@ -13,8 +13,10 @@ from autorepair_core.db import Database
 from autorepair_core.fixes.repository import LocalDirectories, NoRepository, WorkspaceProvider
 from autorepair_core.git.connections import GitHubWorkspaces
 from autorepair_core.git.github import github_app_from_settings
+from autorepair_core.llm.gateway import Gateway, LiteLLMClient
 from autorepair_core.logging import configure_logging
 from autorepair_core.sandbox.runners import runner_from_settings
+from autorepair_core.secrets import SecretStore, key_provider_from_settings
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
 from autorepair_worker.functions import functions
@@ -35,9 +37,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         workspaces = LocalDirectories(Path(settings.dev_workspaces_dir))
     else:
         workspaces = NoRepository()
+    try:
+        # Sans coffre de secrets, pas de clé LLM : l'agent reste en mode déterministe.
+        gateway: Gateway | None = Gateway(
+            db, SecretStore(db, key_provider_from_settings(settings)), LiteLLMClient()
+        )
+    except RuntimeError:
+        gateway = None
     state.set_resources(
         state.Resources(
             db=db,
+            gateway=gateway,
             workspaces=workspaces,
             sandbox=runner_from_settings(settings),
             submitter=GitHubSubmitter(db, github) if github is not None else None,

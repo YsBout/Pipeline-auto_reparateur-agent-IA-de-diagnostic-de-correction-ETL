@@ -45,11 +45,11 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ⬜ | |
 | F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
 | F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
-| F-11 | Diagnostic | Classification dans la taxonomie | 🟨 | 30 règles déterministes, 7 catégories, signature normalisée. Reste : repli LLM pour les cas inconnus |
-| F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ⬜ | |
+| F-11 | Diagnostic | Classification dans la taxonomie | ✅ | Règles déterministes ; repli LLM contraint à la taxonomie pour les cas inconnus |
+| F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ✅ | Jetons stables (e-mail, IBAN, carte, NIR, téléphone, IP), colonnes sensibles, secrets retirés à tous les niveaux ; trois niveaux d'envoi |
 | F-13 | Diagnostic | Cause en langage clair + confiance + preuves | 🟨 | Cause, confiance et preuves issues des règles. Reste : explications par le LLM |
 | F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, format de date (abstention si ambigu), format de nombre, cast de type, dédoublonnage, quarantaine des nulls. Reste : encodage (sandbox Python), valeurs aberrantes |
-| F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ⬜ | |
+| F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ✅ | Hors catalogue seulement ; réponse en schéma strict ; chemins contrôlés ; analyse statique ; sandbox ; 3 tentatives avec l'échec en contexte |
 | F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ✅ | Trois formes ; diff minimal sur le texte d'origine, Jinja dbt préservé |
 | F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | 🟨 | E2B retenu : micro-VM neuve, Internet coupé, image `sandbox/e2b.Dockerfile` ; exécuteur local en dev. Reste : construire le modèle E2B et l'essayer avec une vraie clé ; exécuter les correctifs Python |
 | F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ✅ | Reproduction, exécution, schéma de sortie, non-régression (si échantillon sain), lignes conservées (quarantaine), plus de nulls ni de doublons |
@@ -66,7 +66,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
 | F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée. Reste : webhooks sortants, limites de débit |
 | F-37 | Facturation | Plans, essai, usage mesuré, factures, portail | ⬜ | |
-| F-38 | Administration | Config LLM, politiques, rétention, export/suppression | ⬜ | |
+| F-38 | Administration | Config LLM, politiques, rétention, export/suppression | 🟨 | Configuration LLM par l'API (profils, clé, vérification, affectation, échantillon brut confirmé, rétention). Reste : politiques, export et suppression des données |
 
 ## 4. Exigences fonctionnelles — Ensuite / Plus tard
 
@@ -93,9 +93,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
 | Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Fournisseur local en dev ; fournisseur KMS du cloud à brancher (dépend de l'hébergeur) |
 | Workflows Inngest (attente de validation, reprises) | 🟨 | `handle-incident` (étapes 2 à 4, un déroulé à la fois par incident) et reprise planifiée des incidents bloqués. Reste : attente de validation |
-| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | 7 étapes enchaînées par `handle-incident`. Reste : boucle de 3 tentatives et budgets (avec le LLM) |
-| Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
-| Analyse statique des correctifs générés | ⬜ | |
+| Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | 7 étapes, boucle corriger-tester de 3 tentatives, escalade avec ce qui a été appris, budgets LLM par profil. Reste : plafond de jetons et durée par incident |
+| Intégration LiteLLM + profils + chaîne de repli | ✅ | Profils du client, vérification avant activation, chaîne de repli, budgets (alerte 80 %, coupure 100 %), limite de débit, mesure des appels |
+| Analyse statique des correctifs générés | ✅ | SQL en lecture seule, Jinja limité, Python sans réseau, système ou sous-processus, chemins protégés |
 | Intégration sandbox (E2B ou Modal) | 🟨 | E2B choisi ; script autonome DuckDB ; modèles dbt rendus et traduits en DuckDB par sqlglot avant envoi |
 | Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ✅ | `make bench` : 120 pannes, 6 catégories, 3 niveaux, sous-ensemble secret ; référence `bench/baseline.json`, barrière en CI |
 | Observabilité : Sentry, Langfuse, sonde de disponibilité | ⬜ | |
@@ -164,6 +164,9 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 
 ### Points ouverts connus
 
+- Le banc ne mesure encore que le mode déterministe ; il doit tourner pour chaque profil LLM (chapitre 13), avec le sous-ensemble secret hors des prompts.
+- Les prompts et réponses conservés 30 jours doivent être purgés par une tâche planifiée (à faire avec la rétention, F-38).
+
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
 - L'App GitHub reste à créer chez GitHub (identifiants dans `.env`) et à essayer sur un vrai dépôt : le client est testé contre un faux GitHub. Sans App configurée, le worker lit un dossier local (`DEV_WORKSPACES_DIR`) et ne soumet rien.
 - La relance du pipeline après fusion attend le connecteur d'orchestrateur (F-03) : en attendant, la vérification se fait au prochain run signalé.
@@ -194,3 +197,4 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 | 23/10/2026 | Connecteur GitHub (F-06) et étapes 6 et 7 : risque, branche et Pull Request (F-22). Boucle complète testée de l'échec à la PR. 180 tests Python. |
 | 23/10/2026 | Validation et application (F-23, F-25) : webhook GitHub signé, approbation et rejet par l'API, vérification par le run suivant, retour arrière automatique par Pull Request, mémoire alimentée. 190 tests Python. |
 | 23/10/2026 | Banc d'injection de pannes (120 pannes) et barrière en CI ; règle de format de nombre ; abstention sur les dates ambiguës ; clé des doublons vérifiée en sandbox. Réparation 59,2 %, diagnostic 100 %, fausses corrections 0 %. 204 tests Python. |
+| 23/10/2026 | Couche LLM : masquage (F-12), profils du client et passerelle LiteLLM (chapitre 5), analyse statique, qualification et correctifs par le LLM (F-15) avec 3 tentatives et escalade. 262 tests Python. |

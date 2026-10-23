@@ -24,7 +24,8 @@ class FixContext:
 
 @dataclass(frozen=True)
 class FixProposal:
-    rule_id: str
+    # Règle du catalogue ; None pour un correctif généré par le LLM.
+    rule_id: str | None
     form: FixForm
     summary: str
     changes: tuple[FileChange, ...]

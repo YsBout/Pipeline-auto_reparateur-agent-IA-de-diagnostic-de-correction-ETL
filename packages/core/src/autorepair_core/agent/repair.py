@@ -7,13 +7,15 @@ from psycopg import errors
 from pydantic import BaseModel
 
 from autorepair_core.agent import memory
+from autorepair_core.agent.assist import llm_fix
 from autorepair_core.agent.diagnosis import AGENT
-from autorepair_core.db import Database
+from autorepair_core.db import Connection, Database
 from autorepair_core.fixes import catalogue
 from autorepair_core.fixes.models import FixContext, FixProposal, context_from_samples
 from autorepair_core.fixes.repository import WorkspaceProvider
 from autorepair_core.fixes.service import Fix, record_proposal
 from autorepair_core.fixes.workspace import Workspace
+from autorepair_core.llm.gateway import Gateway
 from autorepair_core.pipelines import AutonomyLevel, Pipeline, agent_is_active
 from autorepair_core.sandbox.samples import incident_samples
 from autorepair_core.tenancy import audit
@@ -26,7 +28,11 @@ FixOutcome = Literal[
     "observation_only",
     "no_repository",
     "no_catalogue_fix",
+    "no_llm",
+    "no_llm_fix",
 ]
+
+MAX_ATTEMPTS = 3
 
 
 class RecallResult(BaseModel):
@@ -40,7 +46,8 @@ class FixResult(BaseModel):
 
 _INCIDENT_WITH_DIAGNOSIS = """
     select i.status, i.signature, i.category, d.id as diagnosis_id, d.subcategory,
-           d.evidence, d.confidence::float as confidence,
+           d.evidence, d.confidence::float as confidence, d.cause, i.error_type,
+           i.error_message, i.traceback,
            p.id as pipeline_id, p.name, p.orchestrator, p.external_id, p.repository,
            p.autonomy_level, p.agent_paused, p.created_at, p.updated_at
     from app.incidents i
@@ -73,27 +80,39 @@ async def fix_step(
     incident_id: UUID,
     workspaces: WorkspaceProvider,
     context: FixContext | None = None,
+    *,
+    gateway: Gateway | None = None,
+    attempt: int = 1,
 ) -> FixResult:
-    """Propose un correctif du catalogue. Rejouable : un correctif existant n'est pas refait."""
+    """Propose un correctif : catalogue d'abord, LLM sinon. Les tentatives 2 et 3 reprennent
+    l'échec de la précédente en sandbox (chapitre 4). Rejouable sans effet."""
+    if not 1 <= attempt <= MAX_ATTEMPTS:
+        raise ValueError("trois tentatives au plus")
     async with db.tenant(tenant_id) as conn:
         cur = await conn.execute(_INCIDENT_WITH_DIAGNOSIS, (incident_id,))
         row = await cur.fetchone()
         if row is None or row["status"] != "diagnosed" or row["diagnosis_id"] is None:
             return FixResult(outcome="not_diagnosed")
         cur = await conn.execute(
-            "select 1 from app.fixes where incident_id = %s limit 1", (incident_id,)
+            "select attempt, status, summary, id from app.fixes where incident_id = %s "
+            "order by attempt desc limit 1",
+            (incident_id,),
         )
-        if await cur.fetchone() is not None:
+        previous = await cur.fetchone()
+        expected_previous = attempt - 1
+        if (previous["attempt"] if previous else 0) != expected_previous:
+            return FixResult(outcome="already_handled")
+        if previous is not None and previous["status"] != "test_failed":
             return FixResult(outcome="already_handled")
         if not await agent_is_active(conn, row["pipeline_id"]):
             return FixResult(outcome="agent_paused")
         if row["autonomy_level"] == AutonomyLevel.OBSERVATION:
             return FixResult(outcome="observation_only")
         pipeline = Pipeline.model_validate({**row, "id": row["pipeline_id"]})
-
+        tables = await incident_samples(conn, incident_id)
+        feedback = await _feedback(conn, previous["id"], previous["summary"]) if previous else None
     if context is None:
-        async with db.tenant(tenant_id) as conn:
-            context = context_from_samples(await incident_samples(conn, incident_id))
+        context = context_from_samples(tables)
 
     # Lecture du dépôt hors transaction : elle peut prendre du temps.
     workspace = await workspaces.load(tenant_id, pipeline)
@@ -105,13 +124,48 @@ async def fix_step(
         evidence=row["evidence"],
         confidence=row["confidence"],
     )
-    proposal = catalogue.propose(problem, workspace, context)
+    # Le catalogue est déterministe : le rejouer après un échec redonnerait le même correctif.
+    proposal = catalogue.propose(problem, workspace, context) if attempt == 1 else None
+    if proposal is None:
+        if gateway is None:
+            if attempt > 1:
+                return FixResult(outcome="no_llm")
+        else:
+            proposal = await llm_fix(
+                gateway,
+                tenant_id,
+                incident_id,
+                problem=problem,
+                cause=row["cause"] or "",
+                error={k: row[k] for k in ("error_type", "error_message", "traceback")},
+                workspace=workspace,
+                tables=tables,
+                feedback=feedback,
+            )
+            if proposal is None and attempt > 1:
+                return FixResult(outcome="no_llm_fix")
 
     try:
-        return await _record(db, tenant_id, incident_id, row, proposal, workspace)
+        return await _record(db, tenant_id, incident_id, row, proposal, workspace, attempt)
     except errors.UniqueViolation:
         # Une exécution concurrente du même incident a déjà enregistré son correctif.
         return FixResult(outcome="already_handled")
+
+
+async def _feedback(conn: Connection, fix_id: UUID, summary: str) -> list[str]:
+    """Ce que la tentative précédente a appris : le correctif essayé et les contrôles échoués."""
+    cur = await conn.execute(
+        "select checks, error from app.test_reports where fix_id = %s "
+        "order by created_at desc limit 1",
+        (fix_id,),
+    )
+    report = await cur.fetchone()
+    lines = [f"Correctif essayé : {summary}"]
+    if report is not None:
+        lines += [f"{c['name']} : {c['detail']}" for c in report["checks"] if c["passed"] is False]
+        if report["error"]:
+            lines.append(report["error"])
+    return lines
 
 
 async def _record(
@@ -121,6 +175,7 @@ async def _record(
     row: dict[str, Any],
     proposal: FixProposal | None,
     workspace: Workspace,
+    attempt: int = 1,
 ) -> FixResult:
     async with db.tenant(tenant_id) as conn:
         if proposal is None:
@@ -138,7 +193,8 @@ async def _record(
             incident_id=incident_id,
             diagnosis_id=row["diagnosis_id"],
             proposal=proposal,
-            origin="rule",
+            origin="rule" if proposal.rule_id else "llm",
+            attempt=attempt,
             base_branch=workspace.branch,
             base_revision=workspace.revision,
         )
@@ -151,6 +207,8 @@ async def _record(
             {
                 "incident_id": str(incident_id),
                 "rule_id": proposal.rule_id,
+                "origin": "rule" if proposal.rule_id else "llm",
+                "attempt": attempt,
                 "form": proposal.form,
                 "confidence": proposal.confidence,
                 "files": [c.path for c in proposal.changes],
@@ -169,3 +227,35 @@ async def stalled_incidents(
             (older_than_seconds, limit),
         )
         return [(row["tenant_id"], row["incident_id"]) for row in await cur.fetchall()]
+
+
+async def escalate(db: Database, tenant_id: UUID, incident_id: UUID, attempts: int) -> None:
+    """Arrêt de l'agent : l'incident passe à un humain avec tout ce qui a été appris."""
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            """
+            select f.attempt, f.origin, f.summary,
+                   (select array_agg(c->>'name') from app.test_reports t,
+                           jsonb_array_elements(t.checks) c
+                    where t.fix_id = f.id and (c->>'passed') = 'false') as failed_checks
+            from app.fixes f where f.incident_id = %s order by f.attempt
+            """,
+            (incident_id,),
+        )
+        tried = [
+            {
+                "attempt": r["attempt"],
+                "origin": r["origin"],
+                "summary": r["summary"],
+                "failed_checks": r["failed_checks"] or [],
+            }
+            for r in await cur.fetchall()
+        ]
+        await audit.record(
+            conn,
+            AGENT,
+            "agent.escalated",
+            "incident",
+            incident_id,
+            {"attempts": attempts, "tried": tried},
+        )

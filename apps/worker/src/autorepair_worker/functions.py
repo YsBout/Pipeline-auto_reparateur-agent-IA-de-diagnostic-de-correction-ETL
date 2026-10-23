@@ -1,5 +1,6 @@
 """Fonctions Inngest : les étapes durables de l'agent (chapitre 4)."""
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID
 
@@ -40,31 +41,31 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         raise inngest.NonRetriableError("événement d'incident mal formé") from exc
 
     async def qualify() -> dict[str, Any]:
-        result = await diagnosis.qualify_incident(state.get().db, tenant_id, incident_id)
+        resources = state.get()
+        result = await diagnosis.qualify_incident(
+            resources.db, tenant_id, incident_id, gateway=resources.gateway
+        )
         return result.model_dump(mode="json")
 
     async def recall() -> dict[str, Any]:
         result = await repair.recall_step(state.get().db, tenant_id, incident_id)
         return result.model_dump(mode="json")
 
-    async def fix() -> dict[str, Any]:
-        resources = state.get()
-        result = await repair.fix_step(resources.db, tenant_id, incident_id, resources.workspaces)
-        return result.model_dump(mode="json", exclude={"fix": {"diff"}})
+    def fix(attempt: int) -> Callable[[], Awaitable[dict[str, Any]]]:
+        async def run() -> dict[str, Any]:
+            resources = state.get()
+            result = await repair.fix_step(
+                resources.db, tenant_id, incident_id, resources.workspaces,
+                gateway=resources.gateway, attempt=attempt,
+            )  # fmt: skip
+            return result.model_dump(mode="json", exclude={"fix": {"diff"}})
 
-    qualified = await ctx.step.run("qualifier", qualify)
-    if qualified["outcome"] not in {"diagnosed", "already_handled"}:
-        return {"qualification": qualified}
+        return run
 
     async def test() -> dict[str, Any]:
         resources = state.get()
         result = await verify.test_step(resources.db, tenant_id, incident_id, resources.sandbox)
         return result.model_dump(mode="json", exclude={"report": {"outputs"}})
-
-    recalled = await ctx.step.run("chercher-en-memoire", recall)
-    fixed = await ctx.step.run("corriger", fix)
-    if fixed["outcome"] not in {"proposed", "already_handled"}:
-        return {"qualification": qualified, "memoire": recalled, "correctif": fixed}
 
     async def send() -> dict[str, Any]:
         resources = state.get()
@@ -73,11 +74,33 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         result = await submit.submit_step(resources.db, tenant_id, incident_id, resources.submitter)
         return result.model_dump(mode="json")
 
-    tested = await ctx.step.run("tester", test)
-    steps = {"qualification": qualified, "memoire": recalled, "correctif": fixed, "test": tested}
-    if tested["outcome"] not in {"passed", "already_handled"}:
-        return steps
-    return {**steps, "soumission": await ctx.step.run("soumettre", send)}
+    async def escalate(attempts: int) -> dict[str, Any]:
+        await repair.escalate(state.get().db, tenant_id, incident_id, attempts)
+        return {"escalated": True, "attempts": attempts}
+
+    qualified = await ctx.step.run("qualifier", qualify)
+    if qualified["outcome"] not in {"diagnosed", "already_handled"}:
+        return {"qualification": qualified}
+    steps: dict[str, Any] = {
+        "qualification": qualified,
+        "memoire": await ctx.step.run("chercher-en-memoire", recall),
+    }
+    # Boucle bornée : corriger puis tester, trois tentatives au plus (chapitre 4).
+    for attempt in range(1, repair.MAX_ATTEMPTS + 1):
+        fixed = await ctx.step.run(f"corriger-{attempt}", fix(attempt))
+        steps[f"correctif-{attempt}"] = fixed
+        if fixed["outcome"] not in {"proposed", "already_handled"}:
+            break
+        tested = await ctx.step.run(f"tester-{attempt}", test)
+        steps[f"test-{attempt}"] = tested
+        if tested["outcome"] in {"passed", "already_handled"}:
+            steps["soumission"] = await ctx.step.run("soumettre", send)
+            return steps
+        if tested["outcome"] != "failed":
+            return steps
+    if any(str(k).startswith("test-") for k in steps):
+        steps["escalade"] = await ctx.step.run("escalader", lambda: escalate(attempt))
+    return steps
 
 
 @inngest_client.create_function(

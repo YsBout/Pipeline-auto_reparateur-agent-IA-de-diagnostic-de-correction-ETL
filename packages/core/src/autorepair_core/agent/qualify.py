@@ -214,7 +214,7 @@ class _Evidence(dict[str, str]):
         return ""
 
 
-def _signature(category: Category, subcategory: str | None, message: str) -> str:
+def signature_for(category: Category, subcategory: str | None, message: str) -> str:
     material = f"{category}/{subcategory or ''}:{normalize_message(message)}"
     return hashlib.sha256(material.encode()).hexdigest()[:32]
 
@@ -263,7 +263,7 @@ def qualify(
             confidence=confidence,
             cause=" ".join(cause.format_map(evidence).split()),
             evidence=dict(evidence),
-            signature=_signature(rule.category, subcategory, message),
+            signature=signature_for(rule.category, subcategory, message),
             rule_id=rule.id,
         )
 
@@ -273,6 +273,6 @@ def qualify(
         confidence=0.0,
         cause=UNKNOWN_CAUSE,
         evidence={"dataset": dataset} if dataset else {},
-        signature=_signature(Category.UNKNOWN, None, f"{error_type or ''}:{message}"),
+        signature=signature_for(Category.UNKNOWN, None, f"{error_type or ''}:{message}"),
         rule_id=None,
     )
