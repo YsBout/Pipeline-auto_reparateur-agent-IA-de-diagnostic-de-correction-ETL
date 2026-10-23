@@ -1,0 +1,68 @@
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field, StringConstraints
+
+from autorepair_core.pipelines import Orchestrator
+
+MAX_LOGS_LENGTH = 512_000
+
+IncidentStatus = Literal["open", "diagnosed", "awaiting_validation", "resolved", "rejected"]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class PipelineRef(BaseModel):
+    external_id: ShortText = Field(description="Identifiant du pipeline chez l'orchestrateur.")
+    name: ShortText | None = None
+    orchestrator: Orchestrator = "webhook"
+
+
+class RunRef(BaseModel):
+    external_id: ShortText = Field(description="Identifiant du run, unique par pipeline.")
+    status: Literal["failed", "succeeded"] = "failed"
+    task_id: ShortText | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+class ErrorDetails(BaseModel):
+    type: Annotated[str, StringConstraints(max_length=200)] | None = None
+    message: Annotated[str, StringConstraints(max_length=20_000)] | None = None
+    traceback: Annotated[str, StringConstraints(max_length=200_000)] | None = None
+
+
+class RunEvent(BaseModel):
+    """Événement poussé par l'orchestrateur ou par le webhook générique (F-05)."""
+
+    pipeline: PipelineRef
+    run: RunRef
+    error: ErrorDetails | None = None
+    logs: str | None = Field(
+        default=None,
+        description="Logs bruts ; seule la fin est conservée au-delà de 512 000 caractères.",
+    )
+    dataset: ShortText | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
+
+
+class IngestResult(BaseModel):
+    run_id: UUID
+    pipeline_id: UUID
+    incident_id: UUID | None
+    incident_created: bool
+    duplicate_run: bool
+
+
+class Incident(BaseModel):
+    id: UUID
+    pipeline_id: UUID
+    status: IncidentStatus
+    error_type: str | None
+    error_message: str
+    traceback: str | None
+    task_id: str | None
+    dataset: str | None
+    occurrences: int
+    created_at: datetime
+    updated_at: datetime

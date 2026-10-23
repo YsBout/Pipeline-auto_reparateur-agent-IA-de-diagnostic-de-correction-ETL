@@ -9,8 +9,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from autorepair_api.auth import Identity, InvalidTokenError, TokenVerifier
 from autorepair_core.db import Database
-from autorepair_core.tenancy import service
-from autorepair_core.tenancy.models import TenantMembership
+from autorepair_core.tenancy import service, service_accounts
+from autorepair_core.tenancy.models import ServicePrincipal, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
 
 _bearer = HTTPBearer(auto_error=False)
@@ -62,5 +62,33 @@ def require(permission: Permission) -> Callable[[TenantMembership], Awaitable[Te
         if not membership.can(permission):
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"permission requise : {permission}")
         return membership
+
+    return check
+
+
+def require_service(
+    permission: Permission,
+) -> Callable[[HTTPAuthorizationCredentials | None, Database], Awaitable[ServicePrincipal]]:
+    """Appel machine authentifié par une clé d'API portant la permission demandée."""
+
+    async def check(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+        db: DbDep,
+    ) -> ServicePrincipal:
+        token = credentials.credentials if credentials else ""
+        principal = (
+            await service_accounts.authenticate(db, token)
+            if service_accounts.looks_like_api_key(token)
+            else None
+        )
+        if principal is None:
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                "clé d'API invalide",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if not principal.can(permission):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"permission requise : {permission}")
+        return principal
 
     return check

@@ -1,0 +1,94 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Response, status
+
+from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, require
+from autorepair_api.schemas import AgentSwitch, PipelineCreate, PipelineUpdate
+from autorepair_core import pipelines
+from autorepair_core.detection import service as detection
+from autorepair_core.detection.models import Incident
+from autorepair_core.pipelines import Pipeline
+from autorepair_core.tenancy.models import Actor, TenantMembership
+from autorepair_core.tenancy.permissions import Permission
+
+router = APIRouter(prefix="/tenants/{tenant_id}", tags=["pipelines"])
+
+ManageConnectors = Annotated[TenantMembership, Depends(require(Permission.CONNECTORS_MANAGE))]
+ManagePolicies = Annotated[TenantMembership, Depends(require(Permission.POLICIES_MANAGE))]
+ReadIncidents = Annotated[TenantMembership, Depends(require(Permission.INCIDENTS_READ))]
+
+
+@router.post("/pipelines", status_code=status.HTTP_201_CREATED)
+async def create_pipeline(
+    tenant_id: UUID,
+    body: PipelineCreate,
+    membership: ManageConnectors,
+    identity: IdentityDep,
+    db: DbDep,
+) -> Pipeline:
+    return await pipelines.create_pipeline(
+        db,
+        tenant_id,
+        Actor(type="user", id=identity.user_id),
+        name=body.name,
+        orchestrator=body.orchestrator,
+        external_id=body.external_id,
+        repository=body.repository,
+        autonomy_level=body.autonomy_level,
+    )
+
+
+@router.get("/pipelines")
+async def list_pipelines(
+    tenant_id: UUID, membership: MembershipDep, identity: IdentityDep, db: DbDep
+) -> list[Pipeline]:
+    return await pipelines.list_pipelines(db, tenant_id, identity.user_id)
+
+
+@router.patch("/pipelines/{pipeline_id}")
+async def update_pipeline(
+    tenant_id: UUID,
+    pipeline_id: UUID,
+    body: PipelineUpdate,
+    membership: ManagePolicies,
+    identity: IdentityDep,
+    db: DbDep,
+) -> Pipeline:
+    """Nom, dépôt, niveau d'autonomie (0 ou 1 au MVP) et arrêt d'urgence du pipeline."""
+    return await pipelines.update_pipeline(
+        db,
+        tenant_id,
+        Actor(type="user", id=identity.user_id),
+        pipeline_id,
+        name=body.name,
+        repository=body.repository,
+        autonomy_level=body.autonomy_level,
+        agent_paused=body.agent_paused,
+    )
+
+
+@router.put("/agent", status_code=status.HTTP_204_NO_CONTENT)
+async def set_agent_switch(
+    tenant_id: UUID,
+    body: AgentSwitch,
+    membership: ManagePolicies,
+    identity: IdentityDep,
+    db: DbDep,
+) -> Response:
+    """Arrêt d'urgence de l'agent pour tout le tenant (F-27)."""
+    await pipelines.set_tenant_agent_paused(
+        db, tenant_id, Actor(type="user", id=identity.user_id), body.paused
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/incidents")
+async def list_incidents(
+    tenant_id: UUID,
+    membership: ReadIncidents,
+    identity: IdentityDep,
+    db: DbDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[Incident]:
+    return await detection.list_incidents(db, tenant_id, identity.user_id, limit=limit)

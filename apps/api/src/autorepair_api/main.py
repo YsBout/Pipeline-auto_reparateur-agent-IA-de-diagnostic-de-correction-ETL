@@ -9,9 +9,10 @@ from pydantic import BaseModel
 
 from autorepair_api import errors
 from autorepair_api.auth import TokenVerifier
-from autorepair_api.routes import me, tenants
+from autorepair_api.routes import events, me, pipelines, service_accounts, tenants
 from autorepair_core import Environment, Settings, get_settings
 from autorepair_core.db import Database
+from autorepair_core.events import EventPublisher, InngestPublisher, make_inngest_client
 from autorepair_core.logging import configure_logging
 
 API_VERSION = "0.1.0"
@@ -23,7 +24,9 @@ class Health(BaseModel):
     environment: Environment
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, publisher: EventPublisher | None = None
+) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -44,6 +47,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.token_verifier = TokenVerifier(settings)
+    app.state.publisher = publisher or InngestPublisher(
+        make_inngest_client(settings, "autorepair-api")
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -58,6 +64,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(me.router, prefix="/v1")
     app.include_router(tenants.router, prefix="/v1")
+    app.include_router(service_accounts.router, prefix="/v1")
+    app.include_router(pipelines.router, prefix="/v1")
+    app.include_router(events.router, prefix="/v1")
     return app
 
 

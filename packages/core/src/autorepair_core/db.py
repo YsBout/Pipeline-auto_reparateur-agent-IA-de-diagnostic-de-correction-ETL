@@ -48,6 +48,13 @@ class Database:
             yield conn
 
     @asynccontextmanager
+    async def anonymous(self) -> AsyncIterator[Connection]:
+        """Transaction sans contexte : seules les fonctions `security definer` prévues
+        pour l'authentification y renvoient des données."""
+        async with self._transaction(None, None) as conn:
+            yield conn
+
+    @asynccontextmanager
     async def _transaction(
         self, tenant_id: UUID | None, user_id: UUID | None
     ) -> AsyncIterator[Connection]:

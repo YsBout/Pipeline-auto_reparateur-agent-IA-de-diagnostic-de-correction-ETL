@@ -16,6 +16,7 @@ class Permission(StrEnum):
     METRICS_READ = "metrics:read"
     AUDIT_READ = "audit:read"
     AUDIT_EXPORT = "audit:export"
+    EVENTS_INGEST = "events:ingest"
 
 
 _READ = {Permission.INCIDENTS_READ, Permission.METRICS_READ}

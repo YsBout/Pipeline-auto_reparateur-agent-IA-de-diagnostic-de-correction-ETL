@@ -9,6 +9,7 @@ dependencies = [
     "pydantic>=2.12",
     "pydantic-settings>=2.11",
     "cryptography>=46",
+    "inngest>=0.5",
 ]
 
 [build-system]

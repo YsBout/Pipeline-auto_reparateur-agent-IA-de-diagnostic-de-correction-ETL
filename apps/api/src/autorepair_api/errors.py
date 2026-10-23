@@ -3,9 +3,16 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
+from autorepair_core import pipelines
 from autorepair_core.tenancy import errors
 
 _STATUS: dict[type[Exception], tuple[int, str]] = {
+    pipelines.PipelineExistsError: (status.HTTP_409_CONFLICT, "pipeline déjà enregistré"),
+    pipelines.PipelineNotFoundError: (status.HTTP_404_NOT_FOUND, "pipeline introuvable"),
+    pipelines.AutonomyNotAvailableError: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "niveau d'autonomie pas encore disponible (0 ou 1)",
+    ),
     errors.SlugTakenError: (status.HTTP_409_CONFLICT, "identifiant de tenant déjà utilisé"),
     errors.EmailTakenError: (status.HTTP_409_CONFLICT, "adresse e-mail déjà associée à un compte"),
     errors.RoleNotFoundError: (status.HTTP_404_NOT_FOUND, "rôle ou membre introuvable"),
@@ -15,13 +22,19 @@ _STATUS: dict[type[Exception], tuple[int, str]] = {
     ),
     errors.InvitationInvalidError: (status.HTTP_400_BAD_REQUEST, "invitation invalide ou expirée"),
     errors.LastOwnerError: (status.HTTP_409_CONFLICT, "le tenant doit garder un propriétaire"),
+    errors.NameTakenError: (status.HTTP_409_CONFLICT, "nom déjà utilisé"),
+    errors.ServiceAccountNotFoundError: (
+        status.HTTP_404_NOT_FOUND,
+        "compte de service introuvable",
+    ),
 }
 
 
-async def _tenancy_error(request: Request, exc: Exception) -> JSONResponse:
+async def _business_error(request: Request, exc: Exception) -> JSONResponse:
     code, detail = _STATUS.get(type(exc), (status.HTTP_400_BAD_REQUEST, "requête refusée"))
     return JSONResponse({"detail": detail}, status_code=code)
 
 
 def register(app: FastAPI) -> None:
-    app.add_exception_handler(errors.TenancyError, _tenancy_error)
+    app.add_exception_handler(errors.TenancyError, _business_error)
+    app.add_exception_handler(pipelines.PipelineError, _business_error)
