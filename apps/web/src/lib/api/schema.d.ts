@@ -343,6 +343,7 @@ export interface paths {
         /**
          * Update Pipeline
          * @description Nom, dépôt, niveau d'autonomie (0 ou 1 au MVP) et arrêt d'urgence du pipeline.
+         *     Changer le niveau d'autonomie est une action sensible : authentification récente exigée.
          */
         patch: operations["update_pipeline_v1_tenants__tenant_id__pipelines__pipeline_id__patch"];
         trace?: never;

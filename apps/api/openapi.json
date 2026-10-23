@@ -1207,7 +1207,7 @@
           "pipelines"
         ],
         "summary": "Update Pipeline",
-        "description": "Nom, dépôt, niveau d'autonomie (0 ou 1 au MVP) et arrêt d'urgence du pipeline.",
+        "description": "Nom, dépôt, niveau d'autonomie (0 ou 1 au MVP) et arrêt d'urgence du pipeline.\nChanger le niveau d'autonomie est une action sensible : authentification récente exigée.",
         "operationId": "update_pipeline_v1_tenants__tenant_id__pipelines__pipeline_id__patch",
         "security": [
           {
