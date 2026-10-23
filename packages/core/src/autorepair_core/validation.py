@@ -194,3 +194,7 @@ async def _drop_samples(conn: Connection, incident_id: UUID) -> None:
         "where r.id = s.run_id and r.incident_id = %s",
         (incident_id,),
     )
+    await conn.execute(
+        "delete from app.run_files f using app.runs r where r.id = f.run_id and r.incident_id = %s",
+        (incident_id,),
+    )

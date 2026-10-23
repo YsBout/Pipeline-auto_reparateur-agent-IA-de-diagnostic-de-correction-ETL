@@ -20,6 +20,8 @@ class FixContext:
     observed_columns: tuple[str, ...] = ()
     # Valeurs textuelles observées par colonne (échantillon borné), pour lever les ambiguïtés.
     observed_values: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Premiers octets des fichiers lus par le run (nom -> contenu brut), pour l'encodage.
+    files: dict[str, bytes] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,9 @@ class FixProposal:
 MAX_OBSERVED_VALUES = 200
 
 
-def context_from_samples(tables: dict[str, Any], dialect: str = "postgres") -> FixContext:
+def context_from_samples(
+    tables: dict[str, Any], dialect: str = "postgres", files: dict[str, bytes] | None = None
+) -> FixContext:
     """Colonnes et valeurs (texte, bornées) des échantillons du run en échec."""
     columns: list[str] = []
     values: dict[str, tuple[str, ...]] = {}
@@ -54,4 +58,9 @@ def context_from_samples(tables: dict[str, Any], dialect: str = "postgres") -> F
             ]
             if texts:
                 values[name] = tuple(texts)
-    return FixContext(dialect=dialect, observed_columns=tuple(columns), observed_values=values)
+    return FixContext(
+        dialect=dialect,
+        observed_columns=tuple(columns),
+        observed_values=values,
+        files=dict(files or {}),
+    )

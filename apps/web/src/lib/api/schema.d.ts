@@ -1116,6 +1116,15 @@ export interface components {
             /** Traceback */
             traceback?: string | null;
         };
+        /** FileSample */
+        FileSample: {
+            /**
+             * Content
+             * Format: base64
+             * @description Premiers octets du fichier, tels quels, encodés en base64 (1 Mo au plus).
+             */
+            content: string;
+        };
         /** Fix */
         Fix: {
             /**
@@ -1628,6 +1637,13 @@ export interface components {
              */
             samples?: {
                 [key: string]: components["schemas"]["SampleTable"];
+            };
+            /**
+             * Files
+             * @description Échantillon facultatif des fichiers lus par le run en échec (nom -> octets bruts), pour diagnostiquer et tester un correctif d'encodage. 5 fichiers au plus.
+             */
+            files?: {
+                [key: string]: components["schemas"]["FileSample"];
             };
         };
         /** RunRef */

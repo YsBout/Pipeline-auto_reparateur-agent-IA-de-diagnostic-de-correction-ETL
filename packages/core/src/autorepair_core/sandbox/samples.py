@@ -1,4 +1,4 @@
-"""Échantillon des données fautives d'un incident (dernier run qui en a fourni un)."""
+"""Échantillons des données fautives d'un incident (dernier run qui en a fourni)."""
 
 from uuid import UUID
 
@@ -48,3 +48,21 @@ async def store_incident_samples(
             """,
             (run["id"], name, Jsonb(table.columns), Jsonb(table.rows)),
         )
+
+
+async def incident_files(conn: Connection, incident_id: UUID) -> dict[str, bytes]:
+    """Fichiers bruts du dernier run de l'incident qui en a fourni."""
+    cur = await conn.execute(
+        """
+        select f.name, f.content
+        from app.run_files f
+        where f.run_id = (
+          select r.id from app.runs r
+          where r.incident_id = %s
+            and exists (select 1 from app.run_files x where x.run_id = r.id)
+          order by r.received_at desc limit 1
+        )
+        """,
+        (incident_id,),
+    )
+    return {row["name"]: bytes(row["content"]) for row in await cur.fetchall()}

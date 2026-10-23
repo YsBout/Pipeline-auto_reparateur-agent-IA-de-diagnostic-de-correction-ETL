@@ -5,7 +5,7 @@
 
 **Dernière mise à jour :** 23/10/2026
 **Phase en cours :** Phase 1 — Fondations (fin) et Phase 2 — Tranche verticale de l'agent (début)
-**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Reste pour la phase 2 : banc d'injection de pannes (barrière de sortie), essais avec une vraie App GitHub et une vraie clé E2B.
+**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Banc d'injection de pannes : 73,3 % de réparations, cible de 70 % atteinte. Reste pour la phase 2 : essais avec une vraie App GitHub et une vraie clé E2B.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -42,16 +42,16 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
-| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | 🟨 | PostgreSQL : lecture seule imposée, délai et lignes plafonnés, tables vérifiées ; l'agent lit les tables du modèle si aucun échantillon n'est reçu. Fichiers : par l'échantillon du webhook. Reste : stockage de fichiers (S3, SFTP) |
+| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | 🟨 | PostgreSQL : lecture seule imposée, délai et lignes plafonnés, tables vérifiées ; l'agent lit les tables du modèle si aucun échantillon n'est reçu. Fichiers : tables et octets bruts reçus par le webhook (`files`, 5 fichiers de 1 Mo au plus, supprimés à la clôture). Reste : stockage de fichiers (S3, SFTP) |
 | F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
 | F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
 | F-11 | Diagnostic | Classification dans la taxonomie | ✅ | Règles déterministes ; repli LLM contraint à la taxonomie pour les cas inconnus |
 | F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ✅ | Jetons stables (e-mail, IBAN, carte, NIR, téléphone, IP), colonnes sensibles, secrets retirés à tous les niveaux ; trois niveaux d'envoi |
 | F-13 | Diagnostic | Cause en langage clair + confiance + preuves | 🟨 | Cause, confiance et preuves issues des règles. Reste : explications par le LLM |
-| F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, format de date (abstention si ambigu), format de nombre, cast de type, dédoublonnage, quarantaine des nulls. Reste : encodage (sandbox Python), valeurs aberrantes |
+| F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, format de date (abstention si ambigu), format de nombre, cast de type, dédoublonnage, quarantaine des nulls. encodage du fichier source (Windows-1252, UTF-16 ; abstention si fichier mélangé ou appel incertain). Reste : valeurs aberrantes |
 | F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ✅ | Hors catalogue seulement ; réponse en schéma strict ; chemins contrôlés ; analyse statique ; sandbox ; 3 tentatives avec l'échec en contexte |
 | F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ✅ | Trois formes ; diff minimal sur le texte d'origine, Jinja dbt préservé |
-| F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | 🟨 | E2B retenu : micro-VM neuve, Internet coupé, image `sandbox/e2b.Dockerfile` ; exécuteur local en dev. Reste : construire le modèle E2B et l'essayer avec une vraie clé ; exécuter les correctifs Python |
+| F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | 🟨 | E2B retenu : micro-VM neuve, Internet coupé, image `sandbox/e2b.Dockerfile` ; exécuteur local en dev. correctifs Python d'encodage prouvés par décodage des fichiers reçus (le correctif ne doit changer que l'encodage déclaré). Reste : construire le modèle E2B et l'essayer avec une vraie clé ; autres correctifs Python |
 | F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ✅ | Reproduction, exécution, schéma de sortie, non-régression (si échantillon sain), lignes conservées (quarantaine), plus de nulls ni de doublons |
 | F-20 | Sandbox | Rapport de preuve joint | ✅ | `app.test_reports` : contrôles, entrées, sorties, métriques, image ; `GET …/fixes/{id}/report` |
 | F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ⬜ | |
@@ -107,7 +107,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Critère | Cible | Mesure actuelle | État |
 | --- | --- | --- | --- |
 | Tests d'isolation tenants | 100 % verts, bloquants | 100 % en local (CI à exécuter) | 🟨 |
-| Taux de réparation (banc) | ≥ 70 % | 59,2 % | 🟨 |
+| Taux de réparation (banc) | ≥ 70 % | 73,3 % | ✅ |
 | Diagnostic correct | ≥ 90 % | 100 % | ✅ |
 | Fausses corrections | ≤ 2 % | 0 % | ✅ |
 | Sorties LLM invalides | ≤ 1 % | — | ⬜ |
@@ -152,15 +152,16 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Format de nombre | 100 % | 0 % | 0 % | 0 % |
 | Valeurs nulles ou aberrantes | 50 % | 0 % | 0 % | 50 % (aberrantes) |
 | Doublons | 70 % | 0 % | 30 % (même clé) | 0 % |
-| Encodage | 0 % | 0 % | 0 % | 100 % |
-| **Ensemble** | **59,2 %** | **0 %** | 9,2 % | 31,7 % |
+| Encodage | 85 % | 0 % | 0 % | 15 % (fichiers mélangés) |
+| **Ensemble** | **73,3 %** | **0 %** | 9,2 % | 17,5 % |
 
-Le banc a révélé trois défauts, désormais corrigés :
+Le banc a révélé quatre défauts, désormais corrigés :
 - les logs dbt enveloppés par Airflow n'étaient pas lus, d'où un diagnostic correct de 75 % seulement ;
 - une date ambiguë était devinée, ce qui donnait de fausses corrections ;
-- un doublon de clé passait le contrôle de lignes identiques.
+- un doublon de clé passait le contrôle de lignes identiques ;
+- les exceptions à nom qualifié (`psycopg.errors.CharacterNotInRepertoire`) n'étaient pas extraites des traces.
 
-Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodage). Les valeurs aberrantes et les dates ambiguës relèvent volontairement de l'humain ou du LLM.
+Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, COPY PostgreSQL) et les octets du fichier reçu. Les valeurs aberrantes, les dates ambiguës et les fichiers mélangés relèvent volontairement de l'humain ou du LLM.
 
 ### Points ouverts connus
 
@@ -172,7 +173,7 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 - Sans connecteur d'orchestrateur (webhook générique seul), la vérification attend le prochain run signalé.
 - L'état « en vérification » complète les états d'incident du chapitre 7 : correctif fusionné, run réussi attendu.
 - Les échantillons arrivent avec le webhook (`samples`) ou sont lus dans la source PostgreSQL rattachée au pipeline ; ils sont supprimés à la clôture de l'incident.
-- Sans échantillon, ou pour un correctif Python, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
+- Sans échantillon, ou pour un correctif Python autre qu'un changement d'encodage, le correctif reste `proposed` (non prouvé) et n'ira pas en validation.
 - Les logs reçus sont stockés tels quels dans `app.runs` ; le masquage (F-12) doit intervenir avant tout envoi au LLM.
 
 ## 8. Risques suivis
@@ -203,3 +204,4 @@ Pour atteindre 70 %, il faut exécuter les correctifs Python en sandbox (encodag
 | 23/10/2026 | Notifications e-mail et Slack (F-32) tirées du journal d'audit ; pannes de connecteur journalisées. 290 tests Python. |
 | 23/10/2026 | Tableau de bord (F-34), export du journal d'audit (F-33), purge planifiée selon les durées du chapitre 7. 295 tests Python. |
 | 23/10/2026 | CI de sécurité au vert : SQL constant écrit en littéral, actions GitHub épinglées par SHA, délai de 7 jours sur les dépendances, permission gitleaks, test de notifications stabilisé. |
+| 23/10/2026 | Correctif d'encodage (F-14) : octets bruts reçus par le webhook, encodage déduit sans doute possible, appel visé par la trace, preuve par décodage en sandbox (F-18). Banc : réparation 73,3 % (cible 70 % atteinte), fausses corrections 0 %. 304 tests Python. |

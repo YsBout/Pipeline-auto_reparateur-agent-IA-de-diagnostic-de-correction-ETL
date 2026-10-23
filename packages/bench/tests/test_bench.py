@@ -20,6 +20,10 @@ def test_scenarios_go_through_the_real_agent() -> None:
     assert run_scenario(by_id["date-14"]).outcome == "escalated"
     # Même clé, montants différents : DISTINCT ne suffit pas, la sandbox doit l'arrêter.
     assert run_scenario(by_id["duplicates-14"]).outcome == "rejected_by_sandbox"
+    # Fichier Windows-1252 : correctif d'encodage prouvé par décodage en sandbox.
+    assert run_scenario(by_id["encoding-00"]).outcome == "repaired"
+    # Fichier mélangé UTF-8 et Windows-1252 : aucune lecture unique, l'agent s'abstient.
+    assert run_scenario(by_id["encoding-14"]).outcome == "escalated"
 
 
 def test_gate() -> None:
@@ -40,6 +44,6 @@ def test_gate() -> None:
 
 
 def test_summary_rates() -> None:
-    results = [run_scenario(s) for s in all_scenarios() if s.id in {"schema-00", "encoding-00"}]
+    results = [run_scenario(s) for s in all_scenarios() if s.id in {"schema-00", "encoding-14"}]
     overall = summarize(results)["overall"]
     assert overall["count"] == 2 and overall["repair_rate"] == 0.5

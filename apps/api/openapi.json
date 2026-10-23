@@ -3533,6 +3533,22 @@
         "type": "object",
         "title": "ErrorDetails"
       },
+      "FileSample": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "format": "base64",
+            "contentMediaType": "application/octet-stream",
+            "title": "Content",
+            "description": "Premiers octets du fichier, tels quels, encodés en base64 (1 Mo au plus)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "FileSample"
+      },
       "Fix": {
         "properties": {
           "id": {
@@ -4883,6 +4899,19 @@
             "maxProperties": 20,
             "title": "Samples",
             "description": "Échantillon facultatif des tables lues par le run en échec (nom de table -> colonnes et lignes), pour tester le correctif en sandbox. 100 000 lignes au plus."
+          },
+          "files": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FileSample"
+            },
+            "propertyNames": {
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 5,
+            "title": "Files",
+            "description": "Échantillon facultatif des fichiers lus par le run en échec (nom -> octets bruts), pour diagnostiquer et tester un correctif d'encodage. 5 fichiers au plus."
           }
         },
         "type": "object",

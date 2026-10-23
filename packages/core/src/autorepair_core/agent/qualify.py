@@ -203,6 +203,8 @@ RULES: tuple[Rule, ...] = (
 _RENAME_HINT = re.compile(r"Perhaps you meant to reference the column \"(?P<suggestion>[^\"]+)\"")
 # PostgreSQL : « DETAIL:  Key (order_id, line)=(42, 1) already exists. »
 _DUPLICATE_KEY = re.compile(r"Key \((?P<columns>[^)]+)\)=\(.*\) already exists")
+_FRAME = re.compile(r'File "(?P<path>[^"]+)", line (?P<line>\d+)')
+MAX_FRAMES = 20
 
 UNKNOWN_CAUSE = (
     "Cause non reconnue par les règles déterministes ; une analyse par le modèle est nécessaire."
@@ -256,6 +258,12 @@ def qualify(
                 evidence["key_columns"] = ",".join(
                     c.strip().strip('"') for c in key["columns"].split(",")
                 )
+
+        if rule.category is Category.ENCODING and traceback:
+            # Où le fichier est lu : le correctif d'encodage vise cet appel précis.
+            frames = [f"{m['path']}:{m['line']}" for m in _FRAME.finditer(traceback)]
+            if frames:
+                evidence["frames"] = "\n".join(frames[-MAX_FRAMES:])
 
         return Qualification(
             category=rule.category,

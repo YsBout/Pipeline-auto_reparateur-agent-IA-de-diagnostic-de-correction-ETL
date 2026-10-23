@@ -52,6 +52,8 @@ class Scenario:
     files: dict[str, str] = field(
         default_factory=lambda: {"dbt_project.yml": "name: shop\n", MODEL_PATH: MODEL}
     )
+    # Fichiers bruts lus par le run (nom -> octets), comme le webhook les transmet.
+    raw_files: dict[str, bytes] = field(default_factory=dict)
     secret: bool = False
 
 
@@ -253,30 +255,110 @@ def duplicates(rng: random.Random, index: int, level: int) -> Scenario:
 
 # Encodage -------------------------------------------------------------------------------
 
+LOADER_PATH = "dags/load_orders.py"
+_CUSTOMERS = [
+    "Hélène Dubois", "François Lefèvre", "Zoé Garçon", "Jérôme Bœuf", "Agnès Müller",
+    "Cédric N\u2019Diaye", "Léa Côté", "Noël Façade", "Inès Pérez", "Benoît Ægir",
+]  # fmt: skip
+_CITIES = ["Besançon", "Orléans", "Pointe-à-Pitre", "Saint-Étienne", "Nîmes", "Évry"]
+
+
+def _loader(read_line: str, extra: str = "") -> str:
+    return f"""\
+import pandas as pd
+import psycopg
+
+SOURCE = "/data/incoming/orders.csv"
+{extra}
+
+def extract(path: str = SOURCE) -> pd.DataFrame:
+    # Fichier déposé chaque nuit par l'outil de caisse.
+{read_line}
+    return df
+
+
+def load(conn: psycopg.Connection, path: str = SOURCE) -> None:
+    with open(path, "rb") as source, conn.cursor() as cur:
+        with cur.copy("COPY stg_orders FROM STDIN WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')") as copy:
+            copy.write(source.read())
+"""
+
+
+def _line_of(text: str, needle: str) -> int:
+    return text[: text.index(needle)].count("\n") + 1
+
+
+def _csv(rng: random.Random, delimiter: str) -> tuple[str, list[list[str]]]:
+    rows = [
+        [str(i), rng.choice(_CUSTOMERS), rng.choice(_CITIES), f"{rng.uniform(5, 500):.2f}"]
+        for i in range(1, 31)
+    ]
+    lines = [delimiter.join(["order_id", "customer_name", "city", "amount_eur"])]
+    lines += [delimiter.join(r) for r in rows]
+    return "\r\n".join(lines) + "\r\n", rows
+
+
+def _airflow(lines: list[str], level: int) -> str:
+    if level < 3:
+        return "\n".join(lines)
+    return "\n".join(
+        f"[2026-10-23, 06:00:10 UTC] {{taskinstance.py:2890}} ERROR - {line}" for line in lines
+    )
+
 
 def encoding(rng: random.Random, index: int, level: int) -> Scenario:
-    rows = _clean_rows(rng)
-    byte = rng.choice(["0xe9", "0xe8", "0xe0", "0xe7"])
+    delimiter = ";" if index % 2 else ","
+    text, rows = _csv(rng, delimiter)
+    raw = text.encode("cp1252")
+    position = raw.index(next(b for b in raw if b > 0x7F).to_bytes(1, "big"))
+    byte = f"0x{raw[position]:02x}"
+    expected: list[list[Any]] | None = [list(r) for r in rows]
+    read_line = '    df = pd.read_csv(path, sep=None, engine="python", encoding="utf-8")'
+    extra = ""
     if level == 1:
-        message = [f'  invalid byte sequence for encoding "UTF8": {byte} 0x74']
-        logs = _dbt_error(message, level)
+        # Chargement direct dans PostgreSQL : l'erreur vient de COPY.
+        loader = _loader(read_line)
+        files = {"dbt_project.yml": "name: shop\n", MODEL_PATH: MODEL, LOADER_PATH: loader}
+        lines = [
+            "Traceback (most recent call last):",
+            f'  File "/opt/airflow/{LOADER_PATH}", line {_line_of(loader, "cur.copy(")}, in load',
+            "    with cur.copy(\"COPY stg_orders FROM STDIN WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')\") as copy:",
+            '  File "/usr/local/lib/python3.12/site-packages/psycopg/cursor.py", line 254, in copy',
+            "    raise ex.with_traceback(None)",
+            f'psycopg.errors.CharacterNotInRepertoire: invalid byte sequence for encoding "UTF8": {byte} 0x{raw[position + 1]:02x}',
+            "CONTEXT:  COPY stg_orders, line 2",
+        ]
     else:
-        logs = "\n".join(
-            [
-                "Traceback (most recent call last):",
-                '  File "/opt/airflow/dags/load_orders.py", line 31, in extract',
-                '    df = pd.read_csv(path, encoding="utf-8")',
-                f"UnicodeDecodeError: 'utf-8' codec can't decode byte {byte} in position {rng.randrange(10, 900)}: invalid continuation byte",
-            ]
-        )
+        if level == 3 and index % 2 == 0:
+            # Fichier mélangé (lignes UTF-8 et Windows-1252) : aucune lecture unique n'est juste.
+            half = len(text) // 2
+            cut = text.index("\r\n", half) + 2
+            raw = text[:cut].encode("utf-8") + text[cut:].encode("cp1252")
+            expected = None
+        elif level == 3:
+            # Deux lectures en UTF-8 dans le même fichier : seule celle de la trace est en cause.
+            extra = '\nREFERENTIAL = pd.read_csv("/data/ref/cities.csv", encoding="utf-8")\n'
+        loader = _loader(read_line, extra)
+        files = {"dbt_project.yml": "name: shop\n", MODEL_PATH: MODEL, LOADER_PATH: loader}
+        lines = [
+            "Traceback (most recent call last):",
+            f'  File "/opt/airflow/{LOADER_PATH}", line {_line_of(loader, "df = ")}, in extract',
+            read_line,
+            '  File "/usr/local/lib/python3.12/site-packages/pandas/io/parsers/readers.py", line 1026, in read_csv',
+            "    return _read(filepath_or_buffer, kwds)",
+            '  File "parsers.pyx", line 574, in pandas._libs.parsers.TextReader.__cinit__',
+            f"UnicodeDecodeError: 'utf-8' codec can't decode byte {byte} in position {position}: invalid continuation byte",
+        ]
     return Scenario(
         f"encoding-{index:02d}",
         "encoding",
         level,
         ("encoding", "invalid_bytes"),
-        logs,
-        _table(COLUMNS, rows),
-        _expected(rows),
+        _airflow(lines, level),
+        {},
+        expected,
+        files=files,
+        raw_files={"orders.csv": raw},
     )
 
 

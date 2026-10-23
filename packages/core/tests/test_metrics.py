@@ -81,6 +81,7 @@ async def test_purge_respects_retention(db: Database, admin_url: str) -> None:
     removed = await metrics.purge_expired(db)
 
     assert removed["runs"] >= 1 and removed["llm_prompts"] >= 1
+    assert "run_files" in removed
     with psycopg.connect(admin_url) as conn:
         runs = {
             r[0]

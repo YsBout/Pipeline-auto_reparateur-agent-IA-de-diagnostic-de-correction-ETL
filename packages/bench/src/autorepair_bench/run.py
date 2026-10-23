@@ -48,7 +48,7 @@ def _canonical(rows: list[Any]) -> Counter[str]:
 
 def fix_context(scenario: Scenario) -> FixContext:
     """Contexte donné à l'agent, construit comme en production depuis l'échantillon."""
-    return context_from_samples(scenario.tables)
+    return context_from_samples(scenario.tables, files=scenario.raw_files)
 
 
 def run_scenario(scenario: Scenario) -> Result:
@@ -84,6 +84,7 @@ def run_scenario(scenario: Scenario) -> Result:
             parameters=proposal.parameters,
             tables=scenario.tables,
             assertions=assertions_for(q.category, q.subcategory, q.evidence),
+            files=scenario.raw_files,
         )
     except UnsupportedJobError as exc:
         return result(outcome="escalated", rule_id=proposal.rule_id, detail=f"non testable : {exc}")
@@ -97,8 +98,15 @@ def run_scenario(scenario: Scenario) -> Result:
             detail=f"contrôles en échec : {failed}",
         )
 
-    target = next(m for m in job["models"] if m["role"] == "target")
-    produced = runner_script._run(job["tables"], target["after"])
+    if job.get("kind") == "decode":
+        decoded = runner_script.decoded_files(job, job["encoding"])
+        produced: dict[str, Any] = {
+            "ok": all(r["ok"] for r in decoded.values()),
+            "rows": [row for r in decoded.values() if r["ok"] for row in r["rows"]],
+        }
+    else:
+        target = next(m for m in job["models"] if m["role"] == "target")
+        produced = runner_script._run(job["tables"], target["after"])
     if (
         scenario.expected_rows is not None
         and produced["ok"]

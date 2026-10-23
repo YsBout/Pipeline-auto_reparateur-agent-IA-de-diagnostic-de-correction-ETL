@@ -2,10 +2,16 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import Base64Bytes, BaseModel, Field, StringConstraints, model_validator
 
 from autorepair_core.pipelines import Orchestrator
-from autorepair_core.sandbox.job import MAX_SAMPLE_ROWS, MAX_SAMPLE_TABLES, SampleTable
+from autorepair_core.sandbox.job import (
+    MAX_FILE_BYTES,
+    MAX_SAMPLE_FILES,
+    MAX_SAMPLE_ROWS,
+    MAX_SAMPLE_TABLES,
+    SampleTable,
+)
 
 MAX_LOGS_LENGTH = 512_000
 
@@ -35,6 +41,21 @@ class ErrorDetails(BaseModel):
     traceback: Annotated[str, StringConstraints(max_length=200_000)] | None = None
 
 
+FileName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class FileSample(BaseModel):
+    content: Base64Bytes = Field(
+        description="Premiers octets du fichier, tels quels, encodés en base64 (1 Mo au plus)."
+    )
+
+    @model_validator(mode="after")
+    def _bounded(self) -> "FileSample":
+        if not 0 < len(self.content) <= MAX_FILE_BYTES:
+            raise ValueError(f"échantillon de fichier limité à {MAX_FILE_BYTES} octets")
+        return self
+
+
 class RunEvent(BaseModel):
     """Événement poussé par l'orchestrateur ou par le webhook générique (F-05)."""
 
@@ -53,6 +74,15 @@ class RunEvent(BaseModel):
         description=(
             "Échantillon facultatif des tables lues par le run en échec (nom de table -> "
             "colonnes et lignes), pour tester le correctif en sandbox. 100 000 lignes au plus."
+        ),
+    )
+
+    files: dict[FileName, FileSample] = Field(
+        default_factory=dict,
+        max_length=MAX_SAMPLE_FILES,
+        description=(
+            "Échantillon facultatif des fichiers lus par le run en échec (nom -> octets bruts), "
+            "pour diagnostiquer et tester un correctif d'encodage. 5 fichiers au plus."
         ),
     )
 

@@ -2,10 +2,16 @@
 
 Lit un travail JSON (tables d'échantillon, modèles SQL avant et après correctif, contrôles),
 exécute tout dans une base DuckDB en mémoire et écrit un rapport JSON sur la sortie standard.
+Un travail de lecture (`kind: decode`) décode des fichiers bruts avec l'encodage d'origine puis
+avec l'encodage corrigé.
 Ne lit ni n'écrit rien d'autre : la sandbox n'a pas de réseau.
 """
 
+import base64
+import csv
+import io
 import json
+import re
 import sys
 import time
 from collections import Counter
@@ -84,7 +90,100 @@ def _check(name: str, passed: bool | None, detail: str) -> dict[str, Any]:
     return {"name": name, "passed": passed, "detail": detail}
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+
+
+def _rows(text: str) -> tuple[list[str], list[list[str]]]:
+    """En-tête et lignes d'un fichier délimité ; séparateur deviné sur le début du fichier."""
+    head = text[:4096]
+    try:
+        delimiter = csv.Sniffer().sniff(head, delimiters=",;\t|").delimiter
+    except csv.Error:
+        delimiter = ","
+    rows = [row for row in csv.reader(io.StringIO(text), delimiter=delimiter) if row]
+    return (rows[0], rows[1:]) if rows else ([], [])
+
+
+def decoded_files(job: dict[str, Any], encoding: str) -> dict[str, dict[str, Any]]:
+    result = {}
+    for name, content in job["files"].items():
+        data = base64.b64decode(content)
+        try:
+            text = data.decode(encoding)
+        except (UnicodeDecodeError, LookupError) as exc:
+            result[name] = {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:1000]}
+            continue
+        columns, rows = _rows(text)
+        result[name] = {
+            "ok": True,
+            "controls": len(_CONTROL.findall(text)),
+            "columns": columns,
+            "row_count": len(rows),
+            "rows": rows,
+        }
+    return result
+
+
+def run_decode_job(job: dict[str, Any]) -> dict[str, Any]:
+    started = time.perf_counter()
+    before = decoded_files(job, job["source_encoding"])
+    after = decoded_files(job, job["encoding"])
+    failing = [name for name, r in before.items() if not r["ok"]]
+    unreadable = [name for name, r in after.items() if not r["ok"]]
+    controls = sum(r.get("controls", 0) for r in after.values())
+    ragged = [
+        name
+        for name, r in after.items()
+        if r["ok"] and any(len(row) != len(r["columns"]) for row in r["rows"])
+    ]
+    checks = [
+        _check(
+            "reproduction",
+            bool(failing),
+            f"{len(failing)} fichier(s) illisible(s) en {job['source_encoding']}"
+            if failing
+            else f"tous les fichiers se lisent en {job['source_encoding']} : panne non reproduite",
+        ),
+        _check(
+            "file_decodes",
+            not unreadable,
+            f"fichiers illisibles en {job['encoding']} : {unreadable}"
+            if unreadable
+            else f"tous les fichiers se lisent en {job['encoding']}",
+        ),
+        _check("no_control_chars", controls == 0, f"{controls} caractère(s) de contrôle"),
+        _check(
+            "consistent_columns",
+            not ragged,
+            f"lignes de longueur variable dans {ragged}"
+            if ragged
+            else "toutes les lignes ont le nombre de colonnes de l'en-tête",
+        ),
+    ]
+
+    def public(results: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        return {
+            name: {k: v for k, v in r.items() if k != "rows"}
+            | ({"sample_rows": r["rows"][:SAMPLE_ROWS_IN_REPORT]} if r["ok"] else {})
+            for name, r in results.items()
+        }
+
+    return {
+        # Ici la reproduction compte : un fichier déjà lisible ne prouve rien du correctif.
+        "passed": all(c["passed"] for c in checks),
+        "checks": checks,
+        "outputs": {"before": public(before), "after": public(after)},
+        "inputs": {
+            name: {"bytes": len(base64.b64decode(content))}
+            for name, content in job["files"].items()
+        },
+        "metrics": {"duration_ms": round((time.perf_counter() - started) * 1000, 2)},
+    }
+
+
 def run_job(job: dict[str, Any]) -> dict[str, Any]:
+    if job.get("kind") == "decode":
+        return run_decode_job(job)
     started = time.perf_counter()
     tables, healthy = job["tables"], job.get("healthy_tables")
     target = next(m for m in job["models"] if m["role"] == "target")

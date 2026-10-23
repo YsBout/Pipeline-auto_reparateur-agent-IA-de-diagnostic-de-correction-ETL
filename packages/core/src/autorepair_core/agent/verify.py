@@ -17,7 +17,7 @@ from autorepair_core.fixes.models import FixForm
 from autorepair_core.pipelines import agent_is_active
 from autorepair_core.sandbox.job import UnsupportedJobError, assertions_for, build_job
 from autorepair_core.sandbox.runners import SandboxRunner
-from autorepair_core.sandbox.samples import incident_samples
+from autorepair_core.sandbox.samples import incident_files, incident_samples
 from autorepair_core.tenancy import audit
 
 TestOutcome = Literal[
@@ -69,6 +69,7 @@ async def test_step(
         if not await agent_is_active(conn, fix["pipeline_id"]):
             return TestResult(outcome="agent_paused")
         tables = await incident_samples(conn, incident_id)
+        files = await incident_files(conn, incident_id)
 
     try:
         job = build_job(
@@ -77,6 +78,7 @@ async def test_step(
             parameters=fix["parameters"],
             tables=tables,
             assertions=assertions_for(fix["category"], fix["subcategory"], fix["evidence"] or {}),
+            files=files,
         )
     except UnsupportedJobError as exc:
         async with db.tenant(tenant_id) as conn:

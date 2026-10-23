@@ -76,6 +76,13 @@ async def ingest_run(db: Database, tenant_id: UUID, actor: Actor, event: RunEven
                         for name, table in event.samples.items()
                     ],
                 )
+        if event.files:
+            async with conn.cursor() as files_cur:
+                await files_cur.executemany(
+                    "insert into app.run_files (tenant_id, run_id, name, content) "
+                    "values (app.current_tenant_id(), %s, %s, %s)",
+                    [(run_id, name, sample.content) for name, sample in event.files.items()],
+                )
 
         error = extract(
             logs=logs,

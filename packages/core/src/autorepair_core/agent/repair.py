@@ -20,7 +20,11 @@ from autorepair_core.fixes.workspace import Workspace
 from autorepair_core.llm.gateway import Gateway
 from autorepair_core.pipelines import AutonomyLevel, Pipeline, agent_is_active
 from autorepair_core.sandbox.job import SampleTable
-from autorepair_core.sandbox.samples import incident_samples, store_incident_samples
+from autorepair_core.sandbox.samples import (
+    incident_files,
+    incident_samples,
+    store_incident_samples,
+)
 from autorepair_core.tenancy import audit
 
 FixOutcome = Literal[
@@ -117,6 +121,7 @@ async def fix_step(
             return FixResult(outcome="observation_only")
         pipeline = Pipeline.model_validate({**row, "id": row["pipeline_id"]})
         tables = await incident_samples(conn, incident_id)
+        files = await incident_files(conn, incident_id)
         feedback = await _feedback(conn, previous["id"], previous["summary"]) if previous else None
     # Lecture du dépôt hors transaction : elle peut prendre du temps.
     workspace = await workspaces.load(tenant_id, pipeline)
@@ -131,7 +136,7 @@ async def fix_step(
                 async with db.tenant(tenant_id) as conn:
                     await store_incident_samples(conn, incident_id, tables)
     if context is None:
-        context = context_from_samples(tables)
+        context = context_from_samples(tables, files=files)
     problem = catalogue.Problem(
         category=row["category"],
         subcategory=row["subcategory"],

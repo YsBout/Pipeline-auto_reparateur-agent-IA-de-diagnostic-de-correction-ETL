@@ -11,6 +11,8 @@ from dataclasses import dataclass
 _TRACEBACK_START = "Traceback (most recent call last):"
 _EXCEPTION_LINE = re.compile(
     r"^(?P<type>[A-Za-z_][\w.]*(?:Error|Exception|Exit|Fault|Failure))(?::\s*(?P<msg>.*))?$"
+    # Nom qualifié suivi d'un message : psycopg.errors.CharacterNotInRepertoire: …
+    r"|^(?P<qualified>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+):\s*(?P<qmsg>.*)$"
 )
 
 # Préfixes de lignes de logs : horodatage, niveau, fichier source (Airflow, logging).
@@ -67,6 +69,8 @@ def _last_python_exception(lines: list[str]) -> tuple[str, str, str] | None:
         stripped = lines[end].strip()
         if not lines[end].startswith((" ", "\t")) and (match := _EXCEPTION_LINE.match(stripped)):
             trace = "\n".join(lines[start : end + 1])
+            if match["qualified"]:
+                return match["qualified"], match["qmsg"].strip(), trace
             return match["type"], (match["msg"] or "").strip(), trace
     return None
 

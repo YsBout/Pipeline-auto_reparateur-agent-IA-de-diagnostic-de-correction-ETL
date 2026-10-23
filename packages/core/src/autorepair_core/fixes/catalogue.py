@@ -15,7 +15,7 @@ from typing import Any
 
 from sqlglot import exp
 
-from autorepair_core.fixes import sql
+from autorepair_core.fixes import encoding, sql
 from autorepair_core.fixes.models import FixContext, FixForm, FixProposal
 from autorepair_core.fixes.workspace import FileChange, Workspace
 
@@ -434,6 +434,82 @@ def quarantine_nulls(
     )
 
 
+# 6. Encodage du fichier source ------------------------------------------------------------
+
+FRAME_REACH = 10  # lignes après celle de la trace où chercher l'encodage déclaré (appel multiligne)
+
+
+def _frame_lines(problem: Problem, workspace: Workspace) -> dict[str, set[int]]:
+    """Lignes du dépôt citées par la trace : `/opt/airflow/dags/load.py:31` -> `dags/load.py`."""
+    lines: dict[str, set[int]] = {}
+    for frame in str(problem.evidence.get("frames") or "").splitlines():
+        location, _, line = frame.rpartition(":")
+        if not line.isdigit():
+            continue
+        for path in workspace.paths(*CODE_SUFFIXES):
+            if location == path or location.endswith("/" + path):
+                lines.setdefault(path, set()).add(int(line))
+    return lines
+
+
+def declare_file_encoding(
+    problem: Problem, workspace: Workspace, context: FixContext
+) -> FixProposal | None:
+    if (problem.category, problem.subcategory) != ("encoding", "invalid_bytes"):
+        return None
+    if not encoding.is_utf8(str(problem.evidence.get("encoding") or "")):
+        return None
+    detected = {encoding.detect_encoding(data) for data in context.files.values()}
+    # Chaque fichier reçu doit désigner le même encodage, sans doute possible.
+    if len(detected) != 1:
+        return None
+    [chosen] = detected
+    if chosen is None:
+        return None
+
+    found = {
+        path: encoding.literals(workspace.read(path))
+        for path in workspace.paths(*CODE_SUFFIXES, ".sql")
+    }
+    frames = _frame_lines(problem, workspace)
+    if frames:
+        # L'appel qui a échoué : le premier encodage déclaré à sa ligne ou juste après.
+        targets: dict[str, list[encoding.Span]] = {}
+        for path, lines in frames.items():
+            for line in sorted(lines):
+                after = [s for s in found.get(path, []) if line <= s[2] <= line + FRAME_REACH]
+                if after and after[0] not in targets.get(path, []):
+                    targets.setdefault(path, []).append(after[0])
+        candidates = [(path, span) for path, spans in targets.items() for span in spans]
+    else:
+        candidates = [(path, span) for path, spans in found.items() for span in spans]
+    if len(candidates) != 1:
+        # Aucun appel, ou plusieurs lectures possibles : on ne devine pas lequel corriger.
+        return None
+    [(path, span)] = candidates
+    text = workspace.read(path)
+    after_text = encoding.replace_literals(text, [span], chosen)
+    if after_text is None:
+        return None
+    changes = _changes(workspace, {path: after_text})
+    readable = {"cp1252": "Windows-1252 (Latin-1 étendu)", "utf-16": "UTF-16"}[chosen]
+    return FixProposal(
+        rule_id="fix.declare_file_encoding",
+        form=FixForm.CODE,
+        summary=f"Lire le fichier source en {readable} au lieu d'UTF-8.",
+        changes=changes,
+        confidence=round(problem.confidence * 0.85, 3),
+        notes=(
+            f"Encodage déduit des octets de {len(context.files)} fichier(s) reçu(s) : ils ne sont "
+            "pas de l'UTF-8 valide et se lisent entièrement, sans caractère de contrôle, en "
+            f"{readable}.",
+            "Si la source revient à l'UTF-8, la lecture échouera de nouveau : à confirmer avec "
+            "le producteur du fichier.",
+        ),
+        parameters={"encoding": chosen, "source_encoding": "utf-8", "path": path},
+    )
+
+
 CATALOGUE: tuple[Rule, ...] = (
     rename_column,
     convert_date_format,
@@ -441,6 +517,7 @@ CATALOGUE: tuple[Rule, ...] = (
     cast_column_type,
     deduplicate,
     quarantine_nulls,
+    declare_file_encoding,
 )
 
 
