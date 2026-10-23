@@ -11,6 +11,7 @@ from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.airflow import AirflowError
 from autorepair_core.detection.models import IngestResult
 from autorepair_core.events import FIX_APPLIED, FIX_ROLLBACK, INCIDENT_OPENED
+from autorepair_core.sandbox.job import SampleTable
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
 
@@ -57,9 +58,18 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
     def fix(attempt: int) -> Callable[[], Awaitable[dict[str, Any]]]:
         async def run() -> dict[str, Any]:
             resources = state.get()
+            secrets = resources.secrets
+
+            async def sampler(pipeline_id: UUID, tables: list[str]) -> dict[str, SampleTable]:
+                if secrets is None:
+                    return {}
+                return await connectors.fetch_sample(
+                    resources.db, secrets, tenant_id, pipeline_id, tables
+                )
+
             result = await repair.fix_step(
                 resources.db, tenant_id, incident_id, resources.workspaces,
-                gateway=resources.gateway, attempt=attempt,
+                gateway=resources.gateway, attempt=attempt, sampler=sampler,
             )  # fmt: skip
             return result.model_dump(mode="json", exclude={"fix": {"diff"}})
 

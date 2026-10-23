@@ -103,3 +103,22 @@ async def attach_pipeline(
     except connectors.ConnectorNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "pipeline introuvable") from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/pipelines/{pipeline_id}/source", status_code=status.HTTP_204_NO_CONTENT)
+async def attach_source(
+    tenant_id: UUID,
+    pipeline_id: UUID,
+    body: PipelineConnector,
+    membership: ManageConnectors,
+    identity: IdentityDep,
+    db: DbDep,
+) -> Response:
+    """Rattache la source en lecture seule où l'agent lit un échantillon des données (F-07)."""
+    try:
+        await connectors.attach_source(
+            db, tenant_id, Actor(type="user", id=identity.user_id), pipeline_id, body.connector_id
+        )
+    except connectors.ConnectorNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "pipeline introuvable") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

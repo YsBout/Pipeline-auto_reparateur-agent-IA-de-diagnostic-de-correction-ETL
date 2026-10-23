@@ -2402,6 +2402,68 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant_id}/pipelines/{pipeline_id}/source": {
+      "put": {
+        "tags": [
+          "connecteurs"
+        ],
+        "summary": "Attach Source",
+        "description": "Rattache la source en lecture seule où l'agent lit un échantillon des données (F-07).",
+        "operationId": "attach_source_v1_tenants__tenant_id__pipelines__pipeline_id__source_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "pipeline_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pipeline Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineConnector"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

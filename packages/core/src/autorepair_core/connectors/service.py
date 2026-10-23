@@ -1,5 +1,7 @@
 """Gestion des connecteurs, sondes de santé, scrutation d'Airflow et relance (F-03, F-25)."""
 
+import asyncio
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
@@ -8,11 +10,15 @@ from uuid import UUID, uuid4
 from psycopg import errors
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints
+from sqlglot import exp
 
+from autorepair_core.connectors import postgres
 from autorepair_core.connectors.airflow import AirflowClient, AirflowError, ApiVersion
+from autorepair_core.connectors.postgres import PostgresConfig, SourceError
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import IngestResult, RunEvent
+from autorepair_core.sandbox.job import SampleTable
 from autorepair_core.secrets import SecretNotFoundError, SecretStore
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
@@ -75,6 +81,8 @@ async def create_connector(
 ) -> Connector:
     if kind == "airflow":
         config = AirflowConfig.model_validate(config).model_dump()
+    elif kind == "postgres":
+        config = PostgresConfig.model_validate(config).model_dump()
     connector_id = uuid4()
     if secret:
         await secrets.put(tenant_id, actor, secret_name(connector_id), secret)
@@ -204,6 +212,13 @@ async def check_connector(
             error = str(exc)
         finally:
             await client.close()
+    elif row["kind"] == "postgres":
+        try:
+            await asyncio.to_thread(
+                postgres.check, PostgresConfig.model_validate(row["config"]), secret
+            )
+        except SourceError as exc:
+            error = str(exc)
     async with db.tenant(tenant_id) as conn:
         await _set_health(conn, connector_id, error)
     return "error" if error else "ok"
@@ -315,3 +330,69 @@ class ConnectorCreate(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     config: dict[str, Any] = Field(default_factory=dict)
     secret: Annotated[str, StringConstraints(min_length=1, max_length=4000)] | None = None
+
+
+_DBT_RELATION = re.compile(
+    r"\{\{\s*(?:ref|source)\s*\((?:\s*['\"][\w.-]+['\"]\s*,)?\s*['\"](?P<name>[\w.-]+)['\"]\s*\)\s*\}\}"
+)
+
+
+def relations_read_by(sql_text: str) -> list[str]:
+    """Tables lues par un modèle : `ref`/`source` de dbt, sinon les tables du FROM."""
+    names = [m["name"] for m in _DBT_RELATION.finditer(sql_text)]
+    if names:
+        return list(dict.fromkeys(names))
+    from autorepair_core.fixes.sql import parse  # import local : le module SQL est lourd
+
+    trees = parse(sql_text, "postgres") or []
+    return list(
+        dict.fromkeys(exp.table_name(t) for tree in trees for t in tree.find_all(exp.Table))
+    )
+
+
+async def fetch_sample(
+    db: Database, secrets: SecretStore, tenant_id: UUID, pipeline_id: UUID, tables: list[str]
+) -> dict[str, SampleTable]:
+    """Échantillon lu dans la source rattachée au pipeline, ou vide s'il n'y en a pas."""
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            "select c.id from app.pipelines p "
+            "join app.connectors c on c.id = p.source_connector_id "
+            "where p.id = %s and c.kind = 'postgres'",
+            (pipeline_id,),
+        )
+        source = await cur.fetchone()
+    if source is None or not tables:
+        return {}
+    row, secret = await _load(db, secrets, tenant_id, source["id"])
+    try:
+        sample = await asyncio.to_thread(
+            postgres.sample_tables, PostgresConfig.model_validate(row["config"]), secret, tables
+        )
+    except SourceError as exc:
+        async with db.tenant(tenant_id) as conn:
+            await _set_health(conn, source["id"], str(exc))
+        return {}
+    async with db.tenant(tenant_id) as conn:
+        await _set_health(conn, source["id"], None)
+    return sample
+
+
+async def attach_source(
+    db: Database, tenant_id: UUID, actor: Actor, pipeline_id: UUID, connector_id: UUID | None
+) -> None:
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute(
+            "update app.pipelines set source_connector_id = %s, updated_at = now() where id = %s",
+            (connector_id, pipeline_id),
+        )
+        if cur.rowcount == 0:
+            raise ConnectorNotFoundError(pipeline_id)
+        await audit.record(
+            conn,
+            actor,
+            "pipeline.source_changed",
+            "pipeline",
+            pipeline_id,
+            {"connector_id": str(connector_id) if connector_id else None},
+        )

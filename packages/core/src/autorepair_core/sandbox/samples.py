@@ -2,6 +2,8 @@
 
 from uuid import UUID
 
+from psycopg.types.json import Jsonb
+
 from autorepair_core.db import Connection
 from autorepair_core.sandbox.job import SampleTable
 
@@ -24,3 +26,25 @@ async def incident_samples(conn: Connection, incident_id: UUID) -> dict[str, Sam
         row["table_name"]: SampleTable(columns=row["columns"], rows=row["rows"])
         for row in await cur.fetchall()
     }
+
+
+async def store_incident_samples(
+    conn: Connection, incident_id: UUID, tables: dict[str, SampleTable]
+) -> None:
+    """Rattache un échantillon lu dans la source au dernier run de l'incident."""
+    cur = await conn.execute(
+        "select id from app.runs where incident_id = %s order by received_at desc limit 1",
+        (incident_id,),
+    )
+    run = await cur.fetchone()
+    if run is None:
+        return
+    for name, table in tables.items():
+        await conn.execute(
+            """
+            insert into app.run_samples (tenant_id, run_id, table_name, columns, rows)
+            values (app.current_tenant_id(), %s, %s, %s, %s)
+            on conflict (tenant_id, run_id, table_name) do nothing
+            """,
+            (run["id"], name, Jsonb(table.columns), Jsonb(table.rows)),
+        )

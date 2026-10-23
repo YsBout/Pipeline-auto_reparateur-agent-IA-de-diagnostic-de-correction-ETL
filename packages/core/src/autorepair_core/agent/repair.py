@@ -1,5 +1,6 @@
 """Étapes 3 (chercher en mémoire) et 4 (corriger) de l'agent, appliquées à un incident."""
 
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 from uuid import UUID
 
@@ -9,6 +10,7 @@ from pydantic import BaseModel
 from autorepair_core.agent import memory
 from autorepair_core.agent.assist import llm_fix
 from autorepair_core.agent.diagnosis import AGENT
+from autorepair_core.connectors.service import relations_read_by
 from autorepair_core.db import Connection, Database
 from autorepair_core.fixes import catalogue
 from autorepair_core.fixes.models import FixContext, FixProposal, context_from_samples
@@ -17,7 +19,8 @@ from autorepair_core.fixes.service import Fix, record_proposal
 from autorepair_core.fixes.workspace import Workspace
 from autorepair_core.llm.gateway import Gateway
 from autorepair_core.pipelines import AutonomyLevel, Pipeline, agent_is_active
-from autorepair_core.sandbox.samples import incident_samples
+from autorepair_core.sandbox.job import SampleTable
+from autorepair_core.sandbox.samples import incident_samples, store_incident_samples
 from autorepair_core.tenancy import audit
 
 FixOutcome = Literal[
@@ -33,6 +36,9 @@ FixOutcome = Literal[
 ]
 
 MAX_ATTEMPTS = 3
+
+# Lecture d'un échantillon dans la source du pipeline : (pipeline, tables) -> échantillon.
+Sampler = Callable[[UUID, list[str]], Awaitable[dict[str, SampleTable]]]
 
 
 class RecallResult(BaseModel):
@@ -83,6 +89,7 @@ async def fix_step(
     *,
     gateway: Gateway | None = None,
     attempt: int = 1,
+    sampler: Sampler | None = None,
 ) -> FixResult:
     """Propose un correctif : catalogue d'abord, LLM sinon. Les tentatives 2 et 3 reprennent
     l'échec de la précédente en sandbox (chapitre 4). Rejouable sans effet."""
@@ -111,13 +118,20 @@ async def fix_step(
         pipeline = Pipeline.model_validate({**row, "id": row["pipeline_id"]})
         tables = await incident_samples(conn, incident_id)
         feedback = await _feedback(conn, previous["id"], previous["summary"]) if previous else None
-    if context is None:
-        context = context_from_samples(tables)
-
     # Lecture du dépôt hors transaction : elle peut prendre du temps.
     workspace = await workspaces.load(tenant_id, pipeline)
     if workspace is None:
         return FixResult(outcome="no_repository")
+    if not tables and sampler is not None:
+        # Pas d'échantillon reçu : lecture des tables du modèle dans la source (F-07).
+        model = workspace.find_model(row["evidence"].get("dataset") or row["evidence"].get("table"))
+        if model is not None:
+            tables = await sampler(pipeline.id, relations_read_by(workspace.read(model)))
+            if tables:
+                async with db.tenant(tenant_id) as conn:
+                    await store_incident_samples(conn, incident_id, tables)
+    if context is None:
+        context = context_from_samples(tables)
     problem = catalogue.Problem(
         category=row["category"],
         subcategory=row["subcategory"],
