@@ -5,7 +5,7 @@
 
 **Dernière mise à jour :** 23/10/2026
 **Phase en cours :** Phase 1 — Fondations
-**État global :** environnement de développement en place (monodépôt, services locaux, CI). Aucune exigence fonctionnelle livrée.
+**État global :** environnement de développement en place. Phase 1 entamée : base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -38,7 +38,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | ID | Module | Exigence | État | PR / notes |
 | --- | --- | --- | --- | --- |
-| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | ⬜ | |
+| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` : profil, tenants, rôles intégrés, membres, invitations. Reste : interface web, envoi de l'invitation par e-mail, rôles personnalisés |
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ⬜ | |
 | F-05 | Connecteurs | Webhook générique d'échec | ⬜ | |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | ⬜ | |
@@ -62,9 +62,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ⬜ | |
 | F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | ⬜ | |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ⬜ | |
-| F-33 | Audit | Journal immuable chaîné, export CSV/JSON | ⬜ | |
+| F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, empreinte SHA-256 chaînée par tenant, vérification. Reste : export CSV/JSON (avec ré-authentification) et copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ⬜ | |
-| F-35 | API | API REST versionnée, clés de service, webhooks sortants | ⬜ | |
+| F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | Préfixe `/v1`, OpenAPI et client TypeScript générés. Reste : comptes de service, clés d'API, webhooks sortants, limites de débit |
 | F-37 | Facturation | Plans, essai, usage mesuré, factures, portail | ⬜ | |
 | F-38 | Administration | Config LLM, politiques, rétention, export/suppression | ⬜ | |
 
@@ -89,9 +89,9 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Monodépôt (`uv`, `pnpm`) | ✅ | `apps/api`, `apps/worker`, `apps/web`, `packages/core` |
 | CI GitHub Actions (tests, Semgrep, Dependabot, scan de secrets) | 🟨 | Workflows écrits, pas encore exécutés sur GitHub |
 | Projet Supabase dev / préprod / prod | 🟨 | Dev local configuré (`supabase/`, pgvector) ; préprod et prod à créer |
-| Schéma de base + RLS sur toutes les tables | ⬜ | |
-| Tests d'isolation entre tenants (bloquants) | ⬜ | |
-| Chiffrement des secrets par tenant (KMS) | ⬜ | |
+| Schéma de base + RLS sur toutes les tables | ✅ | Schéma `app`, rôle `autorepair_app` sans BYPASSRLS, contexte par transaction |
+| Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
+| Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Fournisseur local en dev ; fournisseur KMS du cloud à brancher (dépend de l'hébergeur) |
 | Workflows Inngest (attente de validation, reprises) | 🟨 | Serveur local + worker + fonction `ping` vérifiés de bout en bout |
 | Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | ⬜ | |
 | Intégration LiteLLM + profils + chaîne de repli | ⬜ | |
@@ -106,7 +106,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Critère | Cible | Mesure actuelle | État |
 | --- | --- | --- | --- |
-| Tests d'isolation tenants | 100 % verts, bloquants | — | ⬜ |
+| Tests d'isolation tenants | 100 % verts, bloquants | 100 % en local (CI à exécuter) | 🟨 |
 | Taux de réparation (banc) | ≥ 70 % | — | ⬜ |
 | Diagnostic correct | ≥ 90 % | — | ⬜ |
 | Fausses corrections | ≤ 2 % | — | ⬜ |
@@ -131,10 +131,17 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Sujet | Options | Échéance |
 | --- | --- | --- |
 | Sandbox | E2B / Modal | Avant phase 2 |
-| Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction |
+| Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction ; décide aussi du KMS |
 | Facturation | Paddle / Stripe (selon pays d'immatriculation) | Avant phase 3 |
 | E-mail transactionnel | Resend / Postmark | Avant phase 3 |
 | Moteur de workflows dans les tests | Inngest (ch. 6) vs Temporal (cité ch. 13) — incohérence à corriger | Phase 1 |
+
+### Choix d'implémentation (phase 1)
+
+- Isolation : RLS PostgreSQL fondée sur `app.tenant_id` / `app.user_id`, fixés par l'API par transaction après vérification de l'adhésion. Une politique supplémentaire laisse un utilisateur voir ses propres adhésions, pour choisir son tenant.
+- Permissions : catalogue de base en code (`Permission`), rôles stockés par tenant ; on ne peut ni attribuer un rôle plus puissant que le sien, ni agir sur un membre plus puissant.
+- Audit : chaînage par tenant calculé en base (déclencheur), modification et suppression refusées.
+- Jetons : Supabase Auth, vérifiés par JWKS ; HS256 accepté seulement si un secret est configuré.
 
 ## 8. Risques suivis
 
@@ -143,7 +150,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Périmètre trop large pour un développeur seul | Élevé | Se limiter à la tranche verticale de la phase 2 |
 | Fausse correction qui passe les tests | Élevé | Banc avec sorties attendues à construire tôt |
 | Méfiance des clients | Élevé | Niveau 1 par défaut, PR uniquement |
-| Faille dans le code généré par l'IA | Critique | CI Semgrep/Dependabot dès la phase 1 |
+| Faille dans le code généré par l'IA | Critique | CI Semgrep/Dependabot ; relecture ligne par ligne des changements RLS, auth et secrets avant fusion (ch. 8) |
 
 ## 9. Journal
 
@@ -151,3 +158,4 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- |
 | 23/10/2026 | Rédaction du cahier des charges. Création de `CONTEXTE.md` et `AVANCEMENT.md`. |
 | 23/10/2026 | Mise en place de l'environnement de développement : workspace uv (Python 3.12) et pnpm, API FastAPI, worker Inngest, interface Next.js, Supabase local, Makefile, CI (tests, Semgrep, gitleaks) et Dependabot. |
+| 23/10/2026 | Phase 1 — couche données (tenants, rôles, invitations, audit chaîné, RLS), couche API (`/v1`, Supabase Auth, permissions), coffre de secrets par tenant. 48 tests Python dont la suite d'isolation. |

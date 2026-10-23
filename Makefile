@@ -15,6 +15,10 @@ setup: ## Installe les dépendances Python et JS, crée .env
 	uv sync
 	pnpm install
 	@test -f .env || cp .env.example .env
+	@grep -q '^SECRETS_MASTER_KEY=.' .env || { \
+		grep -v '^SECRETS_MASTER_KEY=' .env > .env.tmp; \
+		echo "SECRETS_MASTER_KEY=$$(openssl rand -base64 32)" >> .env.tmp; \
+		mv .env.tmp .env; }
 
 dev: dev-api dev-worker dev-inngest dev-web ## Lance API, worker, Inngest et web (avec -j4)
 

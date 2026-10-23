@@ -12,7 +12,7 @@ Plateforme SaaS qui détecte la panne d'un pipeline ETL, la diagnostique, propos
 | `apps/api` | API REST publique, source de l'OpenAPI | FastAPI, Pydantic |
 | `apps/worker` | Fonctions Inngest : étapes durables de l'agent | Inngest, FastAPI |
 | `apps/web` | Interface web | Next.js 16, React 19, Tailwind 4 |
-| `packages/core` | Code Python partagé : configuration, journalisation | pydantic-settings |
+| `packages/core` | Code Python partagé : configuration, accès à la base par tenant, comptes et rôles, audit, secrets | psycopg, pydantic, cryptography |
 | `supabase` | Base locale : configuration, migrations, données de test | Supabase CLI |
 
 Python est géré par **uv** (workspace, Python 3.12), JavaScript par **pnpm** (workspace). Un seul fichier de verrouillage par écosystème, à la racine.
@@ -57,6 +57,16 @@ curl -X POST http://127.0.0.1:8288/e/dev -H 'content-type: application/json' \
 
 Le run de la fonction `ping` apparaît dans le tableau de bord Inngest.
 
+## Tests
+
+Les tests de base de données créent une base jetable, y appliquent `supabase/migrations`, puis la suppriment. Ils utilisent Supabase local (`make db-start`) ou tout PostgreSQL 15+ avec pgvector, désigné par `TEST_ADMIN_DATABASE_URL` (superutilisateur). Sans serveur, ils sont ignorés en local ; en CI (`REQUIRE_DB=1`), ils échouent.
+
+```bash
+TEST_ADMIN_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres uv run pytest
+```
+
+La suite `packages/core/tests/test_tenant_isolation.py` vérifie l'isolation entre tenants. Elle refuse aussi toute nouvelle table du schéma `app` qui n'aurait pas sa politique RLS.
+
 ## Contrôles
 
 ```bash
@@ -67,6 +77,10 @@ make db-reset     # rejoue les migrations et le seed
 ```
 
 La CI (`.github/workflows`) exécute ruff, mypy, pytest, ESLint, tsc, Vitest et le build Next.js. Elle vérifie aussi que le schéma OpenAPI et le client TypeScript sont à jour, et lance Semgrep et gitleaks. Dependabot met à jour les dépendances uv, npm et GitHub Actions chaque semaine.
+
+## API
+
+L'API est versionnée sous `/v1`. Elle s'authentifie par un jeton Supabase Auth (`Authorization: Bearer …`) et sa documentation interactive est sur `/docs`. En local, `SUPABASE_JWT_SECRET` peut contenir le secret HS256 du projet ; sinon les jetons sont vérifiés par les clés publiques (JWKS) de `SUPABASE_URL`.
 
 ## Règles
 

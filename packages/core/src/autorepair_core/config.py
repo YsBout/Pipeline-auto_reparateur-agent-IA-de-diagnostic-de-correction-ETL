@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     inngest_event_key: SecretStr | None = None
     inngest_signing_key: SecretStr | None = None
 
+    # Clé maître locale du chiffrement des secrets (32 octets en base64), hors production.
+    secrets_master_key: SecretStr | None = None
+
     # Origines autorisées à appeler l'API (interface web).
     cors_origins: list[str] = ["http://localhost:3000"]
 
