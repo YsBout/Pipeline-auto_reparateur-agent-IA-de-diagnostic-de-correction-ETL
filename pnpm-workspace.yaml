@@ -1,0 +1,10 @@
+packages:
+  - apps/web
+
+onlyBuiltDependencies:
+  - inngest-cli
+  - supabase
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver

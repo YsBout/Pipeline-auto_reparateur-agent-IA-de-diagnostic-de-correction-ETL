@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (ruff, mypy, pytest, isolation des tenants)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Les tests d'isolation entre tenants ne doivent jamais être ignorés en CI (chapitre 9).
+      REQUIRE_DB: "1"
+      TEST_ADMIN_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy packages/core/src apps/api/src apps/worker/src
+      - run: uv run pytest
+      - name: Schéma OpenAPI à jour
+        run: |
+          uv run python -m autorepair_api.openapi > apps/api/openapi.json
+          git diff --exit-code apps/api/openapi.json
+
+  web:
+    name: Web (eslint, tsc, vitest, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Client TypeScript à jour
+        run: |
+          pnpm --filter @autorepair/web gen:api
+          git diff --exit-code apps/web/src/lib/api/schema.d.ts
+      - run: pnpm --filter @autorepair/web lint
+      - run: pnpm --filter @autorepair/web typecheck
+      - run: pnpm --filter @autorepair/web test
+      - run: pnpm --filter @autorepair/web build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1

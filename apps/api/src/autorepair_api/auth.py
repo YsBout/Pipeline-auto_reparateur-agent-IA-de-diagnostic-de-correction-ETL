@@ -1,0 +1,60 @@
+"""Vérification des jetons d'accès émis par Supabase Auth."""
+
+from dataclasses import dataclass
+from uuid import UUID
+
+import jwt
+
+from autorepair_core import Settings
+
+_ASYMMETRIC = ["ES256", "RS256", "EdDSA"]
+
+
+class InvalidTokenError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Identity:
+    user_id: UUID
+    email: str
+
+
+class TokenVerifier:
+    def __init__(self, settings: Settings) -> None:
+        self._audience = settings.supabase_jwt_audience
+        self._secret = (
+            settings.supabase_jwt_secret.get_secret_value()
+            if settings.supabase_jwt_secret
+            else None
+        )
+        self._jwks = jwt.PyJWKClient(settings.supabase_jwks_url, cache_keys=True, lifespan=600)
+
+    def verify(self, token: str) -> Identity:
+        try:
+            header = jwt.get_unverified_header(token)
+            if header.get("alg") == "HS256":
+                if self._secret is None:
+                    raise InvalidTokenError("algorithme non accepté")
+                key: object = self._secret
+                algorithms = ["HS256"]
+            else:
+                key = self._jwks.get_signing_key_from_jwt(token).key
+                algorithms = _ASYMMETRIC
+            claims = jwt.decode(
+                token,
+                key,  # type: ignore[arg-type]
+                algorithms=algorithms,
+                audience=self._audience,
+                options={"require": ["exp", "sub"]},
+            )
+        except (jwt.PyJWTError, KeyError) as exc:
+            raise InvalidTokenError(str(exc)) from exc
+
+        # Les jetons anonymes (role = anon) n'identifient personne.
+        if claims.get("role") != "authenticated" or not claims.get("email"):
+            raise InvalidTokenError("jeton sans utilisateur authentifié")
+        try:
+            return Identity(user_id=UUID(claims["sub"]), email=str(claims["email"]).lower())
+        except ValueError as exc:
+            raise InvalidTokenError("identifiant d'utilisateur invalide") from exc

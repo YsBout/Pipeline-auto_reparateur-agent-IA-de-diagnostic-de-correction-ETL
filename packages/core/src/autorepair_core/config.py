@@ -1,0 +1,61 @@
+"""Configuration lue depuis l'environnement (fichier `.env` en développement)."""
+
+from enum import StrEnum
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Environment(StrEnum):
+    """Les trois environnements du chapitre 10 du cahier des charges."""
+
+    DEVELOPMENT = "development"
+    STAGING = "staging"
+    PRODUCTION = "production"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_env: Environment = Environment.DEVELOPMENT
+    log_level: str = "INFO"
+
+    # Supabase : PostgreSQL (RLS, pgvector), Auth, Storage.
+    # L'application se connecte avec le rôle `autorepair_app`, soumis à la RLS.
+    database_url: str = "postgresql://autorepair_app:autorepair_app@127.0.0.1:54322/postgres"
+    supabase_url: str = "http://127.0.0.1:54321"
+    supabase_anon_key: SecretStr | None = None
+    supabase_service_role_key: SecretStr | None = None
+    # Vérification des jetons Supabase Auth : clés publiques (JWKS) par défaut ;
+    # secret partagé HS256 seulement s'il est fourni (projets anciens, tests).
+    supabase_jwt_secret: SecretStr | None = None
+    supabase_jwt_audience: str = "authenticated"
+
+    # Inngest : en développement, le serveur local tourne sans clés.
+    inngest_dev: bool = True
+    inngest_base_url: str = "http://127.0.0.1:8288"
+    inngest_event_key: SecretStr | None = None
+    inngest_signing_key: SecretStr | None = None
+
+    # Clé maître locale du chiffrement des secrets (32 octets en base64), hors production.
+    secrets_master_key: SecretStr | None = None
+
+    # Origines autorisées à appeler l'API (interface web).
+    cors_origins: list[str] = ["http://localhost:3000"]
+
+    # Observabilité, facultative en développement.
+    sentry_dsn: SecretStr | None = None
+
+    @property
+    def supabase_jwks_url(self) -> str:
+        return f"{self.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env is Environment.PRODUCTION
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
