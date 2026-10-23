@@ -18,6 +18,8 @@ class InvalidTokenError(Exception):
 class Identity:
     user_id: UUID
     email: str
+    # Date d'émission du jeton : les actions sensibles exigent une authentification récente.
+    issued_at: int = 0
 
 
 class TokenVerifier:
@@ -55,6 +57,10 @@ class TokenVerifier:
         if claims.get("role") != "authenticated" or not claims.get("email"):
             raise InvalidTokenError("jeton sans utilisateur authentifié")
         try:
-            return Identity(user_id=UUID(claims["sub"]), email=str(claims["email"]).lower())
+            return Identity(
+                user_id=UUID(claims["sub"]),
+                email=str(claims["email"]).lower(),
+                issued_at=int(claims.get("iat", 0)),
+            )
         except ValueError as exc:
             raise InvalidTokenError("identifiant d'utilisateur invalide") from exc
