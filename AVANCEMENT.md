@@ -15,7 +15,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 0 / 29 |
+| Exigences MVP terminées | 0 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 0 / 4 |
@@ -23,14 +23,14 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 ## 2. Feuille de route
 
-> Le schéma de la feuille de route (chapitre 14) n'est pas lisible dans le Markdown. Le découpage ci-dessous est **reconstitué** à partir des barrières citées dans le document (isolation ch. 8, banc ch. 13, go/no-go ch. 13, objectifs de service ch. 9) — à confirmer.
+> Le schéma de la feuille de route (chapitre 13) n'est pas lisible dans le Markdown. Le découpage ci-dessous est **reconstitué** à partir des barrières citées dans le document (isolation ch. 8, banc ch. 12, go/no-go ch. 12, objectifs de service ch. 9) — à confirmer.
 
 | Phase | Contenu | Barrière de sortie | État |
 | --- | --- | --- | --- |
 | 0. Cadrage | Cahier des charges, choix d'outils, environnement de développement | — | ✅ |
 | 1. Fondations | Monodépôt, CI, Supabase + RLS, comptes/tenants, secrets, audit | Tests d'isolation entre tenants verts et bloquants (ch. 8) | ⬜ |
-| 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 13) | 🟨 |
-| 3. MVP complet + bêta fermée | Validation, notifications, tableau de bord, LLM BYOK, facturation, admin | Go / no-go de la recette (ch. 13) | ⬜ |
+| 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 12) | 🟨 |
+| 3. MVP complet + bêta fermée | Validation, notifications, tableau de bord, LLM BYOK, admin | Go / no-go de la recette (ch. 12) | ⬜ |
 | 4. Ouverture commerciale | Exploitation, page d'état, test d'intrusion, support | Objectifs de service tenus (ch. 9) | ⬜ |
 | 5. Extensions | Exigences « Ensuite » et « Plus tard » selon demandes clients | — | ⬜ |
 
@@ -65,7 +65,6 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé). Reste : copie WORM |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | 🟨 | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. Reste : écran |
 | F-35 | API | API REST versionnée, clés de service, webhooks sortants | 🟨 | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée. Reste : webhooks sortants, limites de débit |
-| F-37 | Facturation | Plans, essai, usage mesuré, factures, portail | ⬜ | |
 | F-38 | Administration | Config LLM, politiques, rétention, export/suppression | 🟨 | Configuration LLM par l'API (profils, clé, vérification, affectation, échantillon brut confirmé, rétention). Reste : politiques, export et suppression des données |
 
 ## 4. Exigences fonctionnelles — Ensuite / Plus tard
@@ -132,9 +131,8 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- | --- |
 | ~~Sandbox~~ | E2B retenu | Décidé le 23/10/2026 |
 | Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction ; décide aussi du KMS |
-| Facturation | Paddle / Stripe (selon pays d'immatriculation) | Avant phase 3 |
 | E-mail transactionnel | Resend / Postmark | Avant phase 3 |
-| Moteur de workflows dans les tests | Inngest (ch. 6) vs Temporal (cité ch. 13) — incohérence à corriger | Phase 1 |
+| Moteur de workflows dans les tests | Inngest (ch. 6) vs Temporal (cité ch. 12) — incohérence à corriger | Phase 1 |
 
 ### Choix d'implémentation (phase 1)
 
@@ -165,7 +163,7 @@ Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, CO
 
 ### Points ouverts connus
 
-- Le banc ne mesure encore que le mode déterministe ; il doit tourner pour chaque profil LLM (chapitre 13), avec le sous-ensemble secret hors des prompts.
+- Le banc ne mesure encore que le mode déterministe ; il doit tourner pour chaque profil LLM (chapitre 12), avec le sous-ensemble secret hors des prompts.
 - Purge planifiée chaque nuit (chapitre 7) : prompts LLM à 30 jours, échantillons à 30 jours, exécutions à 90 jours. Reste : incidents à 24 mois et durées raccourcies par le tenant.
 
 - ~~Incidents restés ouverts sans qualification~~ : reprise planifiée toutes les 5 minutes (`resume-stalled-incidents`).
@@ -205,3 +203,4 @@ Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, CO
 | 23/10/2026 | Tableau de bord (F-34), export du journal d'audit (F-33), purge planifiée selon les durées du chapitre 7. 295 tests Python. |
 | 23/10/2026 | CI de sécurité au vert : SQL constant écrit en littéral, actions GitHub épinglées par SHA, délai de 7 jours sur les dépendances, permission gitleaks, test de notifications stabilisé. |
 | 23/10/2026 | Correctif d'encodage (F-14) : octets bruts reçus par le webhook, encodage déduit sans doute possible, appel visé par la trace, preuve par décodage en sandbox (F-18). Banc : réparation 73,3 % (cible 70 % atteinte), fausses corrections 0 %. 304 tests Python. |
+| 23/10/2026 | Facturation (ex-F-37, ex-chapitre 12) retirée du cahier des charges et du projet : permission `billing:manage` supprimée, chapitres suivants renumérotés (tests 12, feuille de route 13, risques 14). |

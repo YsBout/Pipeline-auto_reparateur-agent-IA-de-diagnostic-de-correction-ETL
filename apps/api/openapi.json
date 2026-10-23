@@ -4210,7 +4210,6 @@
         "type": "string",
         "enum": [
           "tenant:delete",
-          "billing:manage",
           "users:manage",
           "connectors:manage",
           "llm:manage",

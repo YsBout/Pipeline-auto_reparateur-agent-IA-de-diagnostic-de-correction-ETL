@@ -1382,7 +1382,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "tenant:delete" | "billing:manage" | "users:manage" | "connectors:manage" | "llm:manage" | "policies:manage" | "fixes:approve" | "diagnostics:run" | "incidents:read" | "metrics:read" | "audit:read" | "audit:export" | "events:ingest";
+        Permission: "tenant:delete" | "users:manage" | "connectors:manage" | "llm:manage" | "policies:manage" | "fixes:approve" | "diagnostics:run" | "incidents:read" | "metrics:read" | "audit:read" | "audit:export" | "events:ingest";
         /** Pipeline */
         Pipeline: {
             /**

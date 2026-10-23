@@ -162,7 +162,7 @@ def run(seed: int = 2026) -> dict[str, Any]:
     return summarize([run_scenario(s) for s in all_scenarios(seed)])
 
 
-# Barrières de qualité (chapitre 13) ------------------------------------------------------
+# Barrières de qualité (chapitre 12) ------------------------------------------------------
 
 TARGETS = {"repair_rate": 0.70, "diagnosis_accuracy": 0.90, "false_correction_rate": 0.02}
 MAX_REPAIR_DROP = 0.02

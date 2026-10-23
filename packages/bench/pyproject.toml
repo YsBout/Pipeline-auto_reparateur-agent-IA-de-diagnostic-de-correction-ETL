@@ -1,7 +1,7 @@
 [project]
 name = "autorepair-bench"
 version = "0.1.0"
-description = "Banc d'injection de pannes : mesure de l'agent à chaque version (chapitre 13)"
+description = "Banc d'injection de pannes : mesure de l'agent à chaque version (chapitre 12)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "autorepair-core",
