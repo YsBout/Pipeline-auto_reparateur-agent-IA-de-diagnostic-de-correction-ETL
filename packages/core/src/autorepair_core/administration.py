@@ -174,7 +174,7 @@ EXPORTED: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("api_keys", ("secret_hash",)),
     ("pipelines", ()),
     ("connectors", ()),
-    ("git_connections", ()),
+    ("git_connections", ("webhook_token_hash",)),
     ("tenant_policies", ()),
     ("llm_profiles", ()),
     ("llm_assignments", ()),

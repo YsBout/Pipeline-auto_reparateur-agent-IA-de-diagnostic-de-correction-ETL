@@ -1,11 +1,13 @@
-"""Webhooks de l'application GitHub : fusion ou fermeture des Pull Requests de l'agent."""
+"""Webhooks des hébergeurs Git : fusion ou fermeture des Pull Requests (GitHub) et des Merge
+Requests (GitLab) de l'agent."""
 
 import hashlib
 import hmac
 from typing import Any, Literal
 from uuid import UUID
 
-from autorepair_core.db import Database
+from autorepair_core.db import Connection, Database
+from autorepair_core.git.connections import webhook_token_hash
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 from autorepair_core.validation import record_decision
@@ -84,3 +86,71 @@ async def handle_with_fix(
             comment=f"Pull Request fermée sans fusion par {login}.",
         )
         return "rejected", None
+
+
+async def gitlab_tenant(db: Database, token: str | None) -> UUID | None:
+    """Tenant dont le webhook GitLab porte ce secret (`X-Gitlab-Token`), ou None."""
+    if not token or len(token) > 200:
+        return None
+    async with db.anonymous() as conn:
+        cur = await conn.execute(
+            "select app.gitlab_tenant_for_token(%s) as tenant_id", (webhook_token_hash(token),)
+        )
+        row = await cur.fetchone()
+    return None if row is None else row["tenant_id"]
+
+
+async def _decide(conn: Connection, fix_id: UUID, kind: str, merged: bool, login: str) -> Handled:
+    """Décision commune aux deux hébergeurs, une fois le correctif retrouvé."""
+    if kind == "revert":
+        if merged:
+            await audit.record(
+                conn, Actor(type="system"), "fix.rollback_merged", "fix", fix_id, {"login": login}
+            )
+            return "revert_merged"
+        return "ignored"
+    if merged:
+        await record_decision(conn, fix_id, "approved", channel="gitlab", actor_login=login)
+        return "approved"
+    await record_decision(
+        conn,
+        fix_id,
+        "rejected",
+        channel="gitlab",
+        actor_login=login,
+        comment=f"Merge Request fermée sans fusion par {login}.",
+    )
+    return "rejected"
+
+
+async def handle_gitlab(
+    db: Database, tenant_id: UUID, event: str, payload: dict[str, Any]
+) -> tuple[Handled, UUID | None]:
+    """Événement `Merge Request Hook` : fusion (approbation) ou fermeture (rejet) d'une Merge
+    Request de l'agent dans un projet rattaché à un pipeline du tenant."""
+    attributes = payload.get("object_attributes") or {}
+    action = attributes.get("action")
+    if event != "Merge Request Hook" or action not in {"merge", "close"}:
+        return "ignored", None
+    project = str((payload.get("project") or {}).get("path_with_namespace", ""))
+    number, branch = int(attributes.get("iid", 0)), str(attributes.get("source_branch", ""))
+    login = str((payload.get("user") or {}).get("username", "inconnu"))
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            """
+            select f.id, case when f.pr_number = %(iid)s then 'fix' else 'revert' end as kind
+            from app.fixes f
+            join app.incidents i on i.id = f.incident_id
+            join app.pipelines p on p.id = i.pipeline_id
+            where p.git_provider = 'gitlab' and lower(p.repository) = lower(%(project)s)
+              and ((f.pr_number = %(iid)s and f.branch = %(branch)s)
+                   or f.revert_pr_number = %(iid)s)
+            limit 1
+            """,
+            {"iid": number, "project": project, "branch": branch},
+        )
+        match = await cur.fetchone()
+        if match is None:
+            return "unknown_pull_request", None
+        result = await _decide(conn, match["id"], match["kind"], action == "merge", login)
+    return result, match["id"] if result == "approved" else None

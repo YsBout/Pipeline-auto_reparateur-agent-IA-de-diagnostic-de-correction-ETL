@@ -16,7 +16,7 @@ from autorepair_core.db import Database
 from autorepair_core.fixes.workspace import FileChange
 from autorepair_core.git.connections import installation_id
 from autorepair_core.git.github import GitHubApp, PullRequest
-from autorepair_core.pipelines import agent_is_active
+from autorepair_core.pipelines import GitProvider, agent_is_active
 from autorepair_core.tenancy import audit
 
 RiskLevel = Literal["low", "medium", "high"]
@@ -89,7 +89,11 @@ def assess_risk(
 
 class Submitter(Protocol):
     async def open(
-        self, tenant_id: UUID, repository: str, request: dict[str, Any]
+        self,
+        tenant_id: UUID,
+        repository: str,
+        request: dict[str, Any],
+        provider: GitProvider = "github",
     ) -> PullRequest | None: ...
 
 
@@ -99,8 +103,14 @@ class GitHubSubmitter:
         self._github = github
 
     async def open(
-        self, tenant_id: UUID, repository: str, request: dict[str, Any]
+        self,
+        tenant_id: UUID,
+        repository: str,
+        request: dict[str, Any],
+        provider: GitProvider = "github",
     ) -> PullRequest | None:
+        if provider != "github":
+            return None
         async with self._db.tenant(tenant_id) as conn:
             installation = await installation_id(conn)
         if installation is None:
@@ -194,6 +204,7 @@ async def submit_step(
                    d.cause, d.explanation, d.category, d.subcategory,
                    d.confidence::float as diagnosis_confidence,
                    i.error_message, i.pipeline_id, p.name as pipeline_name, p.repository,
+                   p.git_provider,
                    (select t.checks from app.test_reports t where t.fix_id = f.id
                     order by t.created_at desc limit 1) as checks
             from app.fixes f
@@ -261,6 +272,7 @@ async def submit_step(
             "title": f"Correctif automatique : {fix['summary']}",
             "body": pull_request_body(fix, risk, checks),
         },
+        fix["git_provider"],
     )
     if pull is None:
         return SubmitResult(outcome="no_git_connection", risk=risk)
@@ -305,7 +317,7 @@ async def rollback_step(
         cur = await conn.execute(
             """
             select f.status, f.summary, f.changes, f.base_branch, f.pr_url, f.revert_pr_url,
-                   f.incident_id, p.repository
+                   f.incident_id, p.repository, p.git_provider
             from app.fixes f
             join app.incidents i on i.id = f.incident_id
             join app.pipelines p on p.id = i.pipeline_id
@@ -346,6 +358,7 @@ async def rollback_step(
                 "à un humain."
             ),
         },
+        fix["git_provider"],
     )
     if pull is None:
         return RollbackResult(outcome="no_git_connection")

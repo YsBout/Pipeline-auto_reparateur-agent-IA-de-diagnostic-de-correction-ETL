@@ -68,6 +68,7 @@ async def update_pipeline(
         pipeline_id,
         name=body.name,
         repository=body.repository,
+        git_provider=body.git_provider,
         autonomy_level=body.autonomy_level,
         agent_paused=body.agent_paused,
     )

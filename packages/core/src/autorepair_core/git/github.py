@@ -140,7 +140,7 @@ class GitHubApp:
         archive = await self._request("GET", f"/repos/{repository}/tarball/{revision}", token=token)
         if len(archive.content) > MAX_ARCHIVE_BYTES:
             raise GitHubError("dépôt trop volumineux pour être analysé")
-        return Workspace(_read_tarball(archive.content), branch=branch, revision=revision)
+        return Workspace(read_tarball(archive.content), branch=branch, revision=revision)
 
     # Livraison -------------------------------------------------------------------------
 
@@ -248,7 +248,7 @@ class GitHubApp:
         )
 
 
-def _read_tarball(content: bytes) -> dict[str, str]:
+def read_tarball(content: bytes) -> dict[str, str]:
     """Fichiers texte de l'archive ; liens, fichiers cachés et gros fichiers ignorés."""
     files: dict[str, str] = {}
     with tarfile.open(fileobj=io.BytesIO(content), mode="r:gz") as archive:
@@ -257,7 +257,7 @@ def _read_tarball(content: bytes) -> dict[str, str]:
                 break
             if not member.isfile() or member.size > MAX_FILE_BYTES:
                 continue
-            # Le premier segment est le dossier racine ajouté par GitHub (owner-repo-sha).
+            # Le premier segment est le dossier racine ajouté par GitHub ou GitLab.
             parts = member.name.split("/")[1:]
             if not parts or any(p in {"", ".", ".."} or p.startswith(".") for p in parts):
                 continue

@@ -21,6 +21,7 @@ from autorepair_core.db import Database
 from autorepair_core.fixes.service import list_fixes
 from autorepair_core.git import decisions
 from autorepair_core.git.github import GitHubApp
+from autorepair_core.git.hosting import GitHosting
 from autorepair_core.sandbox.job import SampleTable
 from autorepair_core.secrets import LocalKeyProvider, SecretStore
 from autorepair_core.tenancy import audit, service, service_accounts
@@ -108,7 +109,7 @@ async def test_samples_kept_when_the_policy_asks(
     )
     [fix] = await list_fixes(db, tid, owner, incident_id)
 
-    await decisions.reject(db, github, tid, owner, fix.id, "Pas maintenant")
+    await decisions.reject(db, GitHosting(db, github, None), tid, owner, fix.id, "Pas maintenant")
 
     [(count,)] = admin_sql(
         admin_url,

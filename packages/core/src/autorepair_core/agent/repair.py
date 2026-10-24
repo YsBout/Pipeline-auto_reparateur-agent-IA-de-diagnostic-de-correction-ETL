@@ -63,6 +63,7 @@ _INCIDENT_WITH_DIAGNOSIS = """
            d.evidence, d.confidence::float as confidence, d.cause, i.error_type,
            i.error_message, i.traceback,
            p.id as pipeline_id, p.name, p.orchestrator, p.external_id, p.repository,
+           p.git_provider,
            p.autonomy_level, p.agent_paused, p.created_at, p.updated_at
     from app.incidents i
     join app.pipelines p on p.id = i.pipeline_id
