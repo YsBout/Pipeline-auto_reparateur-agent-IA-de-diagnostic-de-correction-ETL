@@ -231,6 +231,18 @@ async def assign(
         )
 
 
+async def assignments(db: Database, tenant_id: UUID, user_id: UUID) -> dict[str, list[UUID]]:
+    """Chaîne de profils de chaque tâche, dans l'ordre de repli."""
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(
+            "select task, profile_id from app.llm_assignments order by task, position"
+        )
+        chains: dict[str, list[UUID]] = {}
+        for row in await cur.fetchall():
+            chains.setdefault(row["task"], []).append(row["profile_id"])
+    return chains
+
+
 async def chain_for(conn: Connection, task: Task) -> list[Profile]:
     """Profils actifs de la chaîne, dans l'ordre."""
     cur = await conn.execute(

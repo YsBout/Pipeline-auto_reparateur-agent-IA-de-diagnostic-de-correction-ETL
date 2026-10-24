@@ -142,6 +142,14 @@ async def delete_profile(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/assignments")
+async def list_assignments(
+    tenant_id: UUID, membership: ManageLLM, identity: IdentityDep, db: DbDep
+) -> dict[str, list[UUID]]:
+    """Chaîne de profils de chaque tâche affectée, dans l'ordre de repli."""
+    return await profiles.assignments(db, tenant_id, identity.user_id)
+
+
 @router.put("/assignments/{task}", status_code=status.HTTP_204_NO_CONTENT)
 async def assign(
     tenant_id: UUID,
