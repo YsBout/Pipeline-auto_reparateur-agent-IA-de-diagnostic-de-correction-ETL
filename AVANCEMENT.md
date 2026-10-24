@@ -15,7 +15,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 19 / 28 |
+| Exigences MVP terminées | 20 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
@@ -38,7 +38,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | ID | Module | Exigence | État | PR / notes |
 | --- | --- | --- | --- | --- |
-| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` et interface : connexion, création du premier tenant, membres (rôle, retrait), invitation par lien (jeton dans le fragment de l'URL, conservé le temps de la connexion). Reste : envoi de l'invitation par e-mail, rôles personnalisés |
+| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` et interface : connexion, création du premier tenant, membres (rôle, retrait), invitation envoyée par e-mail (Resend) avec son lien, ou lien à transmettre si l'e-mail n'est pas configuré (jeton dans le fragment de l'URL, conservé le temps de la connexion). Reste : rôles personnalisés |
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
@@ -56,7 +56,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-20 | Sandbox | Rapport de preuve joint | ✅ | `app.test_reports` : contrôles, entrées, sorties, métriques, image ; `GET …/fixes/{id}/report` |
 | F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ✅ | `GET …/validations/pending` : correctifs soumis du plus ancien au plus récent, avec diagnostic, diff, contrôles de la sandbox, confiance, rayon d'impact (fichiers, niveau de risque) et lien de la PR ; filtres par pipeline et par risque, décompte par niveau, droit de décider (`fixes:approve`). écran `/validations` (filtre par risque, détail, approbation, rejet motivé) |
 | F-22 | Validation | Branche + Pull Request automatiques | ✅ | Branche `autorepair/incident-…`, commit sur la révision analysée, PR avec diagnostic, preuve de test et risque |
-| F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | 🟨 | Interface web, API (`…/approve`, `…/reject` avec commentaire obligatoire) et GitHub (fusion ou fermeture) ; une seule décision par correctif. Reste : décision depuis l'e-mail |
+| F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | ✅ | Interface web, e-mail (lien vers l'écran de décision, décision après connexion, canal « email » tracé ; pas de lien qui déciderait seul, que les antivirus de messagerie ouvriraient), API (`…/approve`, `…/reject` avec commentaire obligatoire) et GitHub (fusion ou fermeture) ; une seule décision par correctif |
 | F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ✅ | Fusion, relance du DAG (Airflow), vérification par le run, PR de retour arrière si le même échec revient, mémoire alimentée, échantillons supprimés |
 | F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
@@ -224,3 +224,4 @@ Reste, sans urgence :
 | 24/10/2026 | Interface web : connexion Supabase Auth, tableau de bord (F-34), file de validation avec décision (F-21, F-23), incidents ; FR et EN ; parcours vérifié dans Chromium contre l'API. |
 | 24/10/2026 | Interface d'administration (F-26, F-27, F-38, F-01) : agent et pipelines, politique, membres et invitations par lien, export et suppression du tenant, création du premier tenant. Parcours propriétaire, invité et jeton ancien vérifiés dans Chromium. |
 | 24/10/2026 | Fusion de l'interface dans `main` (PR #16). Écran des intégrations : GitHub, connecteurs et affectation, profils LLM et routage, notifications, webhooks. API : pipelines avec leurs connecteurs, lecture du routage LLM (`GET …/llm/assignments`). |
+| 24/10/2026 | Intégrations fusionnées (PR #17). E-mail : invitations envoyées avec leur lien (F-01) ; l'e-mail « correctif prêt à valider » mène à l'écran de décision, canal « email » tracé (F-23). |

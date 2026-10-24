@@ -232,6 +232,7 @@ function Members({ tenantId }: { tenantId: string }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("validator");
   const [link, setLink] = useState<string | null>(null);
+  const [emailed, setEmailed] = useState<string | null>(null);
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <p className="text-zinc-500">{t.loading}</p>;
@@ -319,6 +320,7 @@ function Members({ tenantId }: { tenantId: string }) {
             );
             // Le jeton voyage dans le fragment de l'URL : il n'apparaît dans aucun journal serveur.
             setLink(`${window.location.origin}/invitations/accept#token=${encodeURIComponent(created.token)}`);
+            setEmailed(created.emailed ? created.invitation.email : null);
             setEmail("");
           });
         }}
@@ -349,6 +351,7 @@ function Members({ tenantId }: { tenantId: string }) {
           {t.invite}
         </button>
       </form>
+      {emailed && <p className="text-sm text-emerald-700">{t.invitationEmailed} {emailed}</p>}
       {link && (
         <div className="space-y-1 text-sm">
           <p>{t.inviteLink}</p>

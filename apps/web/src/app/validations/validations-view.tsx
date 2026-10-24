@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
@@ -13,14 +14,32 @@ type PendingFix = Schemas["PendingFix"];
 type RiskFilter = "low" | "medium" | "high";
 type Risk = { level?: string; files?: string[]; new_files?: string[]; reasons?: string[] };
 
+type Channel = "web" | "email";
+
 export function ValidationsView() {
-  return <AppShell>{(tenantId) => <Queue tenantId={tenantId} />}</AppShell>;
+  const params = useSearchParams();
+  const linked = params.get("fix");
+  // Arrivé par le lien de l'e-mail de notification : la décision est tracée comme telle.
+  const channel: Channel = params.get("via") === "email" ? "email" : "web";
+  return (
+    <AppShell>
+      {(tenantId) => <Queue tenantId={tenantId} linked={linked} channel={channel} />}
+    </AppShell>
+  );
 }
 
-function Queue({ tenantId }: { tenantId: string }) {
+function Queue({
+  tenantId,
+  linked,
+  channel,
+}: {
+  tenantId: string;
+  linked: string | null;
+  channel: Channel;
+}) {
   const { t, locale } = useApp();
   const [risk, setRisk] = useState<RiskFilter | "">("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(linked);
   const { data, error, reload } = useResource(
     () =>
       api
@@ -92,6 +111,7 @@ function Queue({ tenantId }: { tenantId: string }) {
               tenantId={tenantId}
               item={current}
               canDecide={data.can_decide}
+              channel={current.fix_id === linked ? channel : "web"}
               onDecided={reload}
             />
           )}
@@ -105,11 +125,13 @@ function FixDetail({
   tenantId,
   item,
   canDecide,
+  channel,
   onDecided,
 }: {
   tenantId: string;
   item: PendingFix;
   canDecide: boolean;
+  channel: Channel;
   onDecided: () => void;
 }) {
   const { t, locale } = useApp();
@@ -210,7 +232,9 @@ function FixDetail({
               onClick={() =>
                 decide(() =>
                   api
-                    .POST("/v1/tenants/{tenant_id}/fixes/{fix_id}/approve", { params: { path } })
+                    .POST("/v1/tenants/{tenant_id}/fixes/{fix_id}/approve", {
+                      params: { path, query: { channel } },
+                    })
                     .then(unwrap),
                 )
               }
@@ -229,7 +253,7 @@ function FixDetail({
             decide(() =>
               api
                 .POST("/v1/tenants/{tenant_id}/fixes/{fix_id}/reject", {
-                  params: { path },
+                  params: { path, query: { channel } },
                   body: { comment },
                 })
                 .then(unwrap),

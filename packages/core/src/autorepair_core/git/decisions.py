@@ -5,7 +5,12 @@ from uuid import UUID
 from autorepair_core.db import Database
 from autorepair_core.git.connections import installation_id
 from autorepair_core.git.github import GitHubApp
-from autorepair_core.validation import FixNotSubmittedError, ValidationError, record_decision
+from autorepair_core.validation import (
+    Channel,
+    FixNotSubmittedError,
+    ValidationError,
+    record_decision,
+)
 
 
 async def _pull_request(
@@ -32,7 +37,12 @@ async def _pull_request(
 
 
 async def approve(
-    db: Database, github: GitHubApp, tenant_id: UUID, user_id: UUID, fix_id: UUID
+    db: Database,
+    github: GitHubApp,
+    tenant_id: UUID,
+    user_id: UUID,
+    fix_id: UUID,
+    channel: Channel = "web",
 ) -> None:
     """Fusionne la Pull Request, puis enregistre l'approbation. Le webhook de fusion qui suit
     est sans effet : la décision existe déjà."""
@@ -40,11 +50,17 @@ async def approve(
     token = await github.repository_token(installation, repository)
     await github.merge_pull_request(token, repository, number, f"fix(autorepair): {summary}")
     async with db.tenant(tenant_id, user_id) as conn:
-        await record_decision(conn, fix_id, "approved", channel="web", actor_id=user_id)
+        await record_decision(conn, fix_id, "approved", channel=channel, actor_id=user_id)
 
 
 async def reject(
-    db: Database, github: GitHubApp, tenant_id: UUID, user_id: UUID, fix_id: UUID, comment: str
+    db: Database,
+    github: GitHubApp,
+    tenant_id: UUID,
+    user_id: UUID,
+    fix_id: UUID,
+    comment: str,
+    channel: Channel = "web",
 ) -> None:
     if not comment.strip():
         raise ValidationError("un commentaire est obligatoire pour rejeter un correctif")
@@ -58,5 +74,5 @@ async def reject(
     )
     async with db.tenant(tenant_id, user_id) as conn:
         await record_decision(
-            conn, fix_id, "rejected", channel="web", actor_id=user_id, comment=comment
+            conn, fix_id, "rejected", channel=channel, actor_id=user_id, comment=comment
         )

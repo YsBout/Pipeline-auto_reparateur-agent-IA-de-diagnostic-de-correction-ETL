@@ -156,7 +156,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Invitation */
+        /**
+         * Create Invitation
+         * @description Envoie l'invitation par e-mail si l'e-mail transactionnel est configuré ; sinon, ou en
+         *     cas d'échec, le lien reste à transmettre à la main.
+         */
         post: operations["create_invitation_v1_tenants__tenant_id__invitations_post"];
         delete?: never;
         options?: never;
@@ -523,6 +527,7 @@ export interface paths {
         /**
          * Approve Fix
          * @description Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25).
+         *     `channel=email` quand la décision suit le lien de l'e-mail de notification.
          */
         post: operations["approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post"];
         delete?: never;
@@ -1648,6 +1653,12 @@ export interface components {
              * @description Jeton à transmettre à l'invité. Il n'est affiché qu'une fois.
              */
             token: string;
+            /**
+             * Emailed
+             * @description Vrai si l'invitation est partie par e-mail avec son lien.
+             * @default false
+             */
+            emailed: boolean;
         };
         /** KeyUpdate */
         KeyUpdate: {
@@ -3235,7 +3246,9 @@ export interface operations {
     };
     approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: "web" | "email";
+            };
             header?: never;
             path: {
                 tenant_id: string;
@@ -3265,7 +3278,9 @@ export interface operations {
     };
     reject_fix_v1_tenants__tenant_id__fixes__fix_id__reject_post: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: "web" | "email";
+            };
             header?: never;
             path: {
                 tenant_id: string;

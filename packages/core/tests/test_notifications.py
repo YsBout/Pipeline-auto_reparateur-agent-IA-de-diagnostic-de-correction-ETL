@@ -192,3 +192,32 @@ def test_channel_validation() -> None:
         ChannelCreate(kind="slack", name="x", slack_webhook_url="https://evil.example/hook")
     with pytest.raises(ValueError):
         ChannelCreate(kind="email", name="x", recipients=["pas-un-email"])
+
+
+def test_submitted_fix_links_to_the_decision_screen() -> None:
+    context = {
+        "fix_id": "f1",
+        "incident_id": "i1",
+        "pipeline": "Ventes",
+        "cause": "Colonne renommée",
+        "pr_url": "https://github.com/acme/shop/pull/7",
+    }
+    email = notifications.render(
+        "fix.submitted", {}, context, "https://app.exemple.fr/", channel="email"
+    )
+    assert email.link == "https://app.exemple.fr/validations?fix=f1&via=email"
+    assert "Pull Request : https://github.com/acme/shop/pull/7" in email.lines
+    slack = notifications.render(
+        "fix.submitted", {}, context, "https://app.exemple.fr", channel="slack"
+    )
+    assert slack.link == "https://app.exemple.fr/validations?fix=f1"
+
+
+def test_invitation_message_carries_the_token_in_the_fragment() -> None:
+    from datetime import UTC, datetime
+
+    message = notifications.invitation_message(
+        "Acme", "Validateur", "https://app.exemple.fr", "a+b/c", datetime(2026, 11, 1, tzinfo=UTC)
+    )
+    assert message.link == "https://app.exemple.fr/invitations/accept#token=a%2Bb%2Fc"
+    assert "Validateur" in message.lines[0] and "01/11/2026" in message.lines[1]

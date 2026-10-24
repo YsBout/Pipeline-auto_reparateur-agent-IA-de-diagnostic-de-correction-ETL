@@ -38,6 +38,9 @@ class InvitationCreate(BaseModel):
 class InvitationCreated(BaseModel):
     invitation: Invitation
     token: str = Field(description="Jeton à transmettre à l'invité. Il n'est affiché qu'une fois.")
+    emailed: bool = Field(
+        default=False, description="Vrai si l'invitation est partie par e-mail avec son lien."
+    )
 
 
 class InvitationAccept(BaseModel):

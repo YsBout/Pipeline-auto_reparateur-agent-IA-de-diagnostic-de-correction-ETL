@@ -1,7 +1,7 @@
 """Connexion de l'application GitHub à un tenant (F-06)."""
 
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -17,6 +17,9 @@ from autorepair_core.tenancy import service
 from autorepair_core.tenancy.models import TenantMembership
 from autorepair_core.tenancy.permissions import Permission
 from autorepair_core.validation import FixNotSubmittedError, ValidationError
+
+# Canaux d'une décision prise par un humain connecté ; GitHub décide par son propre webhook.
+DecisionChannel = Literal["web", "email"]
 
 router = APIRouter(tags=["dépôts Git"])
 logger = logging.getLogger(__name__)
@@ -140,11 +143,13 @@ async def approve_fix(
     identity: IdentityDep,
     db: DbDep,
     request: Request,
+    channel: DecisionChannel = "web",
 ) -> Response:
-    """Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25)."""
+    """Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25).
+    `channel=email` quand la décision suit le lien de l'e-mail de notification."""
     config = _configured(request)
     try:
-        await decisions.approve(db, config.github, tenant_id, identity.user_id, fix_id)
+        await decisions.approve(db, config.github, tenant_id, identity.user_id, fix_id, channel)
         await _announce_applied(request, tenant_id, fix_id)
     except FixNotSubmittedError as exc:
         raise HTTPException(
@@ -164,11 +169,14 @@ async def reject_fix(
     identity: IdentityDep,
     db: DbDep,
     request: Request,
+    channel: DecisionChannel = "web",
 ) -> Response:
     """Rejette un correctif soumis, commentaire obligatoire : la Pull Request est fermée."""
     config = _configured(request)
     try:
-        await decisions.reject(db, config.github, tenant_id, identity.user_id, fix_id, body.comment)
+        await decisions.reject(
+            db, config.github, tenant_id, identity.user_id, fix_id, body.comment, channel
+        )
     except FixNotSubmittedError as exc:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "correctif non soumis ou déjà décidé"

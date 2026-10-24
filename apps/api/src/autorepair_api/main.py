@@ -29,6 +29,7 @@ from autorepair_core.events import EventPublisher, InngestPublisher, make_innges
 from autorepair_core.git.github import GitHubApp, github_app_from_settings
 from autorepair_core.llm.gateway import LiteLLMClient, LLMClient
 from autorepair_core.logging import configure_logging
+from autorepair_core.notifications.senders import HttpSender, Sender
 from autorepair_core.secrets import SecretStore, key_provider_from_settings
 
 API_VERSION = "0.1.0"
@@ -45,6 +46,7 @@ def create_app(
     publisher: EventPublisher | None = None,
     github: GitHubApp | None = None,
     llm_client: LLMClient | None = None,
+    sender: Sender | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
@@ -55,6 +57,14 @@ def create_app(
         await db.open()
         app.state.db = db
         app.state.github = github or github_app_from_settings(settings)
+        # E-mail transactionnel des invitations ; absent, le lien est seulement affiché.
+        owned_sender = None
+        if sender is None and settings.email_api_key and settings.email_from:
+            owned_sender = HttpSender(
+                email_api_key=settings.email_api_key.get_secret_value(),
+                email_from=settings.email_from,
+            )
+        app.state.sender = sender or owned_sender
         try:
             app.state.secrets = SecretStore(db, key_provider_from_settings(settings))
         except RuntimeError:
@@ -64,6 +74,8 @@ def create_app(
         finally:
             if app.state.github is not None:
                 await app.state.github.close()
+            if owned_sender is not None:
+                await owned_sender.close()
             await db.close()
 
     app = FastAPI(
