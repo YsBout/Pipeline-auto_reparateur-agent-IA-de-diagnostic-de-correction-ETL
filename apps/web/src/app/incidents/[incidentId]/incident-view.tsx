@@ -5,7 +5,7 @@ import { use } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
 import { AppShell, ErrorBox } from "@/components/shell";
-import { DiffView, RiskBadge, Section } from "@/components/widgets";
+import { DiffView, Explanation, RiskBadge, Section } from "@/components/widgets";
 import { api, unwrap } from "@/lib/api/client";
 import { fixStatusLabel, formatDate, formatPercent, methodLabel, statusLabel } from "@/lib/i18n";
 
@@ -48,6 +48,7 @@ function Incident({ tenantId, incidentId }: { tenantId: string; incidentId: stri
         {diagnosis ? (
           <div className="space-y-2 text-sm">
             <p>{diagnosis.cause}</p>
+            <Explanation text={diagnosis.explanation} />
             <p className="text-zinc-500">
               {diagnosis.category}/{diagnosis.subcategory} · {t.confidence}{" "}
               {formatPercent(locale, diagnosis.confidence)} · {methodLabel(t, diagnosis.method)}

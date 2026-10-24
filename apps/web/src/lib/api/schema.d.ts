@@ -1433,6 +1433,8 @@ export interface components {
             signature: string;
             /** Cause */
             cause: string;
+            /** Explanation */
+            explanation?: string | null;
             /** Confidence */
             confidence: number;
             /** Evidence */
@@ -1805,6 +1807,8 @@ export interface components {
             subcategory: string | null;
             /** Cause */
             cause: string | null;
+            /** Explanation */
+            explanation?: string | null;
             /** Error Message */
             error_message: string;
             /** Summary */

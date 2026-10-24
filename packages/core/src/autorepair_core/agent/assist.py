@@ -6,6 +6,7 @@ sont toujours retirés, les données masquées par défaut. Toute réponse est c
 schéma, et un correctif généré passe l'analyse statique avant la sandbox.
 """
 
+import json
 import re
 from collections.abc import Callable, Sequence
 from pathlib import PurePosixPath
@@ -38,6 +39,13 @@ duplicates, encoding, constraint, ou unknown si rien ne convient. Donne la cause
 français clair, une confiance entre 0 et 1, et les éléments de preuve tirés des logs
 (colonne, table, valeur…). N'invente rien qui ne figure pas dans les données."""
 
+EXPLAIN_INSTRUCTIONS = """\
+Explique cette panne de pipeline à une personne qui connaît les données mais pas le code :
+ce qui s'est passé, pourquoi, et ce qu'il faut vérifier auprès de la source. Trois à cinq
+phrases en français clair, sans jargon inutile. Appuie-toi uniquement sur le diagnostic, les
+preuves et l'erreur fournis ; ne cite entre guillemets que des noms ou valeurs qui y figurent
+mot pour mot. Ne propose pas de code et ne change ni la cause ni la confiance."""
+
 FIX_INSTRUCTIONS = """\
 Propose le correctif minimal du code du pipeline qui répare cette panne, sans changer le
 sens des données. Renvoie le contenu complet de chaque fichier modifié (chemins existants
@@ -54,6 +62,10 @@ class LLMQualification(BaseModel):
     evidence: dict[str, Annotated[str, StringConstraints(max_length=300)]] = Field(
         default_factory=dict
     )
+
+
+class LLMExplanation(BaseModel):
+    explanation: Annotated[str, StringConstraints(min_length=1, max_length=1200)]
 
 
 class FileContent(BaseModel):
@@ -120,6 +132,70 @@ async def llm_qualify(
         update={"confidence": min(result.value.confidence, MAX_QUALIFICATION_CONFIDENCE)}
     )
     return value, result.profile_id
+
+
+_QUOTED = re.compile(r"«\s*([^»]+?)\s*»|\"([^\"]+)\"|`([^`]+)`")
+_FIGURE = re.compile(r"\d{4,}")
+
+
+def grounded(text: str, source: str) -> bool:
+    """Une explication ne cite que ce qu'elle a reçu : chaque passage entre guillemets et
+    chaque nombre d'au moins quatre chiffres doit figurer dans les données transmises."""
+    quoted = [next(g for g in m.groups() if g) for m in _QUOTED.finditer(text)]
+    figures = _FIGURE.findall(text.replace("\u202f", "").replace("\u00a0", ""))
+    return all(fragment in source for fragment in [*quoted, *figures])
+
+
+def explanation_payload(
+    diagnosis: dict[str, Any],
+    error: dict[str, str | None],
+    sensitive_columns: Sequence[str] = (),
+) -> Callable[[PrivacyLevel], dict[str, Any]]:
+    """Diagnostic et erreur seulement : l'explication n'a pas besoin des données du run."""
+
+    def build(level: PrivacyLevel) -> dict[str, Any]:
+        masker = Masker(sensitive_columns)
+        return {
+            "diagnostic": {
+                "categorie": diagnosis["category"],
+                "sous_categorie": diagnosis["subcategory"],
+                "cause": masker.text(diagnosis["cause"]),
+                "confiance": diagnosis["confidence"],
+                "preuves": {k: masker.text(str(v)) for k, v in diagnosis["evidence"].items()},
+            },
+            "erreur": _error_payload(level, masker, error),
+        }
+
+    return build
+
+
+async def llm_explain(
+    gateway: Gateway,
+    tenant_id: UUID,
+    incident_id: UUID,
+    diagnosis: dict[str, Any],
+    error: dict[str, str | None],
+    sensitive_columns: Sequence[str] = (),
+) -> tuple[str, UUID] | None:
+    """Explication en langage clair (F-13), ou None : aucun profil affecté à la tâche, réponse
+    invalide, ou citation absente des données transmises."""
+    build = explanation_payload(diagnosis, error, sensitive_columns)
+    result = await gateway.structured(
+        tenant_id,
+        "explanation",
+        instructions=EXPLAIN_INSTRUCTIONS,
+        payload=build,
+        schema=LLMExplanation,
+        incident_id=incident_id,
+    )
+    if result is None:
+        return None
+    text = " ".join(result.value.explanation.split())
+    # Le modèle a reçu l'un des niveaux d'envoi : ses citations se retrouvent dans l'un d'eux.
+    source = json.dumps([build("masked"), build("raw")], ensure_ascii=False)
+    if not grounded(text, source):
+        return None
+    return text, result.profile_id
 
 
 def relevant_files(problem: Problem, workspace: Workspace) -> dict[str, str]:

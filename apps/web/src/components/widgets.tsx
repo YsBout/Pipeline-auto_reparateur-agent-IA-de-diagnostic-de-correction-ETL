@@ -71,6 +71,19 @@ export function ChecksTable({ checks }: { checks: Check[] }) {
   );
 }
 
+// Explication du diagnostic par le LLM (F-13), signalée comme telle : elle complète la cause des
+// règles sans la remplacer.
+export function Explanation({ text }: { text: string | null | undefined }) {
+  const { t } = useApp();
+  if (!text) return null;
+  return (
+    <figure className="border-l-2 border-sky-300 pl-3 text-sm dark:border-sky-700">
+      <blockquote>{text}</blockquote>
+      <figcaption className="mt-1 text-xs text-zinc-500">{t.explainedByModel}</figcaption>
+    </figure>
+  );
+}
+
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">

@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
 import { AppShell, ErrorBox } from "@/components/shell";
-import { ChecksTable, DiffView, RiskBadge, Section } from "@/components/widgets";
+import { ChecksTable, DiffView, Explanation, RiskBadge, Section } from "@/components/widgets";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate, formatPercent, riskLabel } from "@/lib/i18n";
 
@@ -170,6 +170,7 @@ function FixDetail({
 
       <Section title={t.cause}>
         <p className="text-sm">{item.cause}</p>
+        <Explanation text={item.explanation} />
         <p className="font-mono text-xs text-zinc-500">
           {t.error} : {item.error_message}
         </p>

@@ -15,7 +15,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 23 / 28 |
+| Exigences MVP terminées | 24 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
@@ -47,7 +47,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
 | F-11 | Diagnostic | Classification dans la taxonomie | ✅ | Règles déterministes ; repli LLM contraint à la taxonomie pour les cas inconnus |
 | F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ✅ | Jetons stables (e-mail, IBAN, carte, NIR, téléphone, IP), colonnes sensibles, secrets retirés à tous les niveaux ; trois niveaux d'envoi |
-| F-13 | Diagnostic | Cause en langage clair + confiance + preuves | 🟨 | Cause, confiance et preuves issues des règles. Reste : explications par le LLM |
+| F-13 | Diagnostic | Cause en langage clair + confiance + preuves | ✅ | Cause, confiance et preuves issues des règles ; explication rédigée par le LLM quand un profil est affecté à la tâche « explication » : diagnostic et erreur masqués seulement (pas l'échantillon), cause et confiance inchangées, explication écartée si elle cite un nom ou un nombre absent des données transmises ; affichée dans l'incident, la file de validation et la PR (texte rendu inerte : ni mention, ni HTML) |
 | F-14 | Correctif | Catalogue de règles déterministes | ✅ | Renommage, format de date (abstention si ambigu), format de nombre, cast de type, dédoublonnage, quarantaine des nulls, encodage du fichier source (Windows-1252, UTF-16 ; abstention si fichier mélangé ou appel incertain), filtrage des valeurs aberrantes : limite du type lue dans l'erreur (`numeric(p, s)`, entiers), seule colonne de l'échantillon qui la dépasse (abstention sinon), lignes mises en quarantaine et limite revérifiée en sandbox |
 | F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ✅ | Hors catalogue seulement ; réponse en schéma strict ; chemins contrôlés ; analyse statique ; sandbox ; 3 tentatives avec l'échec en contexte |
 | F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ✅ | Trois formes ; diff minimal sur le texte d'origine, Jinja dbt préservé |
@@ -238,3 +238,4 @@ Reste, sans urgence :
 | 24/10/2026 | Rôles personnalisés (F-01) dans l'API et l'interface ; copie WORM du journal d'audit vers S3 Object Lock (F-33), tâche horaire `archive-audit-log`. Permission `billing:manage` retirée des rôles existants. |
 | 24/10/2026 | Fusion dans `main` (PR #19). Revue des couches livrées : trois défauts corrigés (panne réseau des envois, reprise de la copie WORM, invitation expirée retenant un rôle). |
 | 24/10/2026 | Revue fusionnée (PR #20). Filtrage des valeurs aberrantes (F-14) : quarantaine des lignes hors des limites du type cible. Banc : 81,7 % de réparations (73,3 % avant), valeurs 100 %, toujours 0 % de fausses corrections. |
+| 24/10/2026 | Explication du diagnostic par le LLM (F-13) : reformulation en langage clair, citations vérifiées contre les données transmises, affichée dans l'interface et la PR. |

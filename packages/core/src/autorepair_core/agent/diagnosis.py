@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from autorepair_core.administration import policy_for
-from autorepair_core.agent.assist import llm_qualify
+from autorepair_core.agent.assist import llm_explain, llm_qualify
 from autorepair_core.agent.qualify import Category, Qualification, qualify, signature_for
 from autorepair_core.db import Database, fetch_one
 from autorepair_core.llm.gateway import Gateway
@@ -28,6 +28,8 @@ class Diagnosis(BaseModel):
     subcategory: str | None
     signature: str
     cause: str
+    # Reformulation par le LLM pour un lecteur non spécialiste (F-13) ; None sans profil affecté.
+    explanation: str | None = None
     confidence: float
     evidence: dict[str, Any]
     method: Literal["rules", "llm"]
@@ -65,9 +67,10 @@ async def qualify_incident(
         dataset=incident["dataset"],
     )
     method, llm_profile = "rules", None
+    explanation, explanation_profile = None, None
+    # Hors transaction : l'appel au modèle peut durer, l'incident n'est pas verrouillé.
+    error = {k: incident[k] for k in ("error_type", "error_message", "traceback", "logs")}
     if result.category is Category.UNKNOWN and gateway is not None:
-        # Hors transaction : l'appel au modèle peut durer, l'incident n'est pas verrouillé.
-        error = {k: incident[k] for k in ("error_type", "error_message", "traceback", "logs")}
         answer = await llm_qualify(
             gateway, tenant_id, incident_id, error, tables, policy.sensitive_columns
         )
@@ -87,6 +90,25 @@ async def qualify_incident(
                 rule_id=None,
             )
             method = "llm"
+    if method == "rules" and result.category is not Category.UNKNOWN and gateway is not None:
+        # La cause d'une règle est un gabarit : le modèle la reformule, sans la changer. Une
+        # cause venue du LLM est déjà rédigée en langage clair.
+        explained = await llm_explain(
+            gateway,
+            tenant_id,
+            incident_id,
+            {
+                "category": result.category,
+                "subcategory": result.subcategory,
+                "cause": result.cause,
+                "confidence": result.confidence,
+                "evidence": result.evidence,
+            },
+            error,
+            policy.sensitive_columns,
+        )
+        if explained is not None:
+            explanation, explanation_profile = explained
 
     async with db.tenant(tenant_id) as conn:
         cur = await conn.execute(
@@ -98,11 +120,11 @@ async def qualify_incident(
         cur = await conn.execute(
             """
             insert into app.diagnoses
-              (tenant_id, incident_id, category, subcategory, signature, cause, confidence,
-               evidence, method, rule_id)
-            values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            returning id, category, subcategory, signature, cause, confidence::float, evidence,
-                      method, rule_id, created_at
+              (tenant_id, incident_id, category, subcategory, signature, cause, explanation,
+               confidence, evidence, method, rule_id)
+            values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            returning id, category, subcategory, signature, cause, explanation,
+                      confidence::float, evidence, method, rule_id, created_at
             """,
             (
                 incident_id,
@@ -110,6 +132,7 @@ async def qualify_incident(
                 result.subcategory,
                 result.signature,
                 result.cause,
+                explanation,
                 result.confidence,
                 Jsonb(result.evidence),
                 method,
@@ -138,6 +161,7 @@ async def qualify_incident(
                 "method": method,
                 "rule_id": result.rule_id,
                 "llm_profile_id": str(llm_profile) if llm_profile else None,
+                "explanation_profile_id": str(explanation_profile) if explanation_profile else None,
             },
         )
     return QualifyResult(outcome="diagnosed", diagnosis=diagnosis)
@@ -158,8 +182,8 @@ async def latest_diagnosis(
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
             """
-            select id, category, subcategory, signature, cause, confidence::float, evidence,
-                   method, rule_id, created_at
+            select id, category, subcategory, signature, cause, explanation, confidence::float,
+                   evidence, method, rule_id, created_at
             from app.diagnoses where incident_id = %s
             order by created_at desc limit 1
             """,
