@@ -33,11 +33,13 @@ def _command(argv: list[str]) -> list[str]:
     return [executable, *argv[1:]]
 
 
-def _relay(name: str, process: subprocess.Popen[str]) -> None:
+def _relay(name: str, process: subprocess.Popen[bytes]) -> None:
     color = COLORS[name] if sys.stdout.isatty() else ""
     prefix = f"\033[{color}m{name:>7}\033[0m │ " if color else f"{name:>7} │ "
-    for line in process.stdout or []:
-        sys.stdout.write(prefix + line)
+    # Lu en octets puis décodé en UTF-8 : sous Windows, l'encodage de la console (cp1252)
+    # abîmerait sinon les sorties des services.
+    for raw in process.stdout or []:
+        sys.stdout.write(prefix + raw.decode("utf-8", errors="replace"))
         sys.stdout.flush()
 
 
@@ -53,16 +55,13 @@ def main() -> None:
 
     # Un groupe de processus par service : Ctrl+C arrête aussi les processus qu'il lance.
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
-    processes: dict[str, subprocess.Popen[str]] = {}
+    processes: dict[str, subprocess.Popen[bytes]] = {}
     for name in wanted:
         processes[name] = subprocess.Popen(  # noqa: S603 (commandes fixes du projet)
             _command(SERVICES[name]),
             cwd=ROOT,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             creationflags=flags,
             start_new_session=os.name != "nt",
         )
