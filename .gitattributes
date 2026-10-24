@@ -1,0 +1,8 @@
+# Fins de ligne : normalisées dans le dépôt, adaptées au système pour le reste.
+* text=auto
+# Scripts lus par bash (WSL, Git Bash, macOS, Linux) : toujours LF, sinon « \r: command not found ».
+*.sh text eol=lf
+Makefile text eol=lf
+# Scripts Windows : CRLF, comme les attend cmd.exe.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf

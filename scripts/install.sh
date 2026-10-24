@@ -76,7 +76,7 @@ else
   fail "pnpm absent : npm install -g corepack && corepack enable"; missing=1
 fi
 
-for tool in make openssl git; do
+for tool in make git; do
   if command -v "$tool" >/dev/null 2>&1; then ok "$tool"; else
     fail "$tool absent"; missing=1
   fi
@@ -104,46 +104,20 @@ fi
 step "Dépendances Python et JavaScript, fichier .env"
 make setup
 
-# Renseigne une variable de .env seulement si elle est vide ou absente.
-set_env() { # set_env <fichier> <NOM> <valeur>
-  local file="$1" name="$2" value="$3"
-  [ -n "$value" ] || return 0
-  touch "$file"
-  if grep -q "^${name}=." "$file"; then return 0; fi
-  grep -v "^${name}=" "$file" >"$file.tmp" || true
-  printf '%s=%s\n' "$name" "$value" >>"$file.tmp"
-  mv "$file.tmp" "$file"
-  ok "$name renseigné dans ${file#"$ROOT"/}"
-}
-
 # Supabase local --------------------------------------------------------------------------
 
 if $WITH_DB; then
   step "Supabase local (PostgreSQL, Auth, boîte mail de test)"
   pnpm supabase start
-  status="$(pnpm --silent supabase status -o env 2>/dev/null || true)"
-  read_status() { printf '%s\n' "$status" | sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" | head -n1; }
-  anon="$(read_status ANON_KEY)"
-  service="$(read_status SERVICE_ROLE_KEY)"
-  jwt="$(read_status JWT_SECRET)"
-  set_env .env SUPABASE_ANON_KEY "$anon"
-  set_env .env SUPABASE_SERVICE_ROLE_KEY "$service"
-  set_env .env SUPABASE_JWT_SECRET "$jwt"
-  set_env .env NEXT_PUBLIC_SUPABASE_ANON_KEY "$anon"
   # Le premier démarrage applique migrations et données de développement ; ensuite, seules
   # les migrations nouvelles sont appliquées (jamais de remise à zéro : `make db-reset`).
   step "Migrations en attente"
   pnpm supabase migration up
+  step "Clés de Supabase local et variables de l'interface web"
+  uv run python scripts/configure.py --from-supabase
 else
   warn "Supabase non démarré : renseignez DATABASE_URL et les clés Supabase dans .env"
 fi
-
-# Interface web : Next.js lit apps/web/.env.local, pas le .env de la racine.
-step "Variables de l'interface web (apps/web/.env.local)"
-for name in NEXT_PUBLIC_API_URL NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY; do
-  value="$(sed -n "s/^${name}=//p" .env | head -n1)"
-  set_env apps/web/.env.local "$name" "$value"
-done
 
 # Vérification ----------------------------------------------------------------------------
 
@@ -160,7 +134,7 @@ cat <<EOF
 
 ${GREEN}${BOLD}Installation terminée.${RESET}
 
-Lancer tous les services :   make -j4 dev
+Lancer tous les services :   make dev
   API        http://127.0.0.1:8000/docs
   Interface  http://localhost:3000
   Inngest    http://127.0.0.1:8288
