@@ -27,9 +27,11 @@ Python est géré par **uv** (workspace, Python 3.12), JavaScript par **pnpm** (
 ## Installation
 
 ```bash
-make setup        # uv sync + pnpm install + copie de .env.example vers .env
-make db-start     # Supabase local (Docker) ; `pnpm supabase status` affiche les clés à reporter dans .env
+scripts/install.sh   # prérequis, dépendances, .env, Supabase local, apps/web/.env.local
+make -j4 dev         # lance API, worker, Inngest et interface
 ```
+
+Le guide complet est dans [docs/INSTALLATION.md](./docs/INSTALLATION.md) : étapes manuelles, premier parcours, intégrations (GitHub, GitLab, LLM, e-mail, E2B, S3), préproduction et dépannage.
 
 ## Lancer les services
 
