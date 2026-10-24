@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { use } from "react";
+import { use, useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { AppShell, ErrorBox } from "@/components/shell";
+import { button, ensureOk, input, useAction } from "@/components/forms";
+import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { DiffView, Explanation, RiskBadge, Section } from "@/components/widgets";
-import { api, unwrap } from "@/lib/api/client";
+import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { fixStatusLabel, formatDate, formatPercent, methodLabel, statusLabel } from "@/lib/i18n";
 
 export function IncidentView({ params }: { params: Promise<{ incidentId: string }> }) {
@@ -101,10 +102,87 @@ function Incident({ tenantId, incidentId }: { tenantId: string; incidentId: stri
                 )}
               </div>
               <DiffView diff={fix.diff} />
+              <FixFeedback tenantId={tenantId} fix={fix} onSaved={reload} />
             </article>
           ))
         )}
       </Section>
+    </div>
+  );
+}
+
+const JUDGEABLE = new Set(["applied", "rejected", "rolled_back"]);
+
+// Retour humain sur un correctif décidé (F-30) : il réordonne la mémoire et la confiance des
+// règles du catalogue. Un avis négatif demande ce qui n'allait pas.
+function FixFeedback({
+  tenantId,
+  fix,
+  onSaved,
+}: {
+  tenantId: string;
+  fix: Schemas["Fix"];
+  onSaved: () => void;
+}) {
+  const { t, membership } = useApp();
+  const [writing, setWriting] = useState(false);
+  const [comment, setComment] = useState("");
+  const action = useAction();
+  const canJudge = membership?.permissions.includes("fixes:approve") ?? false;
+  if (!canJudge || !JUDGEABLE.has(fix.status)) return null;
+
+  const send = (verdict: "good" | "bad") =>
+    action.run(async () => {
+      ensureOk(
+        await api.PUT("/v1/tenants/{tenant_id}/fixes/{fix_id}/feedback", {
+          params: { path: { tenant_id: tenantId, fix_id: fix.id } },
+          body: { verdict, comment: verdict === "bad" ? comment : null },
+        }),
+      );
+      setWriting(false);
+      setComment("");
+      onSaved();
+    });
+
+  return (
+    <div className="space-y-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-zinc-500">
+          {fix.feedback === "good"
+            ? t.feedbackGood
+            : fix.feedback === "bad"
+              ? t.feedbackBad
+              : t.feedbackAsk}
+        </span>
+        <button type="button" className={button} disabled={action.busy} onClick={() => send("good")}>
+          {t.feedbackGoodButton}
+        </button>
+        <button type="button" className={button} disabled={action.busy} onClick={() => setWriting(true)}>
+          {t.feedbackBadButton}
+        </button>
+      </div>
+      {writing && (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            send("bad");
+          }}
+        >
+          <input
+            className={`${input} min-w-64 flex-1`}
+            required
+            placeholder={t.feedbackWhy}
+            aria-label={t.feedbackWhy}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          <button type="submit" className={button} disabled={action.busy || !comment.trim()}>
+            {t.save}
+          </button>
+        </form>
+      )}
+      {action.error !== null && <ActionError error={action.error} />}
     </div>
   );
 }

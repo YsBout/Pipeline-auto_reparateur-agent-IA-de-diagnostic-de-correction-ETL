@@ -30,6 +30,7 @@ dev = [
     "pytest-asyncio>=1.2",
     "ruff>=0.14",
     "duckdb>=1.4",
+    "types-pyyaml>=6",
 ]
 
 [tool.ruff]

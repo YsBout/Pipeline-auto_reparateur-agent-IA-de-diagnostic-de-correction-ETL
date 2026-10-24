@@ -268,6 +268,84 @@ async def verify_after_run(
     return {"resolved": resolved, "rollbacks": rollbacks}
 
 
+# Retour humain (F-30) -------------------------------------------------------------------
+
+Verdict = Literal["good", "bad"]
+JUDGEABLE = ("applied", "rejected", "rolled_back")
+
+
+async def _sync_memory_feedback(conn: Connection, fix_id: UUID) -> None:
+    """Le souvenir du correctif porte le dernier avis donné ; un « mauvais » l'écarte."""
+    await conn.execute(
+        """
+        update app.incident_memories set feedback = (
+          select verdict from app.fix_feedback where fix_id = %(fix)s
+          order by created_at desc limit 1
+        )
+        where fix ->> 'fix_id' = %(fix_text)s
+        """,
+        {"fix": fix_id, "fix_text": str(fix_id)},
+    )
+
+
+async def record_feedback(
+    db: Database,
+    tenant_id: UUID,
+    user_id: UUID,
+    fix_id: UUID,
+    verdict: Verdict,
+    comment: str | None = None,
+) -> None:
+    """Avis d'un validateur sur un correctif décidé : appliqué, rejeté ou annulé."""
+    if verdict == "bad" and not (comment or "").strip():
+        raise ValidationError("dites ce qui n'allait pas : un commentaire est requis")
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute("select status from app.fixes where id = %s", (fix_id,))
+        fix = await cur.fetchone()
+        if fix is None or fix["status"] not in JUDGEABLE:
+            raise FixNotSubmittedError(fix_id)
+        await conn.execute(
+            """
+            insert into app.fix_feedback (tenant_id, fix_id, actor_id, verdict, comment)
+            values (app.current_tenant_id(), %s, %s, %s, %s)
+            on conflict (tenant_id, fix_id, actor_id) do update
+              set verdict = excluded.verdict, comment = excluded.comment, created_at = now()
+            """,
+            (fix_id, user_id, verdict, (comment or "").strip() or None),
+        )
+        await _sync_memory_feedback(conn, fix_id)
+        await audit.record(
+            conn,
+            Actor(type="user", id=user_id),
+            "fix.feedback",
+            "fix",
+            fix_id,
+            {"verdict": verdict, "comment": comment},
+        )
+
+
+async def rule_track_record(conn: Connection, rule_id: str) -> tuple[int, int]:
+    """(réussites, désaveux) d'une règle du catalogue dans le tenant : correctifs appliqués
+    sans avis négatif, contre correctifs rejetés, annulés ou jugés mauvais."""
+    cur = await conn.execute(
+        """
+        select count(*) filter (where f.status = 'applied' and fb.verdict is distinct from 'bad')
+                 as successes,
+               count(*) filter (where f.status in ('rejected', 'rolled_back')
+                                   or fb.verdict = 'bad') as failures
+        from app.fixes f
+        left join lateral (
+          select verdict from app.fix_feedback x where x.fix_id = f.id
+          order by x.created_at desc limit 1
+        ) fb on true
+        where f.rule_id = %s
+        """,
+        (rule_id,),
+    )
+    row = await cur.fetchone()
+    return (int(row["successes"]), int(row["failures"])) if row else (0, 0)
+
+
 async def _remember(conn: Connection, fix_id: UUID, outcome: memory.Outcome) -> None:
     cur = await conn.execute(
         """
@@ -302,6 +380,7 @@ async def _remember(conn: Connection, fix_id: UUID, outcome: memory.Outcome) -> 
         fix=fix,
         outcome=outcome,
     )
+    await _sync_memory_feedback(conn, fix_id)
 
 
 async def _drop_samples(conn: Connection, incident_id: UUID) -> None:

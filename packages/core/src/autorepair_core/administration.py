@@ -203,6 +203,7 @@ EXPORTED: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("test_reports", ()),
     ("validations", ()),
     ("fix_approvals", ()),
+    ("fix_feedback", ()),
     ("audit_events", ()),
 )
 

@@ -30,6 +30,8 @@ SAME_SUBCATEGORY = 0.6
 SAME_CATEGORY = 0.3
 # En deçà, deux pannes ne se ressemblent pas assez pour que l'une éclaire l'autre.
 MIN_SIMILARITY = 0.8
+# Un souvenir jugé bon par un humain passe devant un souvenir équivalent (F-30).
+GOOD_FEEDBACK_BONUS = 0.05
 EMBEDDING_BATCH = 50
 
 
@@ -42,6 +44,7 @@ class Memory(BaseModel):
     summary: str
     fix: dict[str, Any] | None
     outcome: Outcome
+    feedback: Literal["good", "bad"] | None = None
     created_at: datetime
 
 
@@ -145,10 +148,12 @@ async def recall(
           where m.outcome = 'fixed' and m.feedback is distinct from 'bad'
         )
         select id, incident_id, signature, category, subcategory, summary, fix, outcome,
-               created_at, rule_score, vector_score
+               feedback, created_at, rule_score, vector_score
         from scored
         where rule_score > 0 or vector_score >= %(min_similarity)s
-        order by greatest(rule_score, coalesce(vector_score, 0)) desc, created_at desc
+        order by greatest(rule_score, coalesce(vector_score, 0))
+                   + case when feedback = 'good' then %(bonus)s else 0 end desc,
+                 created_at desc
         limit %(limit)s
         """,
         {
@@ -162,6 +167,7 @@ async def recall(
             "model": embedding_model,
             "vector": _vector(embedding) if embedding is not None else None,
             "min_similarity": MIN_SIMILARITY,
+            "bonus": GOOD_FEEDBACK_BONUS,
             "limit": limit,
         },
     )
@@ -184,6 +190,8 @@ async def recall(
                 if rule_score == SAME_SUBCATEGORY
                 else "category"
             )
+        if row["feedback"] == "good":
+            score = min(1.0, score + GOOD_FEEDBACK_BONUS)
         results.append(
             Recollection(memory=Memory.model_validate(row), score=round(score, 4), match=match)
         )

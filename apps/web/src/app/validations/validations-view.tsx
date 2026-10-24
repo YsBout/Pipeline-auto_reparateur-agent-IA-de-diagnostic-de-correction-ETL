@@ -12,7 +12,16 @@ import { formatDate, formatPercent, riskLabel } from "@/lib/i18n";
 
 type PendingFix = Schemas["PendingFix"];
 type RiskFilter = "low" | "medium" | "high";
-type Risk = { level?: string; files?: string[]; new_files?: string[]; reasons?: string[] };
+type Exposure = { name: string; type?: string | null; owner?: string | null; url?: string | null };
+type Risk = {
+  level?: string;
+  files?: string[];
+  new_files?: string[];
+  reasons?: string[];
+  downstream_models?: string[];
+  exposures?: Exposure[];
+  sample_rows?: { before: number; after: number; quarantine?: number } | null;
+};
 
 type Channel = "web" | "email";
 
@@ -197,6 +206,34 @@ function FixDetail({
           <dd className="font-mono text-xs">{(risk.files ?? []).join(", ") || "—"}</dd>
           <dt className="text-zinc-500">{t.newFiles}</dt>
           <dd className="font-mono text-xs">{(risk.new_files ?? []).join(", ") || "—"}</dd>
+          <dt className="text-zinc-500">{t.downstreamModels}</dt>
+          <dd className="font-mono text-xs">{(risk.downstream_models ?? []).join(", ") || "—"}</dd>
+          <dt className="text-zinc-500">{t.exposures}</dt>
+          <dd className="text-xs">
+            {(risk.exposures ?? []).length === 0
+              ? "—"
+              : (risk.exposures ?? []).map((exposure, index) => (
+                  <span key={exposure.name}>
+                    {index > 0 && ", "}
+                    {exposure.url?.startsWith("https://") ? (
+                      <a className="underline" href={exposure.url} target="_blank" rel="noreferrer">
+                        {exposure.name}
+                      </a>
+                    ) : (
+                      exposure.name
+                    )}
+                    {exposure.owner && ` (${exposure.owner})`}
+                  </span>
+                ))}
+          </dd>
+          {risk.sample_rows && (
+            <>
+              <dt className="text-zinc-500">{t.sampleRows}</dt>
+              <dd className="text-xs">
+                {risk.sample_rows.after}/{risk.sample_rows.before}
+              </dd>
+            </>
+          )}
         </dl>
         {(risk.reasons ?? []).length > 0 && (
           <ul className="list-disc pl-5 text-sm text-amber-800">

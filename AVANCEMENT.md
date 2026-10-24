@@ -16,7 +16,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Indicateur | Valeur |
 | --- | --- |
 | Exigences MVP terminées | 26 / 28 |
-| Exigences « Ensuite » terminées | 2 / 7 |
+| Exigences « Ensuite » terminées | 4 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
 | Clients pilotes | 0 / 3 à 5 |
@@ -73,10 +73,10 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | --- | --- | --- | --- |
 | F-02 | SSO SAML/OIDC, 2FA, SCIM | Ensuite | ⬜ |
 | F-04 | Connecteurs Prefect, Dagster, dbt | Ensuite | ⬜ |
-| F-17 | Estimation du rayon d'impact | Ensuite | 🟨 | Étape 6 : confiance et fichiers touchés ; aval (tables, tableaux de bord) avec la lignée |
+| F-17 | Estimation du rayon d'impact | Ensuite | ✅ | Lu dans le projet dbt quand le dépôt est lu : modèles en aval par les `ref()` (transitifs), exposures dbt qui en dépendent (tableaux de bord, applications, avec propriétaire et lien), lignes de l'échantillon qui ne sortent plus du modèle corrigé. Un usage en aval rend le correctif au moins « moyen » ; 3 usages ou 10 modèles en aval le rendent « élevé », donc soumis à la double validation par défaut. Affiché dans la file de validation et la PR. Lignée d'exécution (OpenLineage) : F-31, plus tard |
 | F-24 | Double validation, « quatre yeux » | Ensuite | ✅ | Politique du tenant : deux validateurs distincts à partir d'un niveau de risque (élevé par défaut, réglable ou désactivable) ; « quatre yeux » : la personne qui a signalé l'incident ne peut pas approuver son correctif. La première approbation est enregistrée et notifiée, la Pull Request n'est fusionnée qu'à la seconde ; un rejet suffit seul. Une fusion faite directement chez l'hébergeur sans les approbations exigées ne peut pas être empêchée : elle est tracée et notifiée comme écart à la politique |
 | F-29 | Réutilisation d'un correctif validé (seuil de similarité) | Ensuite | ✅ | À l'étape 4, après le catalogue et avant le LLM : correctif fusionné et vérifié d'une panne semblable (même signature, ou similarité d'embeddings au-delà du seuil réglable du tenant, 90 % par défaut, désactivable), réappliqué seulement si chaque fichier du dépôt est identique à son état d'avant ; il repasse par la sandbox et la validation humaine, avec une note qui cite le correctif d'origine |
-| F-30 | Retour humain réinjecté dans le classement | Ensuite | ⬜ |
+| F-30 | Retour humain réinjecté dans le classement | Ensuite | ✅ | Avis « bon » ou « mauvais » (motif obligatoire) sur un correctif décidé, un par validateur, depuis le détail de l'incident. Le dernier avis est porté par le souvenir : jugé bon, il passe devant un souvenir équivalent (+5 points de similarité, ce qui compte aussi pour la réutilisation) ; jugé mauvais, il n'est plus proposé. Une règle du catalogue désavouée au moins deux fois dans le tenant, et plus souvent qu'approuvée (rejets, retours arrière, avis négatifs), voit sa confiance réduite de 20 %, avec une note dans le correctif |
 | F-36 | Banc d'injection de pannes côté client | Ensuite | ⬜ |
 | F-10 | Détection du schema drift avant panne | Plus tard | ⬜ |
 | F-31 | Lignée OpenLineage | Plus tard | ⬜ |
@@ -244,3 +244,5 @@ Reste, sans urgence :
 | 24/10/2026 | Fusion dans `main` (PR #22). GitLab (F-06) : connexion par jeton de projet ou de groupe, Merge Requests, décisions depuis l'interface et par webhook ; hébergeur et dépôt réglables par pipeline. |
 | 24/10/2026 | Fusion dans `main` (PR #23). Double validation et politique « quatre yeux » (F-24) : approbations individuelles, fusion à la dernière requise, écart signalé si la fusion se fait chez l'hébergeur. |
 | 24/10/2026 | Réutilisation d'un correctif validé (F-29) : seuil de similarité réglable, réapplication sur fichiers identiques uniquement, origine « mémoire » dans la PR. |
+| 24/10/2026 | Fusion dans `main` (PR #24). Retour humain réinjecté dans le classement (F-30) : avis sur les correctifs décidés, mémoire réordonnée, confiance des règles désavouées réduite. |
+| 24/10/2026 | Rayon d'impact en aval (F-17) : graphe des `ref()` et exposures dbt, lignes de l'échantillon touchées, niveau de risque relevé en conséquence. Dépendance PyYAML déclarée (déjà présente via LiteLLM). |
