@@ -1,0 +1,178 @@
+# Guide d'installation
+
+Ce guide installe le pipeline auto-réparateur sur un poste de développement, puis explique comment brancher les intégrations et préparer un environnement de préproduction. Le cahier des charges impose des données synthétiques en développement et en préproduction : n'y chargez jamais de données clients.
+
+## 1. Vue d'ensemble
+
+| Service | Rôle | Adresse locale |
+| --- | --- | --- |
+| API (`apps/api`) | API REST `/v1`, documentation interactive | http://127.0.0.1:8000/docs |
+| Worker (`apps/worker`) | Étapes de l'agent, tâches planifiées (fonctions Inngest) | http://127.0.0.1:8001 |
+| Inngest (serveur local) | Orchestration durable des étapes, tableau de bord | http://127.0.0.1:8288 |
+| Interface (`apps/web`) | Next.js : validation, incidents, administration, intégrations | http://localhost:3000 |
+| Supabase local | PostgreSQL (RLS, pgvector), Auth | API 54321, base 54322, Studio 54323 |
+| Boîte mail de test | E-mails envoyés en local (liens de connexion) | http://127.0.0.1:54324 |
+
+## 2. Prérequis
+
+| Outil | Version | Installation |
+| --- | --- | --- |
+| uv | 0.9 ou plus (installe Python 3.12) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| Node.js | 22 ou plus | https://nodejs.org |
+| pnpm | 10 | `corepack enable` |
+| Docker | récent, démarré | pour Supabase local uniquement |
+| make, openssl, git | — | paquets du système |
+
+Vérifier sans rien installer :
+
+```bash
+scripts/install.sh --check
+```
+
+## 3. Installation rapide
+
+```bash
+git clone https://github.com/KIRaDV777/Pipeline-auto-r-parateur-agent-IA-de-diagnostic-et-de-correction-d-ETL.git
+cd Pipeline-auto-r-parateur-agent-IA-de-diagnostic-et-de-correction-d-ETL
+scripts/install.sh
+make -j4 dev
+```
+
+Le script :
+
+1. vérifie les prérequis ;
+2. installe les dépendances Python (`uv sync`) et JavaScript (`pnpm install`) ;
+3. crée `.env` depuis `.env.example`, avec une clé maître des secrets et un secret de signature générés localement ;
+4. démarre Supabase local, ce qui applique les migrations et les données de développement au premier démarrage, et reporte ses clés dans `.env` ;
+5. écrit `apps/web/.env.local`, car Next.js ne lit pas le `.env` de la racine ;
+6. vérifie que la configuration se lit.
+
+On peut le relancer sans risque : il ne remplace jamais une valeur déjà renseignée et n'efface jamais la base. Avec un PostgreSQL fourni à part, utiliser `scripts/install.sh --no-db`.
+
+## 4. Installation pas à pas
+
+Pour faire les mêmes étapes à la main :
+
+```bash
+make setup                        # dépendances + .env avec secrets locaux générés
+pnpm supabase start               # Supabase local (Docker)
+pnpm supabase status -o env       # clés à reporter dans .env
+```
+
+Dans `.env`, renseigner `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET` et `NEXT_PUBLIC_SUPABASE_ANON_KEY` (la clé « anon »). Puis créer `apps/web/.env.local` :
+
+```bash
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
+```
+
+Lancer les services, tous ensemble (`make -j4 dev`) ou un par terminal : `make dev-api`, `make dev-worker`, `make dev-inngest`, `make dev-web`.
+
+## 5. Premier parcours
+
+1. Ouvrir http://localhost:3000 et demander un lien de connexion. Le lien arrive dans la boîte mail de test (http://127.0.0.1:54324).
+2. Créer le premier tenant : vous en devenez propriétaire.
+3. Dans **Administration**, inviter les validateurs. Dans **Intégrations**, brancher le dépôt Git (section 6), puis choisir l'hébergeur et le dépôt de chaque pipeline.
+4. Créer un compte de service portant `events:ingest` et sa clé (affichée une seule fois) :
+   `POST /v1/tenants/{id}/service-accounts`, puis `POST /v1/tenants/{id}/service-accounts/{sa}/keys`.
+5. Envoyer un échec de test :
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/events/runs \
+  -H "Authorization: Bearer ark_…" -H 'content-type: application/json' \
+  -d '{"pipeline": {"external_id": "orders_daily", "orchestrator": "dbt"},
+       "run": {"external_id": "essai-1"},
+       "logs": "Database Error in model fct_orders\n  column \"amount_eur\" does not exist"}'
+```
+
+L'incident apparaît dans **Incidents**, avec sa catégorie, sa cause et sa confiance. Une fois le dépôt branché, un correctif testé en sandbox arrive dans **Validation** et en Pull Request.
+
+Sans hébergeur Git, en développement, `DEV_WORKSPACES_DIR` désigne un dossier de dépôts locaux, et le champ `repository` du pipeline en désigne un sous-dossier. L'agent ne modifie jamais ces fichiers : il ne fait que proposer.
+
+## 6. Intégrations
+
+Toutes sont facultatives en développement. Les secrets des clients (jetons, clés LLM, mots de passe des sources) sont saisis dans l'interface et rangés chiffrés au coffre du tenant, jamais dans `.env`.
+
+### GitHub (application installée)
+
+1. Créer une App GitHub avec les permissions **Contents** et **Pull requests** en écriture. Cocher *Request user authorization (OAuth) during installation*. URL de retour : `{APP_URL}/git/github/callback`.
+2. Abonner l'App aux événements **Pull request** et **Installation**, avec l'URL `{API}/v1/webhooks/github` et un secret.
+3. Renseigner dans `.env` : `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` et `GITHUB_WEBHOOK_SECRET`.
+4. Dans **Intégrations**, cliquer sur « Connecter GitHub » et installer l'App sur le seul dépôt du pipeline.
+
+### GitLab (jeton de projet ou de groupe)
+
+1. Dans GitLab, créer un jeton d'accès **de projet ou de groupe** : rôle Developer, portée `api`. Un jeton personnel est refusé.
+2. Dans **Intégrations › GitLab**, saisir l'adresse (gitlab.com ou instance https) et le jeton.
+3. Ajouter au projet ou au groupe le webhook affiché une seule fois : URL `{API}/v1/webhooks/gitlab`, secret fourni, événements **Merge request**.
+
+### Orchestrateur et sources
+
+- **Airflow** : connecteur dans **Intégrations** (URL, API v1 ou v2, mot de passe ou jeton). Les runs sont scrutés toutes les 2 minutes.
+- **Webhook générique** : clé `events:ingest`, comme en section 5.
+- **PostgreSQL en lecture seule** : connecteur, puis affectation comme source du pipeline. Utilisez un rôle sans droit d'écriture ; l'agent impose de toute façon la lecture seule.
+- **Fichiers S3** : connecteur S3 (point d'accès https, compartiment, préfixe), puis affectation comme source. Donnez une clé limitée à la lecture de ce préfixe.
+
+### Modèles de langage (BYOK)
+
+Dans **Intégrations › Profils LLM** : fournisseur, modèle, clé du client, niveau d'envoi des données (métadonnées, masqué ou brut), budgets. Puis routage par tâche : qualification, génération de correctif, explication, embeddings. Sans profil, l'agent reste déterministe (catalogue de règles).
+
+### Notifications
+
+- **E-mail** : `EMAIL_API_KEY` (Resend) et `EMAIL_FROM` dans `.env`. Sans eux, les liens d'invitation sont seulement affichés.
+- **Slack** : URL de webhook entrant dans **Intégrations › Notifications**.
+- **Webhooks sortants** : URL https dans **Intégrations › Webhooks**. Le secret de signature HMAC est affiché une seule fois.
+
+### Sandbox E2B
+
+En développement, la sandbox locale suffit (`SANDBOX_PROVIDER=local`). Pour E2B :
+
+```bash
+e2b template build --name autorepair-sandbox --dockerfile sandbox/e2b.Dockerfile
+```
+
+Puis `SANDBOX_PROVIDER=e2b`, `E2B_API_KEY` et `E2B_TEMPLATE=autorepair-sandbox`.
+
+### Copie WORM du journal d'audit
+
+`AUDIT_ARCHIVE=local` écrit dans `.audit-archive/` en développement. En préproduction, utilisez `AUDIT_ARCHIVE=s3` avec un compartiment créé avec Object Lock (AWS, Scaleway, OVH, MinIO), et renseignez les variables `AUDIT_ARCHIVE_S3_*`. Les objets y sont gardés 5 ans en mode COMPLIANCE.
+
+## 7. Préproduction
+
+1. **Base** : créer un projet Supabase (avec l'extension pgvector), le lier puis appliquer les migrations :
+   ```bash
+   pnpm supabase link --project-ref <ref>
+   pnpm supabase db push
+   ```
+   Donner au rôle applicatif un mot de passe fort, hors du dépôt (`alter role autorepair_app login password '…'`). Le seed de développement n'est pas appliqué.
+2. **Variables** : `APP_ENV=staging`, `DATABASE_URL` (rôle `autorepair_app`, jamais `postgres`), `SUPABASE_URL` et les clés Supabase, `SECRETS_MASTER_KEY` (`openssl rand -base64 32`, gardée dans le gestionnaire de secrets de l'hébergeur), `APP_SIGNING_SECRET`, `APP_URL`, `CORS_ORIGINS`, `SANDBOX_PROVIDER=e2b`.
+3. **Inngest** : `INNGEST_DEV=false`, avec `INNGEST_EVENT_KEY` et `INNGEST_SIGNING_KEY` d'Inngest Cloud. Enregistrer l'URL `{worker}/api/inngest` dans Inngest.
+4. **Services** : déployer l'API (`uvicorn autorepair_api.main:app`) et le worker (`uvicorn autorepair_worker.main:app`) derrière HTTPS. Déployer l'interface, par exemple sur Vercel, avec les trois variables `NEXT_PUBLIC_*`.
+5. **Supabase Auth** : URL du site = `APP_URL`, et URL de redirection `{APP_URL}/auth/callback`.
+6. **Hébergeurs Git** : URL de webhook définitives (`{API}/v1/webhooks/github`, `{API}/v1/webhooks/gitlab`).
+
+**Production** : `APP_ENV=production` refuse volontairement deux choses. D'abord la clé maître locale : il faut un fournisseur KMS du cloud, qui n'est pas encore branché (voir `AVANCEMENT.md`). Ensuite la sandbox locale : E2B est obligatoire. La production attend donc ce fournisseur KMS.
+
+## 8. Contrôles et tests
+
+```bash
+make check        # lint, types et tests, comme la CI ; à faire passer avant chaque commit
+make bench        # banc d'injection de pannes (120 pannes), comparé à la référence
+TEST_ADMIN_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres uv run pytest
+```
+
+Les tests de base de données créent une base jetable et y appliquent les migrations. Sans PostgreSQL disponible, ils sont ignorés en local.
+
+## 9. Dépannage
+
+| Symptôme | Cause probable | Solution |
+| --- | --- | --- |
+| `SECRETS_MASTER_KEY manquante` | `.env` incomplet | `make setup` ou `scripts/install.sh` |
+| Les écrans de l'interface restent en erreur (« Failed to fetch ») | API arrêtée, ou `NEXT_PUBLIC_API_URL` absente de `apps/web/.env.local` | `make dev-api`, vérifier `apps/web/.env.local`, relancer `make dev-web` |
+| Erreur CORS dans le navigateur | Origine de l'interface absente de `CORS_ORIGINS` | ajouter l'origine exacte (schéma, hôte, port) |
+| Le lien de connexion renvoie une erreur de redirection | URL absente des redirections de Supabase Auth | `supabase/config.toml` en local ; réglages Auth du projet en préproduction |
+| 401 sur toutes les routes | Jeton Supabase non vérifiable | `SUPABASE_JWT_SECRET` en local, ou `SUPABASE_URL` joignable (JWKS) |
+| Rien ne se passe après un échec reçu | Worker ou serveur Inngest arrêté | `make dev-worker` et `make dev-inngest` ; voir le tableau de bord Inngest |
+| Port déjà utilisé | Ancien processus | `lsof -i :8000` (ou le port en cause), puis arrêter le processus |
+| Repartir d'une base propre | Données locales à jeter | `make db-reset` (efface la base locale) |

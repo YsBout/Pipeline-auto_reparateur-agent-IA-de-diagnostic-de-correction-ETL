@@ -246,3 +246,4 @@ Reste, sans urgence :
 | 24/10/2026 | Réutilisation d'un correctif validé (F-29) : seuil de similarité réglable, réapplication sur fichiers identiques uniquement, origine « mémoire » dans la PR. |
 | 24/10/2026 | Fusion dans `main` (PR #24). Retour humain réinjecté dans le classement (F-30) : avis sur les correctifs décidés, mémoire réordonnée, confiance des règles désavouées réduite. |
 | 24/10/2026 | Rayon d'impact en aval (F-17) : graphe des `ref()` et exposures dbt, lignes de l'échantillon touchées, niveau de risque relevé en conséquence. Dépendance PyYAML déclarée (déjà présente via LiteLLM). |
+| 24/10/2026 | Fusion dans `main` (PR #25). Script `scripts/install.sh` (prérequis, dépendances, `.env`, Supabase local, `apps/web/.env.local`, relançable sans risque) et guide `docs/INSTALLATION.md` (premier parcours, intégrations, préproduction, dépannage). Redirections de Supabase Auth locales vers `/auth/callback`. |
