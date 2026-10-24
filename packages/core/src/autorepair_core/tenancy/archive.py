@@ -8,7 +8,6 @@ possible (S3 Object Lock en mode COMPLIANCE, compatible AWS, Scaleway, OVH, MinI
 
 import base64
 import hashlib
-import hmac
 import itertools
 import json
 import os
@@ -16,12 +15,12 @@ import stat
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import quote, urlsplit
 from uuid import UUID
 
 import httpx
 from pydantic import BaseModel
 
+from autorepair_core.aws import object_path, s3_request
 from autorepair_core.config import Settings
 from autorepair_core.db import Database, fetch_one
 
@@ -64,57 +63,6 @@ class LocalArchive:
         path.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
 
 
-def _hmac(key: bytes, message: str) -> bytes:
-    return hmac.new(key, message.encode(), hashlib.sha256).digest()
-
-
-def sigv4_authorization(
-    *,
-    method: str,
-    host: str,
-    path: str,
-    headers: dict[str, str],
-    payload_sha256: str,
-    access_key: str,
-    secret_key: str,
-    region: str,
-    when: datetime,
-    query: str = "",
-) -> str:
-    """En-tête `Authorization` AWS Signature V4 (service s3). `headers` doit contenir tous les
-    en-têtes signés sauf `host`, déjà fourni."""
-    date = when.strftime("%Y%m%d")
-    signed = {"host": host, **{k.lower(): v.strip() for k, v in headers.items()}}
-    names = sorted(signed)
-    canonical = "\n".join(
-        [
-            method,
-            path,
-            query,
-            "".join(f"{name}:{signed[name]}\n" for name in names),
-            ";".join(names),
-            payload_sha256,
-        ]
-    )
-    scope = f"{date}/{region}/s3/aws4_request"
-    to_sign = "\n".join(
-        [
-            "AWS4-HMAC-SHA256",
-            when.strftime("%Y%m%dT%H%M%SZ"),
-            scope,
-            hashlib.sha256(canonical.encode()).hexdigest(),
-        ]
-    )
-    key = _hmac(f"AWS4{secret_key}".encode(), date)
-    for part in (region, "s3", "aws4_request"):
-        key = _hmac(key, part)
-    signature = hmac.new(key, to_sign.encode(), hashlib.sha256).hexdigest()
-    return (
-        f"AWS4-HMAC-SHA256 Credential={access_key}/{scope}, "
-        f"SignedHeaders={';'.join(names)}, Signature={signature}"
-    )
-
-
 class S3ObjectLockArchive:
     """Stockage S3 compatible, compartiment créé avec Object Lock. Chaque objet est déposé en
     mode COMPLIANCE : personne, administrateur du compte compris, ne peut le modifier ni le
@@ -142,32 +90,20 @@ class S3ObjectLockArchive:
     async def _send(
         self, method: str, key: str, data: bytes, headers: dict[str, str]
     ) -> httpx.Response:
-        now = datetime.now(UTC)
-        path = f"/{quote(self._bucket)}/{quote(key)}"
-        payload_sha256 = hashlib.sha256(data).hexdigest()
-        headers = {
-            **headers,
-            "x-amz-content-sha256": payload_sha256,
-            "x-amz-date": now.strftime("%Y%m%dT%H%M%SZ"),
-        }
-        headers["authorization"] = sigv4_authorization(
-            method=method,
-            host=urlsplit(self._endpoint).netloc,
-            path=path,
-            headers=headers,
-            payload_sha256=payload_sha256,
-            access_key=self._access_key,
-            secret_key=self._secret_key,
-            region=self._region,
-            when=now,
-        )
-        async with httpx.AsyncClient(transport=self._transport, timeout=60) as http:
-            try:
-                return await http.request(
-                    method, f"{self._endpoint}{path}", content=data or None, headers=headers
-                )
-            except httpx.HTTPError as exc:
-                raise ArchiveError(f"stockage injoignable : {type(exc).__name__}") from exc
+        try:
+            return await s3_request(
+                endpoint=self._endpoint,
+                region=self._region,
+                access_key=self._access_key,
+                secret_key=self._secret_key,
+                method=method,
+                path=object_path(self._bucket, key),
+                data=data,
+                headers=headers,
+                transport=self._transport,
+            )
+        except httpx.HTTPError as exc:
+            raise ArchiveError(f"stockage injoignable : {type(exc).__name__}") from exc
 
     async def put(self, key: str, data: bytes, retain_until: datetime) -> None:
         response = await self._send(

@@ -51,6 +51,13 @@ class Completion:
     cost: float
 
 
+@dataclass(frozen=True)
+class Embeddings:
+    vectors: list[list[float]]
+    prompt_tokens: int
+    cost: float
+
+
 class LLMClient(Protocol):
     async def complete(
         self,
@@ -59,6 +66,10 @@ class LLMClient(Protocol):
         messages: list[dict[str, str]],
         schema: dict[str, Any],
     ) -> Completion: ...
+
+    async def embed(
+        self, profile: Profile, api_key: str | None, texts: list[str]
+    ) -> Embeddings: ...
 
 
 class LiteLLMClient:
@@ -101,6 +112,30 @@ class LiteLLMClient:
             cost=cost,
         )
 
+    async def embed(self, profile: Profile, api_key: str | None, texts: list[str]) -> Embeddings:
+        import litellm
+
+        litellm.telemetry = False
+        litellm.suppress_debug_info = True
+        response = await litellm.aembedding(
+            model=f"{_PREFIXES[profile.provider]}/{profile.model}",
+            input=texts,
+            api_key=api_key,
+            api_base=profile.base_url,
+            timeout=profile.timeout_seconds,
+            num_retries=profile.max_retries,
+        )
+        try:
+            cost = float(litellm.completion_cost(completion_response=response))
+        except Exception:
+            cost = 0.0
+        usage = getattr(response, "usage", None)
+        return Embeddings(
+            vectors=[[float(v) for v in item["embedding"]] for item in response.data],
+            prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
+            cost=cost,
+        )
+
 
 def frame_untrusted(payload: dict[str, Any]) -> str:
     """Contenu non fiable encadré ; une balise fermante glissée dans les données est neutralisée."""
@@ -113,6 +148,20 @@ class LLMResult[T: BaseModel](BaseModel):
     value: T
     profile_id: UUID
     call_id: UUID
+
+
+class EmbeddingResult(BaseModel):
+    vectors: list[list[float]]
+    # Fournisseur et modèle : un vecteur ne se compare qu'à ceux du même modèle.
+    model: str
+    profile_id: UUID
+
+
+def embedding_model(profile: Profile) -> str:
+    return f"{profile.provider}/{profile.model}"
+
+
+MAX_EMBEDDING_INPUTS = 100
 
 
 class Gateway:
@@ -177,6 +226,61 @@ class Gateway:
                 await self._warn_budget(conn, profile)
             if value is not None:
                 return LLMResult[T](value=value, profile_id=profile.id, call_id=call_id)
+        return None
+
+    async def embed(
+        self,
+        tenant_id: UUID,
+        texts: Callable[[PrivacyLevel], list[str]],
+        *,
+        incident_id: UUID | None = None,
+    ) -> EmbeddingResult | None:
+        """Vecteurs du premier profil « embeddings » qui aboutit, ou None. Les textes sont
+        préparés au niveau d'envoi du profil, comme pour les autres tâches."""
+        async with self._db.tenant(tenant_id) as conn:
+            chain = await chain_for(conn, "embeddings")
+        for profile in chain:
+            async with self._db.tenant(tenant_id) as conn:
+                refusal = await self._refusal(conn, profile)
+                if refusal is not None:
+                    await self._log(conn, profile, "embeddings", incident_id, status=refusal)
+                    continue
+            inputs = texts(profile.privacy_level)[:MAX_EMBEDDING_INPUTS]
+            if not inputs:
+                return None
+            try:
+                api_key = (
+                    await self._secrets.get(tenant_id, secret_name(profile.id))
+                    if profile.has_secret
+                    else None
+                )
+            except SecretNotFoundError:
+                api_key = None
+            started = time.perf_counter()
+            try:
+                result = await self._client.embed(profile, api_key, inputs)
+            except Exception as exc:
+                async with self._db.tenant(tenant_id) as conn:
+                    await self._log(
+                        conn, profile, "embeddings", incident_id, status="error",
+                        latency=started, error=type(exc).__name__,
+                    )  # fmt: skip
+                continue
+            dimensions = {len(v) for v in result.vectors}
+            valid = (
+                len(result.vectors) == len(inputs) and len(dimensions) == 1 and 0 not in dimensions
+            )
+            async with self._db.tenant(tenant_id) as conn:
+                await self._log(
+                    conn, profile, "embeddings", incident_id,
+                    status="ok" if valid else "invalid_output", latency=started,
+                    completion=Completion("", result.prompt_tokens, 0, result.cost),
+                )  # fmt: skip
+                await self._warn_budget(conn, profile)
+            if valid:
+                return EmbeddingResult(
+                    vectors=result.vectors, model=embedding_model(profile), profile_id=profile.id
+                )
         return None
 
     async def _refusal(self, conn: Connection, profile: Profile) -> str | None:

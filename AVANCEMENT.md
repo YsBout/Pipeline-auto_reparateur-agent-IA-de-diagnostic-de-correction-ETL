@@ -15,7 +15,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 24 / 28 |
+| Exigences MVP terminées | 26 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
@@ -42,7 +42,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
-| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | 🟨 | PostgreSQL : lecture seule imposée, délai et lignes plafonnés, tables vérifiées ; l'agent lit les tables du modèle si aucun échantillon n'est reçu. Fichiers : tables et octets bruts reçus par le webhook (`files`, 5 fichiers de 1 Mo au plus, supprimés à la clôture). Reste : stockage de fichiers (S3, SFTP) |
+| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ✅ | PostgreSQL : lecture seule imposée, délai et lignes plafonnés, tables vérifiées ; l'agent lit les tables du modèle si aucun échantillon n'est reçu. Fichiers : octets bruts reçus par le webhook (`files`, 5 fichiers de 1 Mo au plus, supprimés à la clôture), ou lus dans un stockage compatible S3 rattaché au pipeline : fichiers cités par l'échec (URL `s3://` ou nom de fichier de données dans la trace et les logs), sous le préfixe configuré uniquement, GET seuls, premier mégaoctet lu en flux même si le serveur ignore `Range`, sonde de santé par listage. SFTP non traité (à confirmer selon les clients pilotes) |
 | F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
 | F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
 | F-11 | Diagnostic | Classification dans la taxonomie | ✅ | Règles déterministes ; repli LLM contraint à la taxonomie pour les cas inconnus |
@@ -60,7 +60,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ✅ | Fusion, relance du DAG (Airflow), vérification par le run, PR de retour arrière si le même échec revient, mémoire alimentée, échantillons supprimés |
 | F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
-| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Reste : embeddings (couche LLM) |
+| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | ✅ | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Embeddings par le profil affecté à la tâche « embeddings » : vecteurs calculés en tâche de fond (`embed-memories`, toutes les 15 min), jamais pendant une décision ; texte préparé au niveau d'envoi du profil (métadonnées : erreur normalisée seule) ; réindexation quand le modèle change ; à l'étape 3, similarité cosinus limitée au même modèle et à 0,8 au moins, en plus des rapprochements déterministes |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ✅ | Tirées du journal d'audit (aucun doublon, pas d'historique à la création) ; e-mail (Resend) et Slack (webhook au coffre) ; gravité, pipelines suivis, lien vers la PR ou l'incident |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | ✅ | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé) ; copie horaire par lots vers un stockage S3 en Object Lock COMPLIANCE pour 5 ans (signature SigV4 vérifiée sur le vecteur officiel AWS), reprise de la chaîne vérifiée à chaque lot, registre des copies conservé même après effacement du tenant |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ✅ | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. écran d'accueil |
@@ -239,3 +239,5 @@ Reste, sans urgence :
 | 24/10/2026 | Fusion dans `main` (PR #19). Revue des couches livrées : trois défauts corrigés (panne réseau des envois, reprise de la copie WORM, invitation expirée retenant un rôle). |
 | 24/10/2026 | Revue fusionnée (PR #20). Filtrage des valeurs aberrantes (F-14) : quarantaine des lignes hors des limites du type cible. Banc : 81,7 % de réparations (73,3 % avant), valeurs 100 %, toujours 0 % de fausses corrections. |
 | 24/10/2026 | Explication du diagnostic par le LLM (F-13) : reformulation en langage clair, citations vérifiées contre les données transmises, affichée dans l'interface et la PR. |
+| 24/10/2026 | Fusion dans `main` (PR #21). Embeddings de la mémoire d'incidents (F-28) : passerelle LLM (`embed`), vectorisation et réindexation en tâche de fond, recherche par similarité à l'étape 3. |
+| 24/10/2026 | Source de fichiers sur stockage S3 en lecture seule (F-07) : fichiers cités par l'échec lus sous le préfixe, rattachés au run, testés en sandbox. Signature SigV4 partagée avec la copie WORM du journal. |

@@ -60,7 +60,7 @@ export function Connectors({ tenantId }: { tenantId: string }) {
   if (!data) return <p className="text-zinc-500">{t.loading}</p>;
   const [connectors, pipelines] = data;
   const airflow = connectors.filter((c) => c.kind === "airflow");
-  const sources = connectors.filter((c) => c.kind === "postgres");
+  const sources = connectors.filter((c) => c.kind === "postgres" || c.kind === "s3");
 
   const assign = (pipelineId: string, slot: "connector" | "source", connectorId: string) =>
     action.run(async () => {
@@ -202,14 +202,22 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
           ["auth", t.authMode, "basic"],
           ["username", t.username, ""],
         ]
-      : [
-          ["host", t.host, "db.exemple.fr"],
-          ["port", t.port, "5432"],
-          ["database", t.database, ""],
-          ["user", t.username, ""],
-          ["sslmode", "SSL", "require"],
-          ["default_schema", t.defaultSchema, "public"],
-        ];
+      : kind === "s3"
+        ? [
+            ["endpoint", t.s3Endpoint, "https://s3.fr-par.scw.cloud"],
+            ["bucket", t.s3Bucket, ""],
+            ["region", t.s3Region, "fr-par"],
+            ["prefix", t.s3Prefix, "exports/"],
+            ["access_key_id", t.s3AccessKey, ""],
+          ]
+        : [
+            ["host", t.host, "db.exemple.fr"],
+            ["port", t.port, "5432"],
+            ["database", t.database, ""],
+            ["user", t.username, ""],
+            ["sslmode", "SSL", "require"],
+            ["default_schema", t.defaultSchema, "public"],
+          ];
   return (
     <form
       className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800"
@@ -247,6 +255,7 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
           >
             <option value="airflow">{"Airflow"}</option>
             <option value="postgres">{`PostgreSQL (${t.readOnlySource})`}</option>
+            <option value="s3">{`${t.s3Files} (${t.readOnlySource})`}</option>
           </select>
         </Field>
         <Field label={t.tenantName}>
@@ -262,7 +271,9 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
             />
           </Field>
         ))}
-        <Field label={kind === "airflow" ? t.secretAirflow : t.password}>
+        <Field
+          label={kind === "airflow" ? t.secretAirflow : kind === "s3" ? t.s3SecretKey : t.password}
+        >
           <input
             className={`${input} w-full`}
             type="password"
@@ -273,6 +284,7 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
         </Field>
       </div>
       <p className="text-xs text-zinc-500">{t.secretHelp}</p>
+      {kind === "s3" && <p className="text-xs text-zinc-500">{t.s3Help}</p>}
       <button type="submit" className={primary} disabled={action.busy}>
         {t.create}
       </button>

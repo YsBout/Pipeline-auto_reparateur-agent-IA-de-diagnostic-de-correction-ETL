@@ -7,7 +7,7 @@ from uuid import UUID
 import inngest
 
 from autorepair_core import administration, metrics
-from autorepair_core.agent import diagnosis, repair, submit, verify
+from autorepair_core.agent import diagnosis, memory, repair, submit, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.airflow import AirflowError
 from autorepair_core.detection.models import IngestResult
@@ -56,7 +56,10 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         return result.model_dump(mode="json")
 
     async def recall() -> dict[str, Any]:
-        result = await repair.recall_step(state.get().db, tenant_id, incident_id)
+        resources = state.get()
+        result = await repair.recall_step(
+            resources.db, tenant_id, incident_id, gateway=resources.gateway
+        )
         return result.model_dump(mode="json")
 
     def fix(attempt: int) -> Callable[[], Awaitable[dict[str, Any]]]:
@@ -71,9 +74,17 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
                     resources.db, secrets, tenant_id, pipeline_id, tables
                 )
 
+            async def file_reader(pipeline_id: UUID, text: str) -> dict[str, bytes]:
+                if secrets is None:
+                    return {}
+                return await connectors.fetch_files(
+                    resources.db, secrets, tenant_id, pipeline_id, text
+                )
+
             result = await repair.fix_step(
                 resources.db, tenant_id, incident_id, resources.workspaces,
                 gateway=resources.gateway, attempt=attempt, sampler=sampler,
+                file_reader=file_reader,
             )  # fmt: skip
             return result.model_dump(mode="json", exclude={"fix": {"diff"}})
 
@@ -315,6 +326,30 @@ async def archive_audit_log(ctx: inngest.Context) -> dict[str, int]:
 
 
 @inngest_client.create_function(
+    fn_id="embed-memories",
+    trigger=inngest.TriggerCron(cron="*/15 * * * *"),
+    concurrency=[inngest.Concurrency(limit=1)],
+)
+async def embed_memories(ctx: inngest.Context) -> dict[str, int]:
+    """Vecteurs de la mémoire d'incidents (F-28) : souvenirs nouveaux, ou réindexés après un
+    changement de modèle d'embeddings."""
+
+    async def embed() -> dict[str, int]:
+        resources = state.get()
+        if resources.gateway is None:
+            return {"tenants": 0, "vectorises": 0}
+        tenants = await memory.tenants_with_embeddings(resources.db)
+        done = 0
+        for tenant_id in tenants:
+            done += (await memory.embed_memories(resources.db, resources.gateway, tenant_id))[
+                "vectorises"
+            ]
+        return {"tenants": len(tenants), "vectorises": done}
+
+    return await ctx.step.run("vectoriser", embed)
+
+
+@inngest_client.create_function(
     fn_id="resume-stalled-incidents",
     trigger=inngest.TriggerCron(cron="*/5 * * * *"),
 )
@@ -350,5 +385,6 @@ functions = [
     purge_expired_data,
     erase_deleted_tenants,
     archive_audit_log,
+    embed_memories,
     resume_stalled_incidents,
 ]

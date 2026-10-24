@@ -16,7 +16,6 @@ from pydantic import BaseModel
 from autorepair_core.administration import policy_for
 from autorepair_core.agent import memory
 from autorepair_core.db import Connection, Database
-from autorepair_core.detection.extract import normalize_message
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
@@ -179,7 +178,7 @@ async def _remember(conn: Connection, fix_id: UUID, outcome: memory.Outcome) -> 
         "parameters": row["parameters"],
     }
     # Résumé nettoyé : erreur sans ses valeurs variables, et cause. Aucune donnée brute.
-    summary = f"{normalize_message(row['error_message'])[:500]} — {row['cause'] or ''}".strip(" —")
+    summary = memory.summarize(row["error_message"], row["cause"])
     await memory.remember(
         conn,
         incident_id=row["incident_id"],

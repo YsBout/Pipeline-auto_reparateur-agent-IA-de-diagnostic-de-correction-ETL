@@ -2,7 +2,11 @@
 
 Sans modèle d'embeddings, la recherche est déterministe : même signature, puis même
 sous-catégorie, puis même catégorie. Avec un vecteur, la similarité cosinus s'y ajoute,
-limitée aux souvenirs produits par le même modèle.
+limitée aux souvenirs produits par le même modèle et au-delà d'un seuil.
+
+Les vecteurs des souvenirs sont calculés en tâche de fond (`embed_memories`), jamais pendant
+une décision : la clôture d'un incident ne dépend pas d'un appel au fournisseur. Un changement
+de modèle déclenche la réindexation des souvenirs, au même rythme.
 """
 
 from datetime import datetime
@@ -12,7 +16,11 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from autorepair_core.db import Connection, fetch_one
+from autorepair_core.db import Connection, Database, fetch_one
+from autorepair_core.detection.extract import normalize_message
+from autorepair_core.llm.gateway import Gateway, embedding_model
+from autorepair_core.llm.profiles import chain_for
+from autorepair_core.privacy.masking import Masker, PrivacyLevel
 
 Outcome = Literal["fixed", "rejected", "failed"]
 
@@ -20,6 +28,9 @@ Outcome = Literal["fixed", "rejected", "failed"]
 SAME_SIGNATURE = 1.0
 SAME_SUBCATEGORY = 0.6
 SAME_CATEGORY = 0.3
+# En deçà, deux pannes ne se ressemblent pas assez pour que l'une éclaire l'autre.
+MIN_SIMILARITY = 0.8
+EMBEDDING_BATCH = 50
 
 
 class Memory(BaseModel):
@@ -38,6 +49,24 @@ class Recollection(BaseModel):
     memory: Memory
     score: float
     match: Literal["signature", "subcategory", "category", "embedding"]
+
+
+def summarize(error_message: str, cause: str | None) -> str:
+    """Résumé nettoyé d'un incident : erreur sans ses valeurs variables, et cause."""
+    return f"{normalize_message(error_message)[:500]} — {cause or ''}".strip(" —")
+
+
+def embedding_text(
+    level: PrivacyLevel, category: str, subcategory: str | None, summary: str
+) -> str:
+    """Texte vectorisé, au niveau d'envoi du profil (F-12). Le même pour un souvenir et pour
+    l'incident qu'on lui compare : leurs vecteurs restent comparables."""
+    head = f"{category}/{subcategory or '-'}"
+    if level == "metadata":
+        # Erreur normalisée seule : la cause peut citer une valeur du client.
+        return f"{head} : {summary.split(' — ')[0]}"
+    masker = Masker()
+    return f"{head} : {masker.secrets(summary) if level == 'raw' else masker.text(summary)}"
 
 
 def _vector(values: list[float]) -> str:
@@ -118,7 +147,7 @@ async def recall(
         select id, incident_id, signature, category, subcategory, summary, fix, outcome,
                created_at, rule_score, vector_score
         from scored
-        where rule_score > 0 or vector_score is not null
+        where rule_score > 0 or vector_score >= %(min_similarity)s
         order by greatest(rule_score, coalesce(vector_score, 0)) desc, created_at desc
         limit %(limit)s
         """,
@@ -132,6 +161,7 @@ async def recall(
             "use_vector": use_vector,
             "model": embedding_model,
             "vector": _vector(embedding) if embedding is not None else None,
+            "min_similarity": MIN_SIMILARITY,
             "limit": limit,
         },
     )
@@ -139,7 +169,11 @@ async def recall(
     for row in await cur.fetchall():
         rule_score = float(row.pop("rule_score"))
         vector_score = row.pop("vector_score")
-        if vector_score is not None and float(vector_score) > rule_score:
+        if (
+            vector_score is not None
+            and float(vector_score) >= MIN_SIMILARITY
+            and float(vector_score) > rule_score
+        ):
             score, match = float(vector_score), "embedding"
         else:
             score = rule_score
@@ -154,3 +188,46 @@ async def recall(
             Recollection(memory=Memory.model_validate(row), score=round(score, 4), match=match)
         )
     return results
+
+
+async def embed_memories(db: Database, gateway: Gateway, tenant_id: UUID) -> dict[str, int]:
+    """Calcule les vecteurs manquants, ou produits par un modèle qui n'est plus dans la chaîne
+    du tenant (réindexation). Un lot par passage ; la tâche planifiée reprend la suite."""
+    async with db.tenant(tenant_id) as conn:
+        chain = await chain_for(conn, "embeddings")
+        if not chain:
+            return {"vectorises": 0}
+        cur = await conn.execute(
+            """
+            select id, category, subcategory, summary from app.incident_memories
+            where embedding_model is null or embedding_model <> all(%s)
+            order by created_at desc
+            limit %s
+            """,
+            ([embedding_model(p) for p in chain], EMBEDDING_BATCH),
+        )
+        rows = await cur.fetchall()
+    if not rows:
+        return {"vectorises": 0}
+    result = await gateway.embed(
+        tenant_id,
+        lambda level: [
+            embedding_text(level, r["category"], r["subcategory"], r["summary"]) for r in rows
+        ],
+    )
+    if result is None:
+        return {"vectorises": 0}
+    async with db.tenant(tenant_id) as conn:
+        for row, vector in zip(rows, result.vectors, strict=True):
+            await conn.execute(
+                "update app.incident_memories set embedding = %s::extensions.vector, "
+                "embedding_model = %s where id = %s",
+                (_vector(vector), result.model, row["id"]),
+            )
+    return {"vectorises": len(rows)}
+
+
+async def tenants_with_embeddings(db: Database, limit: int = 500) -> list[UUID]:
+    async with db.anonymous() as conn:
+        cur = await conn.execute("select tenant_id from app.tenants_with_embeddings(%s)", (limit,))
+        return [row["tenant_id"] for row in await cur.fetchall()]

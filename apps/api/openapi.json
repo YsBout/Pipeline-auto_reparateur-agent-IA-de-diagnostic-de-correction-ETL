@@ -4290,7 +4290,8 @@
             "type": "string",
             "enum": [
               "airflow",
-              "postgres"
+              "postgres",
+              "s3"
             ],
             "title": "Kind"
           },
@@ -4365,7 +4366,8 @@
             "type": "string",
             "enum": [
               "airflow",
-              "postgres"
+              "postgres",
+              "s3"
             ],
             "title": "Kind"
           },
