@@ -997,6 +997,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/fixes/{fix_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give Feedback
+         * @description Avis sur un correctif décidé (F-30) : bon, ou mauvais avec un commentaire. Il réordonne
+         *     la mémoire d'incidents et la confiance des règles du catalogue dans le tenant.
+         */
+        put: operations["give_feedback_v1_tenants__tenant_id__fixes__fix_id__feedback_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/webhooks/events": {
         parameters: {
             query?: never;
@@ -1596,6 +1617,16 @@ export interface components {
             /** Traceback */
             traceback?: string | null;
         };
+        /** Feedback */
+        Feedback: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "good" | "bad";
+            /** Comment */
+            comment?: string | null;
+        };
         /** FileSample */
         FileSample: {
             /**
@@ -1653,6 +1684,8 @@ export interface components {
             pr_url: string | null;
             /** Revert Pr Url */
             revert_pr_url: string | null;
+            /** Feedback */
+            feedback?: ("good" | "bad") | null;
             /**
              * Created At
              * Format: date-time
@@ -4482,6 +4515,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ValidationQueue"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    give_feedback_v1_tenants__tenant_id__fixes__fix_id__feedback_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                fix_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Feedback"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -1,7 +1,8 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import BaseModel, Field
 
 from autorepair_api.deps import DbDep, IdentityDep, require
 from autorepair_core import validation
@@ -11,6 +12,12 @@ from autorepair_core.tenancy.permissions import Permission
 router = APIRouter(prefix="/tenants/{tenant_id}", tags=["validation"])
 
 ReadIncidents = Annotated[TenantMembership, Depends(require(Permission.INCIDENTS_READ))]
+ApproveFixes = Annotated[TenantMembership, Depends(require(Permission.FIXES_APPROVE))]
+
+
+class Feedback(BaseModel):
+    verdict: validation.Verdict
+    comment: str | None = Field(default=None, max_length=2000)
 
 
 @router.get("/validations/pending")
@@ -34,3 +41,25 @@ async def list_pending_validations(
         risk=risk,
         limit=limit,
     )
+
+
+@router.put("/fixes/{fix_id}/feedback", status_code=status.HTTP_204_NO_CONTENT)
+async def give_feedback(
+    tenant_id: UUID,
+    fix_id: UUID,
+    body: Feedback,
+    membership: ApproveFixes,
+    identity: IdentityDep,
+    db: DbDep,
+) -> Response:
+    """Avis sur un correctif décidé (F-30) : bon, ou mauvais avec un commentaire. Il réordonne
+    la mémoire d'incidents et la confiance des règles du catalogue dans le tenant."""
+    try:
+        await validation.record_feedback(
+            db, tenant_id, identity.user_id, fix_id, body.verdict, body.comment
+        )
+    except validation.FixNotSubmittedError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "correctif pas encore décidé") from exc
+    except validation.ValidationError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

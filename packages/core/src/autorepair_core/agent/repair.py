@@ -1,6 +1,7 @@
 """Étapes 3 (chercher en mémoire) et 4 (corriger) de l'agent, appliquées à un incident."""
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any, Literal
 from uuid import UUID
 
@@ -28,6 +29,7 @@ from autorepair_core.sandbox.samples import (
     store_incident_samples,
 )
 from autorepair_core.tenancy import audit
+from autorepair_core.validation import rule_track_record
 
 FixOutcome = Literal[
     "proposed",
@@ -191,6 +193,9 @@ async def fix_step(
         proposal = await _reuse(
             db, tenant_id, found.recollections, workspace, policy.reuse_min_similarity
         )
+    if proposal is not None and proposal.rule_id:
+        async with db.tenant(tenant_id) as conn:
+            proposal = await _weigh_by_track_record(conn, proposal, proposal.rule_id)
     if proposal is None:
         if gateway is None:
             if attempt > 1:
@@ -232,6 +237,31 @@ async def _feedback(conn: Connection, fix_id: UUID, summary: str) -> list[str]:
         if report["error"]:
             lines.append(report["error"])
     return lines
+
+
+# En dessous, une règle n'a pas assez servi dans le tenant pour que ses désaveux comptent.
+MIN_TRACK_RECORD = 2
+DISOWNED_RULE_FACTOR = 0.8
+
+
+async def _weigh_by_track_record(
+    conn: Connection, proposal: FixProposal, rule_id: str
+) -> FixProposal:
+    """Retour humain réinjecté (F-30) : une règle plus souvent désavouée (rejet, retour
+    arrière, avis négatif) qu'approuvée dans ce tenant voit sa confiance baisser, ce qui peut
+    faire jouer la politique de seuil du tenant et la double validation."""
+    successes, failures = await rule_track_record(conn, rule_id)
+    if failures < MIN_TRACK_RECORD or failures <= successes:
+        return proposal
+    return replace(
+        proposal,
+        confidence=round(proposal.confidence * DISOWNED_RULE_FACTOR, 3),
+        notes=(
+            *proposal.notes,
+            f"Confiance réduite : dans ce tenant, la règle {rule_id} a été désavouée "
+            f"{failures} fois pour {successes} correctif(s) approuvé(s).",
+        ),
+    )
 
 
 def _origin(proposal: FixProposal) -> Origin:

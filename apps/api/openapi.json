@@ -3465,6 +3465,68 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/fixes/{fix_id}/feedback": {
+      "put": {
+        "tags": [
+          "validation"
+        ],
+        "summary": "Give Feedback",
+        "description": "Avis sur un correctif décidé (F-30) : bon, ou mauvais avec un commentaire. Il réordonne\nla mémoire d'incidents et la confiance des règles du catalogue dans le tenant.",
+        "operationId": "give_feedback_v1_tenants__tenant_id__fixes__fix_id__feedback_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "fix_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fix Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Feedback"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/webhooks/events": {
       "get": {
         "tags": [
@@ -5203,6 +5265,35 @@
         "type": "object",
         "title": "ErrorDetails"
       },
+      "Feedback": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "good",
+              "bad"
+            ],
+            "title": "Verdict"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict"
+        ],
+        "title": "Feedback"
+      },
       "FileSample": {
         "properties": {
           "content": {
@@ -5341,6 +5432,21 @@
               }
             ],
             "title": "Revert Pr Url"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "good",
+                  "bad"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedback"
           },
           "created_at": {
             "type": "string",

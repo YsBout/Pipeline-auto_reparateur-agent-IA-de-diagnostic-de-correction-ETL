@@ -33,3 +33,17 @@ def test_queue_access_follows_permissions(client: TestClient, make_token: TokenF
 
     stranger, _, _ = make_token()
     assert client.get(url, headers=auth(stranger)).status_code == 404
+
+
+def test_feedback_requires_fixes_approve_and_a_decided_fix(
+    client: TestClient, make_token: TokenFactory
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    url = f"/v1/tenants/{tenant_id}/fixes/00000000-0000-0000-0000-000000000000/feedback"
+    reader, _, reader_email = make_token()
+    _join(client, owner, tenant_id, reader, reader_email, "reader")
+
+    assert client.put(url, json={"verdict": "good"}, headers=auth(reader)).status_code == 403
+    assert client.put(url, json={"verdict": "good"}, headers=auth(owner)).status_code == 409
+    assert client.put(url, json={"verdict": "moyen"}, headers=auth(owner)).status_code == 422
