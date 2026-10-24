@@ -1,5 +1,6 @@
 """Rôles personnalisés (F-01) : jamais plus puissants que leur auteur ni que le propriétaire."""
 
+import psycopg
 import pytest
 from core_factories import make_tenant, make_user
 
@@ -82,3 +83,23 @@ async def test_no_escalation_through_custom_roles(db: Database) -> None:
         await service.update_role(db, tid, validator.id, "lecture_audit", name="Pris")
     with pytest.raises(RoleEscalationError):
         await service.delete_role(db, tid, validator.id, "lecture_audit")
+
+
+async def test_only_a_live_invitation_keeps_a_role(db: Database, admin_url: str) -> None:
+    created = await make_tenant(db)
+    tid, owner = created.tenant.id, created.owner.id
+    await service.create_role(db, tid, owner, "astreinte", "Astreinte", READ)
+    invitation, _ = await service.create_invitation(
+        db, tid, owner, "invite@example.com", "astreinte"
+    )
+    with pytest.raises(RoleInUseError):
+        await service.delete_role(db, tid, owner, "astreinte")
+
+    # Une invitation expirée ne s'accepte plus : elle ne retient pas le rôle.
+    with psycopg.connect(admin_url, autocommit=True) as admin:
+        admin.execute(
+            "update app.invitations set expires_at = now() - interval '1 day' where id = %s",
+            (invitation.id,),
+        )
+    await service.delete_role(db, tid, owner, "astreinte")
+    assert "astreinte" not in {r.key for r in await service.list_roles(db, tid, owner)}

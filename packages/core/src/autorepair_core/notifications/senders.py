@@ -1,7 +1,7 @@
 """Expéditeurs : e-mail transactionnel (Resend) et webhook entrant Slack."""
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import httpx
 
@@ -45,10 +45,18 @@ class HttpSender:
     async def close(self) -> None:
         await self._http.aclose()
 
+    async def _post(self, url: str, **kwargs: Any) -> httpx.Response:
+        # Une panne réseau est un échec d'envoi comme un autre : elle ne doit ni interrompre la
+        # distribution des autres notifications, ni faire échouer la création d'une invitation.
+        try:
+            return await self._http.post(url, **kwargs)
+        except httpx.HTTPError as exc:
+            raise DeliveryError(f"destinataire injoignable : {type(exc).__name__}") from exc
+
     async def email(self, recipients: list[str], message: Message) -> None:
         if not self._email_api_key or not self._email_from:
             raise DeliveryError("e-mail transactionnel non configuré")
-        response = await self._http.post(
+        response = await self._post(
             self._email_api_url,
             headers={"Authorization": f"Bearer {self._email_api_key}"},
             json={
@@ -84,8 +92,6 @@ class HttpSender:
                     ],
                 }
             )
-        response = await self._http.post(
-            webhook_url, json={"text": message.title, "blocks": blocks}
-        )
+        response = await self._post(webhook_url, json={"text": message.title, "blocks": blocks})
         if response.is_error:
             raise DeliveryError(f"envoi Slack refusé : {response.status_code}")
