@@ -9,6 +9,7 @@ from autorepair_core.llm.gateway import Gateway
 from autorepair_core.notifications.senders import Sender
 from autorepair_core.sandbox.runners import SandboxRunner
 from autorepair_core.secrets import SecretStore
+from autorepair_core.tenancy.archive import Archive
 
 
 @dataclass
@@ -21,6 +22,8 @@ class Resources:
     secrets: SecretStore | None = None
     sender: Sender | None = None
     app_url: str | None = None
+    # Copie WORM du journal d'audit (F-33) ; absente en développement par défaut.
+    archive: Archive | None = None
 
 
 _resources: Resources | None = None

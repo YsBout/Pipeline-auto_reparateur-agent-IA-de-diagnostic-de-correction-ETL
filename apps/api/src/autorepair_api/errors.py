@@ -26,6 +26,12 @@ _STATUS: dict[type[Exception], tuple[int, str]] = {
     ),
     errors.InvitationInvalidError: (status.HTTP_400_BAD_REQUEST, "invitation invalide ou expirée"),
     errors.LastOwnerError: (status.HTTP_409_CONFLICT, "le tenant doit garder un propriétaire"),
+    errors.BuiltinRoleError: (status.HTTP_409_CONFLICT, "un rôle intégré ne se modifie pas"),
+    errors.RoleInUseError: (
+        status.HTTP_409_CONFLICT,
+        "rôle encore attribué à un membre ou à une invitation",
+    ),
+    errors.RoleKeyTakenError: (status.HTTP_409_CONFLICT, "identifiant de rôle déjà utilisé"),
     errors.NameTakenError: (status.HTTP_409_CONFLICT, "nom déjà utilisé"),
     errors.ServiceAccountNotFoundError: (
         status.HTTP_404_NOT_FOUND,

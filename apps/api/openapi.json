@@ -244,6 +244,232 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "Create Role",
+        "description": "Rôle personnalisé (F-01) : jamais plus de permissions que celles de son auteur.",
+        "operationId": "create_role_v1_tenants__tenant_id__roles_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/permissions": {
+      "get": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "List Permissions",
+        "description": "Permissions de base, pour composer un rôle personnalisé. Celles du seul propriétaire ne\npeuvent pas y figurer.",
+        "operationId": "list_permissions_v1_tenants__tenant_id__permissions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PermissionInfo"
+                  },
+                  "title": "Response List Permissions V1 Tenants  Tenant Id  Permissions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/roles/{role_key}": {
+      "patch": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "Update Role",
+        "operationId": "update_role_v1_tenants__tenant_id__roles__role_key__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "role_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Role Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "Delete Role",
+        "description": "Seul un rôle personnalisé que plus personne n'a peut être supprimé.",
+        "operationId": "delete_role_v1_tenants__tenant_id__roles__role_key__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "role_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Role Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/tenants/{tenant_id}/members": {
@@ -573,6 +799,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuditChainStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/audit-events/archives": {
+      "get": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "List Audit Archives",
+        "description": "Lots du journal copiés vers le stockage verrouillé en écriture (F-33) : séquences,\nobjet, empreinte SHA-256 du lot, date de fin de rétention.",
+        "operationId": "list_audit_archives_v1_tenants__tenant_id__audit_events_archives_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArchiveBatch"
+                  },
+                  "title": "Response List Audit Archives V1 Tenants  Tenant Id  Audit Events Archives Get"
                 }
               }
             }
@@ -3685,6 +3964,51 @@
         ],
         "title": "ApiKeyCreated"
       },
+      "ArchiveBatch": {
+        "properties": {
+          "from_seq": {
+            "type": "integer",
+            "title": "From Seq"
+          },
+          "to_seq": {
+            "type": "integer",
+            "title": "To Seq"
+          },
+          "object_key": {
+            "type": "string",
+            "title": "Object Key"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "archive": {
+            "type": "string",
+            "title": "Archive"
+          },
+          "retain_until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retain Until"
+          },
+          "archived_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Archived At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_seq",
+          "to_seq",
+          "object_key",
+          "sha256",
+          "archive",
+          "retain_until",
+          "archived_at"
+        ],
+        "title": "ArchiveBatch"
+      },
       "Assignment": {
         "properties": {
           "profile_ids": {
@@ -5465,6 +5789,23 @@
         ],
         "title": "Permission"
       },
+      "PermissionInfo": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/Permission"
+          },
+          "owner_only": {
+            "type": "boolean",
+            "title": "Owner Only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "owner_only"
+        ],
+        "title": "PermissionInfo"
+      },
       "Pipeline": {
         "properties": {
           "id": {
@@ -6162,6 +6503,67 @@
           "builtin"
         ],
         "title": "Role"
+      },
+      "RoleCreate": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,40}$",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "RoleCreate"
+      },
+      "RoleUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Permission"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "title": "RoleUpdate"
       },
       "RunEvent": {
         "properties": {

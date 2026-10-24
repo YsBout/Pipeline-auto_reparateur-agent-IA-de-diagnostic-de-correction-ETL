@@ -11,10 +11,13 @@ from psycopg.rows import DictRow
 from autorepair_core.db import Connection, Database, fetch_one, set_context
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.errors import (
+    BuiltinRoleError,
     EmailTakenError,
     InvitationInvalidError,
     LastOwnerError,
     RoleEscalationError,
+    RoleInUseError,
+    RoleKeyTakenError,
     RoleNotFoundError,
     SlugTakenError,
 )
@@ -27,7 +30,7 @@ from autorepair_core.tenancy.models import (
     TenantMembership,
     User,
 )
-from autorepair_core.tenancy.permissions import BUILTIN_ROLES, OWNER_ROLE
+from autorepair_core.tenancy.permissions import BUILTIN_ROLES, OWNER_ONLY, OWNER_ROLE, Permission
 
 INVITATION_TTL = timedelta(days=7)
 
@@ -140,6 +143,136 @@ async def list_roles(db: Database, tenant_id: UUID, user_id: UUID) -> list[Role]
             "select id, key, name, permissions, builtin from app.roles order by builtin desc, key"
         )
         return [Role.model_validate(row) for row in await cur.fetchall()]
+
+
+# Rôles personnalisés (F-01) ----------------------------------------------------------------
+
+
+async def _own_permissions(conn: Connection) -> frozenset[Permission]:
+    cur = await conn.execute(
+        "select r.permissions from app.memberships m join app.roles r on r.id = m.role_id "
+        "where m.user_id = app.current_user_id()"
+    )
+    row = await cur.fetchone()
+    return frozenset(Permission(p) for p in (row["permissions"] if row else []))
+
+
+def _check_grantable(permissions: frozenset[Permission], own: frozenset[Permission]) -> None:
+    """Un rôle personnalisé ne donne jamais plus que les permissions de son auteur, ni celles du
+    seul propriétaire (supprimer le tenant, exporter ses données)."""
+    if permissions & OWNER_ONLY:
+        raise RoleEscalationError("permission réservée au propriétaire")
+    if not permissions <= own:
+        raise RoleEscalationError("permissions supérieures aux siennes")
+
+
+async def create_role(
+    db: Database,
+    tenant_id: UUID,
+    actor_id: UUID,
+    key: str,
+    name: str,
+    permissions: frozenset[Permission],
+) -> Role:
+    async with db.tenant(tenant_id, actor_id) as conn:
+        _check_grantable(permissions, await _own_permissions(conn))
+        try:
+            cur = await conn.execute(
+                """
+                insert into app.roles (tenant_id, key, name, permissions)
+                values (app.current_tenant_id(), %s, %s, %s)
+                returning id, key, name, permissions, builtin
+                """,
+                (key, name, sorted(permissions)),
+            )
+        except errors.UniqueViolation as exc:
+            raise RoleKeyTakenError(key) from exc
+        role = Role.model_validate(await fetch_one(cur))
+        await audit.record(
+            conn,
+            Actor(type="user", id=actor_id),
+            "role.created",
+            "role",
+            role.id,
+            {"key": key, "permissions": sorted(permissions)},
+        )
+    return role
+
+
+async def update_role(
+    db: Database,
+    tenant_id: UUID,
+    actor_id: UUID,
+    key: str,
+    *,
+    name: str | None = None,
+    permissions: frozenset[Permission] | None = None,
+) -> Role:
+    """Modifie un rôle personnalisé ; ses membres reçoivent aussitôt les nouvelles permissions."""
+    async with db.tenant(tenant_id, actor_id) as conn:
+        cur = await conn.execute(
+            "select id, permissions, builtin from app.roles where key = %s for update", (key,)
+        )
+        current = await cur.fetchone()
+        if current is None:
+            raise RoleNotFoundError(key)
+        if current["builtin"]:
+            raise BuiltinRoleError(key)
+        own = await _own_permissions(conn)
+        # On ne touche pas un rôle plus puissant que le sien, même pour le restreindre.
+        if not frozenset(Permission(p) for p in current["permissions"]) <= own:
+            raise RoleEscalationError(key)
+        if permissions is not None:
+            _check_grantable(permissions, own)
+        cur = await conn.execute(
+            """
+            update app.roles set name = coalesce(%s, name), permissions = coalesce(%s, permissions)
+            where id = %s
+            returning id, key, name, permissions, builtin
+            """,
+            (name, sorted(permissions) if permissions is not None else None, current["id"]),
+        )
+        role = Role.model_validate(await fetch_one(cur))
+        await audit.record(
+            conn,
+            Actor(type="user", id=actor_id),
+            "role.updated",
+            "role",
+            role.id,
+            {"key": key, "name": name, "permissions": sorted(role.permissions)},
+        )
+    return role
+
+
+async def delete_role(db: Database, tenant_id: UUID, actor_id: UUID, key: str) -> None:
+    async with db.tenant(tenant_id, actor_id) as conn:
+        cur = await conn.execute(
+            """
+            select r.id, r.builtin, r.permissions,
+                   exists (select 1 from app.memberships m where m.role_id = r.id)
+                   or exists (select 1 from app.invitations i
+                              where i.role_id = r.id and i.accepted_at is null) as used
+            from app.roles r where r.key = %s
+            """,
+            (key,),
+        )
+        role = await cur.fetchone()
+        if role is None:
+            raise RoleNotFoundError(key)
+        if role["builtin"]:
+            raise BuiltinRoleError(key)
+        if not frozenset(Permission(p) for p in role["permissions"]) <= await _own_permissions(
+            conn
+        ):
+            raise RoleEscalationError(key)
+        if role["used"]:
+            raise RoleInUseError(key)
+        # Les invitations acceptées gardent la trace du rôle : on les détache avant suppression.
+        await conn.execute("delete from app.invitations where role_id = %s", (role["id"],))
+        await conn.execute("delete from app.roles where id = %s", (role["id"],))
+        await audit.record(
+            conn, Actor(type="user", id=actor_id), "role.deleted", "role", role["id"], {"key": key}
+        )
 
 
 async def list_members(db: Database, tenant_id: UUID, user_id: UUID) -> list[Member]:

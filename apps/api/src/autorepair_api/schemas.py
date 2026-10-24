@@ -100,3 +100,22 @@ class IncidentDetail(BaseModel):
     incident: Incident
     diagnosis: Diagnosis | None
     fixes: list[Fix]
+
+
+class RoleCreate(BaseModel):
+    key: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,40}$")]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    permissions: list[Permission] = Field(default_factory=list)
+
+
+class RoleUpdate(BaseModel):
+    name: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+        | None
+    ) = None
+    permissions: list[Permission] | None = None
+
+
+class PermissionInfo(BaseModel):
+    key: Permission
+    owner_only: bool

@@ -73,6 +73,16 @@ class Settings(BaseSettings):
     rate_limit_tenant_per_minute: int = 3000
     rate_limit_window_seconds: int = 60
 
+    # Copie WORM du journal d'audit (F-33) : aucune, dossier local (développement) ou S3
+    # compatible avec Object Lock.
+    audit_archive: Literal["none", "local", "s3"] = "none"
+    audit_archive_dir: str = ".audit-archive"
+    audit_archive_s3_endpoint: str | None = None
+    audit_archive_s3_bucket: str | None = None
+    audit_archive_s3_region: str = "eu-west-3"
+    audit_archive_s3_access_key: SecretStr | None = None
+    audit_archive_s3_secret_key: SecretStr | None = None
+
     # Origines autorisées à appeler l'API (interface web).
     cors_origins: list[str] = ["http://localhost:3000"]
 

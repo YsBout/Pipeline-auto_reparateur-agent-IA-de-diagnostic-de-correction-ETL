@@ -25,6 +25,7 @@ function Admin() {
       {can("policies:manage") && <AgentAndPipelines membership={membership} />}
       {can("policies:manage") && <PolicyForm tenantId={membership.tenant.id} />}
       {can("users:manage") && <Members tenantId={membership.tenant.id} />}
+      {can("users:manage") && <CustomRoles membership={membership} />}
       {(can("data:export") || can("tenant:delete")) && (
         <TenantData membership={membership} canExport={can("data:export")} canDelete={can("tenant:delete")} />
       )}
@@ -459,6 +460,119 @@ function TenantData({
             </div>
           </form>
         ))}
+      {action.error !== null && <ActionError error={action.error} />}
+    </Card>
+  );
+}
+
+// Rôles personnalisés (F-01) : composés parmi ses propres permissions, sans celles du seul
+// propriétaire ; un rôle encore attribué ne se supprime pas.
+function CustomRoles({ membership }: { membership: Membership }) {
+  const { t } = useApp();
+  const tenantId = membership.tenant.id;
+  const path = { tenant_id: tenantId };
+  const { data, error, reload } = useResource(
+    () =>
+      Promise.all([
+        api.GET("/v1/tenants/{tenant_id}/roles", { params: { path } }).then(unwrap),
+        api.GET("/v1/tenants/{tenant_id}/permissions", { params: { path } }).then(unwrap),
+      ]),
+    [tenantId],
+  );
+  const [key, setKey] = useState("");
+  const [name, setName] = useState("");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const action = useAction();
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
+  const [roles, permissions] = data;
+  const own = new Set<string>(membership.permissions);
+  const grantable = permissions.filter((p) => !p.owner_only && own.has(p.key));
+
+  return (
+    <Card title={t.customRoles}>
+      <ul className="space-y-2 text-sm">
+        {roles
+          .filter((role) => !role.builtin)
+          .map((role) => (
+            <li key={role.key} className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2 dark:border-zinc-800">
+              <span className="font-medium">{role.name}</span>
+              <span className="font-mono text-xs text-zinc-500">{role.key}</span>
+              <span className="text-xs text-zinc-600 dark:text-zinc-400">{role.permissions.join(", ")}</span>
+              <button
+                type="button"
+                className={`${button} ml-auto`}
+                disabled={action.busy}
+                onClick={() =>
+                  action.run(async () => {
+                    ensureOk(
+                      await api.DELETE("/v1/tenants/{tenant_id}/roles/{role_key}", {
+                        params: { path: { tenant_id: tenantId, role_key: role.key } },
+                      }),
+                    );
+                    reload();
+                  })
+                }
+              >
+                {t.remove}
+              </button>
+            </li>
+          ))}
+      </ul>
+      <form
+        className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800"
+        onSubmit={(event) => {
+          event.preventDefault();
+          action.run(async () => {
+            unwrap(
+              await api.POST("/v1/tenants/{tenant_id}/roles", {
+                params: { path },
+                body: { key, name, permissions: chosen as Schemas["RoleCreate"]["permissions"] },
+              }),
+            );
+            setKey("");
+            setName("");
+            setChosen([]);
+            reload();
+          });
+        }}
+      >
+        <h3 className="text-sm font-semibold">{t.newRole}</h3>
+        <div className="flex flex-wrap gap-3">
+          <label className="space-y-1 text-sm">
+            <span className="block">{t.tenantName}</span>
+            <input className={input} required value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="block">{t.roleKey}</span>
+            <input
+              className={`${input} font-mono`}
+              required
+              pattern="[a-z][a-z0-9_]{1,40}"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </label>
+        </div>
+        <fieldset className="flex flex-wrap gap-3 text-sm">
+          <legend className="mb-1 text-zinc-600 dark:text-zinc-400">{t.permissions}</legend>
+          {grantable.map((p) => (
+            <label key={p.key} className="flex items-center gap-1 font-mono text-xs">
+              <input
+                type="checkbox"
+                checked={chosen.includes(p.key)}
+                onChange={(e) =>
+                  setChosen(e.target.checked ? [...chosen, p.key] : chosen.filter((k) => k !== p.key))
+                }
+              />
+              {p.key}
+            </label>
+          ))}
+        </fieldset>
+        <button type="submit" className={primary} disabled={action.busy}>
+          {t.create}
+        </button>
+      </form>
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
   );

@@ -13,14 +13,17 @@ from autorepair_api.schemas import (
     InvitationCreate,
     InvitationCreated,
     MemberUpdate,
+    PermissionInfo,
+    RoleCreate,
+    RoleUpdate,
     TenantCreate,
 )
 from autorepair_core import metrics
 from autorepair_core.notifications.senders import DeliveryError, Sender
 from autorepair_core.notifications.service import invitation_message
-from autorepair_core.tenancy import audit, service
+from autorepair_core.tenancy import archive, audit, service
 from autorepair_core.tenancy.models import AuditEvent, Member, Role, TenantMembership
-from autorepair_core.tenancy.permissions import Permission
+from autorepair_core.tenancy.permissions import OWNER_ONLY, Permission
 
 router = APIRouter(prefix="/tenants", tags=["tenants"])
 
@@ -51,6 +54,51 @@ async def list_roles(
     tenant_id: UUID, membership: MembershipDep, identity: IdentityDep, db: DbDep
 ) -> list[Role]:
     return await service.list_roles(db, tenant_id, identity.user_id)
+
+
+@router.get("/{tenant_id}/permissions")
+async def list_permissions(tenant_id: UUID, membership: ManageUsers) -> list[PermissionInfo]:
+    """Permissions de base, pour composer un rôle personnalisé. Celles du seul propriétaire ne
+    peuvent pas y figurer."""
+    return [PermissionInfo(key=p, owner_only=p in OWNER_ONLY) for p in Permission]
+
+
+@router.post("/{tenant_id}/roles", status_code=status.HTTP_201_CREATED)
+async def create_role(
+    tenant_id: UUID, body: RoleCreate, membership: ManageUsers, identity: IdentityDep, db: DbDep
+) -> Role:
+    """Rôle personnalisé (F-01) : jamais plus de permissions que celles de son auteur."""
+    return await service.create_role(
+        db, tenant_id, identity.user_id, body.key, body.name, frozenset(body.permissions)
+    )
+
+
+@router.patch("/{tenant_id}/roles/{role_key}")
+async def update_role(
+    tenant_id: UUID,
+    role_key: str,
+    body: RoleUpdate,
+    membership: ManageUsers,
+    identity: IdentityDep,
+    db: DbDep,
+) -> Role:
+    return await service.update_role(
+        db,
+        tenant_id,
+        identity.user_id,
+        role_key,
+        name=body.name,
+        permissions=None if body.permissions is None else frozenset(body.permissions),
+    )
+
+
+@router.delete("/{tenant_id}/roles/{role_key}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_role(
+    tenant_id: UUID, role_key: str, membership: ManageUsers, identity: IdentityDep, db: DbDep
+) -> Response:
+    """Seul un rôle personnalisé que plus personne n'a peut être supprimé."""
+    await service.delete_role(db, tenant_id, identity.user_id, role_key)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{tenant_id}/members")
@@ -133,6 +181,15 @@ async def list_audit_events(
 async def verify_audit_chain(tenant_id: UUID, membership: ReadAudit, db: DbDep) -> AuditChainStatus:
     broken = await audit.verify_chain(db, tenant_id)
     return AuditChainStatus(intact=broken is None, first_broken_seq=broken)
+
+
+@router.get("/{tenant_id}/audit-events/archives")
+async def list_audit_archives(
+    tenant_id: UUID, membership: ReadAudit, identity: IdentityDep, db: DbDep
+) -> list[archive.ArchiveBatch]:
+    """Lots du journal copiés vers le stockage verrouillé en écriture (F-33) : séquences,
+    objet, empreinte SHA-256 du lot, date de fin de rétention."""
+    return await archive.list_archives(db, tenant_id, identity.user_id)
 
 
 @router.get("/{tenant_id}/audit-events/export")
