@@ -20,6 +20,7 @@ def test_functions_registered() -> None:
         "autorepair-worker-purge-expired-data",
         "autorepair-worker-erase-deleted-tenants",
         "autorepair-worker-archive-audit-log",
+        "autorepair-worker-embed-memories",
         "autorepair-worker-resume-stalled-incidents",
     ]
 

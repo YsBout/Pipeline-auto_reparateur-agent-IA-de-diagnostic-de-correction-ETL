@@ -70,17 +70,34 @@ _INCIDENT_WITH_DIAGNOSIS = """
 """
 
 
-async def recall_step(db: Database, tenant_id: UUID, incident_id: UUID) -> RecallResult:
+async def recall_step(
+    db: Database, tenant_id: UUID, incident_id: UUID, gateway: Gateway | None = None
+) -> RecallResult:
+    """Souvenirs semblables. Avec un profil « embeddings », la panne est aussi comparée par
+    similarité (vecteur calculé hors transaction) ; sans lui, la recherche reste déterministe."""
     async with db.tenant(tenant_id) as conn:
         cur = await conn.execute(_INCIDENT_WITH_DIAGNOSIS, (incident_id,))
         row = await cur.fetchone()
-        if row is None or row["signature"] is None:
-            return RecallResult(recollections=[])
+    if row is None or row["signature"] is None:
+        return RecallResult(recollections=[])
+    vector = None
+    if gateway is not None:
+        summary = memory.summarize(row["error_message"], row["cause"])
+        vector = await gateway.embed(
+            tenant_id,
+            lambda level: [
+                memory.embedding_text(level, row["category"], row["subcategory"], summary)
+            ],
+            incident_id=incident_id,
+        )
+    async with db.tenant(tenant_id) as conn:
         found = await memory.recall(
             conn,
             signature=row["signature"],
             category=row["category"],
             subcategory=row["subcategory"],
+            embedding=vector.vectors[0] if vector else None,
+            embedding_model=vector.model if vector else None,
         )
     return RecallResult(recollections=found)
 

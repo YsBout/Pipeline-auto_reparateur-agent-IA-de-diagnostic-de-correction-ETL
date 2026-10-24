@@ -15,7 +15,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 24 / 28 |
+| Exigences MVP terminées | 25 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
@@ -60,7 +60,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ✅ | Fusion, relance du DAG (Airflow), vérification par le run, PR de retour arrière si le même échec revient, mémoire alimentée, échantillons supprimés |
 | F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
-| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Reste : embeddings (couche LLM) |
+| F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | ✅ | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Embeddings par le profil affecté à la tâche « embeddings » : vecteurs calculés en tâche de fond (`embed-memories`, toutes les 15 min), jamais pendant une décision ; texte préparé au niveau d'envoi du profil (métadonnées : erreur normalisée seule) ; réindexation quand le modèle change ; à l'étape 3, similarité cosinus limitée au même modèle et à 0,8 au moins, en plus des rapprochements déterministes |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ✅ | Tirées du journal d'audit (aucun doublon, pas d'historique à la création) ; e-mail (Resend) et Slack (webhook au coffre) ; gravité, pipelines suivis, lien vers la PR ou l'incident |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | ✅ | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé) ; copie horaire par lots vers un stockage S3 en Object Lock COMPLIANCE pour 5 ans (signature SigV4 vérifiée sur le vecteur officiel AWS), reprise de la chaîne vérifiée à chaque lot, registre des copies conservé même après effacement du tenant |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ✅ | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. écran d'accueil |
@@ -239,3 +239,4 @@ Reste, sans urgence :
 | 24/10/2026 | Fusion dans `main` (PR #19). Revue des couches livrées : trois défauts corrigés (panne réseau des envois, reprise de la copie WORM, invitation expirée retenant un rôle). |
 | 24/10/2026 | Revue fusionnée (PR #20). Filtrage des valeurs aberrantes (F-14) : quarantaine des lignes hors des limites du type cible. Banc : 81,7 % de réparations (73,3 % avant), valeurs 100 %, toujours 0 % de fausses corrections. |
 | 24/10/2026 | Explication du diagnostic par le LLM (F-13) : reformulation en langage clair, citations vérifiées contre les données transmises, affichée dans l'interface et la PR. |
+| 24/10/2026 | Fusion dans `main` (PR #21). Embeddings de la mémoire d'incidents (F-28) : passerelle LLM (`embed`), vectorisation et réindexation en tâche de fond, recherche par similarité à l'étape 3. |
