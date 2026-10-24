@@ -77,7 +77,9 @@ async def test_step(
             changes=fix["changes"],
             parameters=fix["parameters"],
             tables=tables,
-            assertions=assertions_for(fix["category"], fix["subcategory"], fix["evidence"] or {}),
+            assertions=assertions_for(
+                fix["category"], fix["subcategory"], fix["evidence"] or {}, fix["parameters"]
+            ),
             files=files,
         )
     except UnsupportedJobError as exc:

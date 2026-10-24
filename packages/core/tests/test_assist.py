@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 from core_factories import TenantWithOwner, make_tenant
 
-from autorepair_core.agent import diagnosis, repair, verify
+from autorepair_core.agent import assist, diagnosis, repair, verify
 from autorepair_core.db import Database
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import RunEvent
@@ -279,3 +279,83 @@ async def test_without_llm_a_failed_catalogue_fix_is_escalated(db: Database) -> 
     assert event.action == "agent.escalated"
     assert event.data["tried"][0]["origin"] == "rule"
     assert "corrected_model_runs" in event.data["tried"][0]["failed_checks"]
+
+
+def test_explanation_cites_only_what_it_received() -> None:
+    source = 'column "amount_eur" does not exist ; montant 100000000'
+    assert assist.grounded("La colonne « amount_eur » a disparu de la source.", source)
+    assert assist.grounded("Montant de 100000000 ou plus.", source)
+    assert not assist.grounded("La colonne « montant_ttc » la remplace.", source)
+    assert not assist.grounded("Le lot `orders_2026` est en cause.", source)
+    assert not assist.grounded("Depuis la commande 4242.", source)
+
+
+async def explaining_tenant(db: Database, client: ScriptedLLM) -> tuple[TenantWithOwner, Gateway]:
+    created, gateway = await llm_tenant(db, client)
+    actor = Actor(type="user", id=created.owner.id)
+    async with db.tenant(created.tenant.id) as conn:
+        cur = await conn.execute("select id from app.llm_profiles limit 1")
+        row = await cur.fetchone()
+    assert row is not None
+    await profiles.assign(db, created.tenant.id, actor, "explanation", [row["id"]])
+    return created, gateway
+
+
+RENAMED_LOGS = 'ERROR:  column "amount_eur" does not exist (client jean.dupont@exemple.fr)'
+
+
+async def test_rule_diagnosis_is_explained_in_plain_language(db: Database) -> None:
+    text = (
+        "La colonne « amount_eur » n'existe plus dans la table source. Elle a sans doute été "
+        "renommée ou retirée par le producteur des données : vérifiez avec lui son nouveau nom."
+    )
+    client = ScriptedLLM({"explanation": text})
+    created, gateway = await explaining_tenant(db, client)
+    incident_id = await incident(db, created, RENAMED_LOGS)
+
+    result = await diagnosis.qualify_incident(db, created.tenant.id, incident_id, gateway=gateway)
+
+    assert result.diagnosis is not None
+    # La cause, la confiance et la méthode restent celles des règles.
+    assert result.diagnosis.method == "rules" and result.diagnosis.confidence == 0.9
+    assert result.diagnosis.explanation == text
+    [prompt] = client.prompts
+    assert "jean.dupont@exemple.fr" not in prompt and '"preuves"' in prompt
+    stored = await diagnosis.latest_diagnosis(db, created.tenant.id, created.owner.id, incident_id)
+    assert stored is not None and stored.explanation == text
+
+
+async def test_ungrounded_explanation_is_dropped(db: Database) -> None:
+    client = ScriptedLLM({"explanation": "La colonne « montant_ttc » remplace l'ancienne."})
+    created, gateway = await explaining_tenant(db, client)
+    incident_id = await incident(db, created, RENAMED_LOGS)
+
+    result = await diagnosis.qualify_incident(db, created.tenant.id, incident_id, gateway=gateway)
+
+    assert result.diagnosis is not None and result.diagnosis.explanation is None
+    assert result.diagnosis.cause  # le diagnostic des règles reste entier
+
+
+def test_model_explanation_is_inert_in_the_pull_request() -> None:
+    from autorepair_core.agent.submit import Risk, pull_request_body
+
+    fix = {
+        "pipeline_name": "Ventes",
+        "error_message": "boom",
+        "cause": "Cause des règles.",
+        "explanation": "Prévenez @acme/data <img src=x onerror=alert(1)>\n> fin de citation",
+        "category": "schema",
+        "subcategory": "column_renamed",
+        "rule_id": "fix.rename_column",
+        "summary": "Renommer.",
+        "notes": [],
+    }
+    risk = Risk(confidence=0.8, level="low", files=["m.sql"], new_files=[], reasons=[])
+
+    body = pull_request_body(fix, risk, [])
+
+    quoted = next(line for line in body.splitlines() if line.startswith("> Prévenez"))
+    assert "@acme" not in quoted and "<img" not in quoted
+    assert "&lt;img" in quoted and "&gt; fin de citation" in quoted
+    assert "_Explication rédigée par le modèle de langage._" in body
+    assert "Explication" not in pull_request_body({**fix, "explanation": None}, risk, [])

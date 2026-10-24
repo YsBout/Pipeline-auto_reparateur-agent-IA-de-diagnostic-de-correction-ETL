@@ -204,6 +204,14 @@ _RENAME_HINT = re.compile(r"Perhaps you meant to reference the column \"(?P<sugg
 # PostgreSQL : « DETAIL:  Key (order_id, line)=(42, 1) already exists. »
 _DUPLICATE_KEY = re.compile(r"Key \((?P<columns>[^)]+)\)=\(.*\) already exists")
 _FRAME = re.compile(r'File "(?P<path>[^"]+)", line (?P<line>\d+)')
+# Bornes du type cible, pour écarter les seules lignes impossibles à charger (F-14).
+_NUMERIC_BOUND = re.compile(
+    r"precision (?P<precision>\d+), scale (?P<scale>\d+) must round to an absolute value "
+    r"less than 10\^(?P<exponent>\d+)"
+)
+_INTEGER_BOUND = re.compile(
+    r"value \"(?P<value>-?\d+)\" is out of range for type (?P<type>smallint|integer|bigint)"
+)
 MAX_FRAMES = 20
 
 UNKNOWN_CAUSE = (
@@ -258,6 +266,12 @@ def qualify(
                 evidence["key_columns"] = ",".join(
                     c.strip().strip('"') for c in key["columns"].split(",")
                 )
+
+        if subcategory == "outlier":
+            text = "\n".join(filter(None, [message, traceback, logs]))
+            bound = _NUMERIC_BOUND.search(text) or _INTEGER_BOUND.search(text)
+            if bound:
+                evidence.update({k: v for k, v in bound.groupdict().items() if v})
 
         if rule.category is Category.ENCODING and traceback:
             # Où le fichier est lu : le correctif d'encodage vise cet appel précis.

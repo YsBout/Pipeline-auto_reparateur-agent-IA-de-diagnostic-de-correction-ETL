@@ -161,9 +161,15 @@ def build_job(
 
 
 def assertions_for(
-    category: str | None, subcategory: str | None, evidence: dict[str, Any]
-) -> list[dict[str, str]]:
+    category: str | None,
+    subcategory: str | None,
+    evidence: dict[str, Any],
+    parameters: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """Contrôles propres à la panne : la sortie corrigée ne doit plus la contenir."""
+    parameters = parameters or {}
+    if (category, subcategory) == ("values", "outlier") and parameters.get("bounds"):
+        return [{"type": "within_bounds", "column": parameters["column"], **parameters["bounds"]}]
     if (category, subcategory) == ("values", "null") and evidence.get("column"):
         return [{"type": "not_null", "column": str(evidence["column"]).split(".")[-1]}]
     if category == "duplicates":

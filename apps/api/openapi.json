@@ -4718,6 +4718,17 @@
             "type": "string",
             "title": "Cause"
           },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
           "confidence": {
             "type": "number",
             "title": "Confidence"
@@ -5653,6 +5664,17 @@
               }
             ],
             "title": "Cause"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
           },
           "error_message": {
             "type": "string",

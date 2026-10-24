@@ -181,6 +181,13 @@ def run_decode_job(job: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _outside(bounds: dict[str, Any], value: float) -> bool:
+    # Même règle que `catalogue.outside_bounds` : ce script autonome n'importe rien du projet.
+    if bounds["kind"] == "numeric":
+        return bool(abs(round(value, bounds["scale"])) >= 10 ** bounds["exponent"])
+    return not bounds["low"] <= value <= bounds["high"]
+
+
 def run_job(job: dict[str, Any]) -> dict[str, Any]:
     if job.get("kind") == "decode":
         return run_decode_job(job)
@@ -283,6 +290,26 @@ def run_job(job: dict[str, Any]) -> dict[str, Any]:
             repeated = sum(n - 1 for n in seen.values() if n > 1)
             checks.append(
                 _check("unique_key", repeated == 0, f"{repeated} doublon(s) sur la clé {keys}")
+            )
+        elif assertion["type"] == "within_bounds":
+            column = assertion["column"].lower()
+            if column not in columns:
+                checks.append(
+                    _check("within_bounds", False, f"colonne {column} absente de la sortie")
+                )
+                continue
+            index = columns.index(column)
+            outside = sum(
+                1
+                for row in after["rows"]
+                if row[index] is not None and _outside(assertion, float(row[index]))
+            )
+            checks.append(
+                _check(
+                    "within_bounds",
+                    outside == 0,
+                    f"{outside} valeur(s) de {column} hors des limites du type",
+                )
             )
         elif assertion["type"] == "no_duplicate_rows":
             duplicates = sum(n - 1 for n in _multiset(after["rows"]).values() if n > 1)

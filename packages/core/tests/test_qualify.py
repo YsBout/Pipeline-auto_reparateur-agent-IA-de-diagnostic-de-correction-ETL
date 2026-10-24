@@ -277,3 +277,23 @@ def test_duplicate_key_columns_from_postgres_detail() -> None:
         logs=logs,
     )
     assert result.evidence["key_columns"] == "order_id,line_no"
+
+
+def test_outlier_bounds_from_the_error() -> None:
+    logs = (
+        "ERROR:  numeric field overflow\n"
+        "DETAIL:  A field with precision 10, scale 2 must round to an absolute value less than "
+        "10^8."
+    )
+    numeric = qualify(error_type="PostgresError", message="numeric field overflow", logs=logs)
+    assert (numeric.subcategory, numeric.evidence["exponent"], numeric.evidence["scale"]) == (
+        "outlier",
+        "8",
+        "2",
+    )
+    integer = qualify(
+        error_type="PostgresError",
+        message='value "3000000000" is out of range for type integer',
+    )
+    assert integer.subcategory == "outlier"
+    assert (integer.evidence["type"], integer.evidence["value"]) == ("integer", "3000000000")

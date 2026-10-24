@@ -122,6 +122,15 @@ class SubmitResult(BaseModel):
     pr_url: str | None = None
 
 
+def _inert(text: str) -> str:
+    """Texte du modèle rendu inerte dans le Markdown de GitHub : ni mention qui notifierait
+    quelqu'un, ni balise HTML, ni rupture de la citation."""
+    text = " ".join(text.split())
+    return (
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("@", "@\u200b")
+    )
+
+
 def pull_request_body(fix: dict[str, Any], risk: Risk, checks: list[dict[str, Any]]) -> str:
     lines = [
         "## Correctif proposé par le pipeline auto-réparateur",
@@ -133,6 +142,16 @@ def pull_request_body(fix: dict[str, Any], risk: Risk, checks: list[dict[str, An
         "",
         fix["cause"],
         "",
+        *(
+            [
+                f"> {_inert(fix['explanation'])}",
+                ">",
+                "> _Explication rédigée par le modèle de langage._",
+                "",
+            ]
+            if fix.get("explanation")
+            else []
+        ),
         f"Catégorie : {fix['category']} / {fix['subcategory']} — règle `{fix['rule_id']}`.",
         "",
         "### Correctif",
@@ -171,7 +190,8 @@ async def submit_step(
             """
             select f.id, f.attempt, f.status, f.summary, f.notes, f.changes, f.rule_id,
                    f.confidence::float as fix_confidence, f.base_branch, f.base_revision,
-                   d.cause, d.category, d.subcategory, d.confidence::float as diagnosis_confidence,
+                   d.cause, d.explanation, d.category, d.subcategory,
+                   d.confidence::float as diagnosis_confidence,
                    i.error_message, i.pipeline_id, p.name as pipeline_name, p.repository,
                    (select t.checks from app.test_reports t where t.fix_id = f.id
                     order by t.created_at desc limit 1) as checks

@@ -1,19 +1,19 @@
 {
   "overall": {
     "count": 120,
-    "repair_rate": 0.7333,
+    "repair_rate": 0.8167,
     "diagnosis_accuracy": 1.0,
     "false_correction_rate": 0.0,
     "rejected_by_sandbox_rate": 0.0917,
-    "escalation_rate": 0.175
+    "escalation_rate": 0.0917
   },
   "secret_subset": {
     "count": 27,
-    "repair_rate": 0.7407,
+    "repair_rate": 0.7778,
     "diagnosis_accuracy": 1.0,
     "false_correction_rate": 0.0,
     "rejected_by_sandbox_rate": 0.1111,
-    "escalation_rate": 0.1481
+    "escalation_rate": 0.1111
   },
   "by_category": {
     "schema": {
@@ -42,11 +42,11 @@
     },
     "values": {
       "count": 20,
-      "repair_rate": 0.5,
+      "repair_rate": 1.0,
       "diagnosis_accuracy": 1.0,
       "false_correction_rate": 0.0,
       "rejected_by_sandbox_rate": 0.0,
-      "escalation_rate": 0.5
+      "escalation_rate": 0.0
     },
     "duplicates": {
       "count": 20,
@@ -68,30 +68,30 @@
   "by_level": {
     "1": {
       "count": 42,
-      "repair_rate": 0.9286,
+      "repair_rate": 1.0,
       "diagnosis_accuracy": 1.0,
       "false_correction_rate": 0.0,
       "rejected_by_sandbox_rate": 0.0,
-      "escalation_rate": 0.0714
+      "escalation_rate": 0.0
     },
     "2": {
       "count": 42,
-      "repair_rate": 0.881,
+      "repair_rate": 0.9762,
       "diagnosis_accuracy": 1.0,
       "false_correction_rate": 0.0,
       "rejected_by_sandbox_rate": 0.0,
-      "escalation_rate": 0.119
+      "escalation_rate": 0.0238
     },
     "3": {
       "count": 36,
-      "repair_rate": 0.3333,
+      "repair_rate": 0.4167,
       "diagnosis_accuracy": 1.0,
       "false_correction_rate": 0.0,
       "rejected_by_sandbox_rate": 0.3056,
-      "escalation_rate": 0.3611
+      "escalation_rate": 0.2778
     }
   },
   "origins": {
-    "catalogue": 99
+    "catalogue": 109
   }
 }

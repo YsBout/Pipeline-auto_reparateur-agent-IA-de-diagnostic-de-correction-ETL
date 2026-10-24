@@ -223,6 +223,7 @@ class PendingFix(BaseModel):
     category: str | None
     subcategory: str | None
     cause: str | None
+    explanation: str | None = None
     error_message: str
     summary: str
     origin: str
@@ -261,7 +262,8 @@ async def pending_fixes(
         cur = await conn.execute(
             """
             select f.id as fix_id, f.incident_id, i.pipeline_id, p.name as pipeline_name,
-                   d.category, d.subcategory, d.cause, i.error_message, f.summary, f.origin,
+                   d.category, d.subcategory, d.cause, d.explanation, i.error_message,
+                   f.summary, f.origin,
                    f.rule_id, f.form, f.diff, f.notes, f.confidence::float, f.risk,
                    t.passed as test_passed, coalesce(t.checks, '[]'::jsonb) as checks,
                    f.pr_url, f.updated_at as submitted_at

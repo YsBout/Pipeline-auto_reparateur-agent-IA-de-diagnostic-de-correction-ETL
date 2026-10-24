@@ -83,7 +83,7 @@ def run_scenario(scenario: Scenario) -> Result:
             changes=changes,
             parameters=proposal.parameters,
             tables=scenario.tables,
-            assertions=assertions_for(q.category, q.subcategory, q.evidence),
+            assertions=assertions_for(q.category, q.subcategory, q.evidence, proposal.parameters),
             files=scenario.raw_files,
         )
     except UnsupportedJobError as exc:

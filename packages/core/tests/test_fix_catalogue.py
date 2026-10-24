@@ -281,3 +281,60 @@ def test_number_format_runs() -> None:
     setup = "create table stg as select * from (values (1, '1 234,50'), (2, '12,00')) t(order_id, amount)"
     rows = run(patched, setup)
     assert isinstance(rows, list) and [float(r[1]) for r in rows[1:]] == [1234.5, 12.0]
+
+
+OVERFLOW = {"dataset": "fct_orders", "precision": "10", "scale": "2", "exponent": "8"}
+
+
+def test_quarantine_outliers_keeps_every_loadable_row() -> None:
+    problem = Problem("values", "outlier", OVERFLOW, 0.85)
+    context = FixContext(observed_ranges={"order_id": (1, 3), "amount_eur": (-1.0, 5e9)})
+
+    proposal = catalogue.propose(problem, dbt_workspace(ORDERS_MODEL), context)
+
+    assert proposal is not None and proposal.rule_id == "fix.quarantine_outliers"
+    assert proposal.form is FixForm.QUARANTINE
+    assert proposal.parameters["bounds"] == {"kind": "numeric", "exponent": 8, "scale": 2}
+    kept, quarantined = proposal.changes
+    setup = (
+        "create table stg_orders as select * from (values (1, 10.0, 'a@x.fr'), "
+        "(2, 5000000000.0, 'b@x.fr'), (3, 99999999.994, 'c@x.fr'), (4, 99999999.996, 'd@x.fr'), "
+        "(5, NULL, 'e@x.fr')) t(order_id, amount_eur, customer_email)"
+    )
+    original, kept_rows = run(ORDERS_MODEL, setup), run(kept.after, setup)
+    quarantined_rows = run(quarantined.after, setup)
+    assert isinstance(original, list) and isinstance(kept_rows, list)
+    assert isinstance(quarantined_rows, list)
+    # 99999999.996 s'arrondit à 10^8 : numeric(10, 2) le refuse aussi.
+    assert sorted(row[0] for row in quarantined_rows[1:]) == [2, 4]
+    assert sorted(kept_rows[1:] + quarantined_rows[1:], key=str) == original[1:]
+
+
+def test_integer_outliers_use_the_type_bounds() -> None:
+    problem = Problem("values", "outlier", {"dataset": "fct_orders", "type": "integer"}, 0.85)
+    context = FixContext(observed_ranges={"order_id": (1, 3e9), "amount_eur": (1.0, 50.0)})
+
+    proposal = catalogue.propose(problem, dbt_workspace(ORDERS_MODEL), context)
+
+    assert proposal is not None
+    assert "order_id between -2147483648 and 2147483647" in proposal.changes[0].after
+
+
+@pytest.mark.parametrize(
+    ("evidence", "ranges"),
+    [
+        # La limite n'est pas dans l'erreur : rien ne dit ce qui est aberrant.
+        ({"dataset": "fct_orders"}, {"amount_eur": (1.0, 5e9)}),
+        # Aucune valeur de l'échantillon ne dépasse : la cause est ailleurs.
+        (OVERFLOW, {"amount_eur": (1.0, 500.0)}),
+        # Deux colonnes dépassent : impossible de savoir laquelle a provoqué l'erreur.
+        (OVERFLOW, {"amount_eur": (1.0, 5e9), "order_id": (1, 2e8)}),
+    ],
+    ids=["sans-limite", "rien-ne-depasse", "deux-colonnes"],
+)
+def test_quarantine_outliers_abstains_when_unsure(
+    evidence: dict[str, str], ranges: dict[str, tuple[float, float]]
+) -> None:
+    problem = Problem("values", "outlier", evidence, 0.85)
+    context = FixContext(observed_ranges=ranges)
+    assert catalogue.propose(problem, dbt_workspace(ORDERS_MODEL), context) is None
