@@ -2119,6 +2119,11 @@ export interface components {
              * @default high
              */
             dual_approval_risk: ("low" | "medium" | "high") | null;
+            /**
+             * Reuse Min Similarity
+             * @default 0.9
+             */
+            reuse_min_similarity: number | null;
         };
         /** Profile */
         Profile: {

@@ -14,10 +14,10 @@ from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.connectors.service import relations_read_by
 from autorepair_core.db import Connection, Database
 from autorepair_core.fixes import catalogue
-from autorepair_core.fixes.models import FixContext, FixProposal, context_from_samples
+from autorepair_core.fixes.models import FixContext, FixForm, FixProposal, context_from_samples
 from autorepair_core.fixes.repository import WorkspaceProvider
-from autorepair_core.fixes.service import Fix, record_proposal
-from autorepair_core.fixes.workspace import Workspace
+from autorepair_core.fixes.service import Fix, Origin, record_proposal
+from autorepair_core.fixes.workspace import FileChange, Workspace
 from autorepair_core.llm.gateway import Gateway
 from autorepair_core.pipelines import AutonomyLevel, Pipeline, agent_is_active
 from autorepair_core.sandbox.job import SampleTable
@@ -185,6 +185,12 @@ async def fix_step(
     )
     # Le catalogue est déterministe : le rejouer après un échec redonnerait le même correctif.
     proposal = catalogue.propose(problem, workspace, context) if attempt == 1 else None
+    if proposal is None and attempt == 1 and policy.reuse_min_similarity is not None:
+        # Puis un correctif déjà validé pour une panne semblable (F-29), avant tout LLM.
+        found = await recall_step(db, tenant_id, incident_id, gateway)
+        proposal = await _reuse(
+            db, tenant_id, found.recollections, workspace, policy.reuse_min_similarity
+        )
     if proposal is None:
         if gateway is None:
             if attempt > 1:
@@ -228,6 +234,65 @@ async def _feedback(conn: Connection, fix_id: UUID, summary: str) -> list[str]:
     return lines
 
 
+def _origin(proposal: FixProposal) -> Origin:
+    if proposal.parameters.get("reused_fix_id"):
+        return "memory"
+    return "rule" if proposal.rule_id else "llm"
+
+
+async def _reuse(
+    db: Database,
+    tenant_id: UUID,
+    recollections: list[memory.Recollection],
+    workspace: Workspace,
+    threshold: float,
+) -> FixProposal | None:
+    """Réapplique un correctif validé et vérifié pour une panne semblable (F-29), si le dépôt
+    est exactement dans l'état où il s'appliquait : sinon le diff n'aurait plus de sens. Il
+    repasse ensuite par la sandbox et la validation humaine, comme tout correctif."""
+    for recollection in recollections:
+        reused_id = (recollection.memory.fix or {}).get("fix_id")
+        if recollection.score < threshold or not reused_id:
+            continue
+        async with db.tenant(tenant_id) as conn:
+            cur = await conn.execute(
+                "select id, incident_id, rule_id, form, summary, changes, confidence::float, "
+                "notes, parameters from app.fixes where id = %s and status = 'applied'",
+                (reused_id,),
+            )
+            fix = await cur.fetchone()
+        if fix is None or not fix["changes"]:
+            continue
+        changes = tuple(FileChange(c["path"], c.get("before"), c["after"]) for c in fix["changes"])
+        if not all(
+            (c.path in workspace and workspace.read(c.path) == c.before)
+            if c.before is not None
+            else c.path not in workspace
+            for c in changes
+        ):
+            continue
+        return FixProposal(
+            rule_id=fix["rule_id"],
+            form=FixForm(fix["form"]),
+            summary=fix["summary"],
+            changes=changes,
+            confidence=round(min(fix["confidence"], recollection.score), 3),
+            notes=(
+                f"Correctif déjà validé et vérifié pour une panne semblable (similarité "
+                f"{recollection.score:.0%}, rapprochement : {recollection.match}) : réappliqué "
+                "tel quel sur des fichiers identiques.",
+                *fix["notes"],
+            ),
+            parameters={
+                **(fix["parameters"] or {}),
+                "reused_fix_id": str(fix["id"]),
+                "reused_incident_id": str(fix["incident_id"]),
+                "similarity": recollection.score,
+            },
+        )
+    return None
+
+
 async def _record(
     db: Database,
     tenant_id: UUID,
@@ -253,7 +318,7 @@ async def _record(
             incident_id=incident_id,
             diagnosis_id=row["diagnosis_id"],
             proposal=proposal,
-            origin="rule" if proposal.rule_id else "llm",
+            origin=_origin(proposal),
             attempt=attempt,
             base_branch=workspace.branch,
             base_revision=workspace.revision,
@@ -267,7 +332,7 @@ async def _record(
             {
                 "incident_id": str(incident_id),
                 "rule_id": proposal.rule_id,
-                "origin": "rule" if proposal.rule_id else "llm",
+                "origin": _origin(proposal),
                 "attempt": attempt,
                 "form": proposal.form,
                 "confidence": proposal.confidence,

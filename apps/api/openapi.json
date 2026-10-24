@@ -6556,6 +6556,20 @@
             ],
             "title": "Dual Approval Risk",
             "default": "high"
+          },
+          "reuse_min_similarity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reuse Min Similarity",
+            "default": 0.9
           }
         },
         "type": "object",

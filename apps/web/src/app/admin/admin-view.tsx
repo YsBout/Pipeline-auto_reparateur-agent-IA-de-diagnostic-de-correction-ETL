@@ -7,7 +7,7 @@ import { button, Card, danger, ensureOk, input, primary, useAction } from "@/com
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { accessToken } from "@/lib/auth";
 import { api, API_URL, ApiError, errorMessage, type Schemas, unwrap } from "@/lib/api/client";
-import { formatDate } from "@/lib/i18n";
+import { formatDate, formatPercent } from "@/lib/i18n";
 
 type Membership = Schemas["TenantMembership"];
 
@@ -145,7 +145,7 @@ function PolicyForm({ tenantId }: { tenantId: string }) {
 }
 
 function PolicyFields({ tenantId, policy }: { tenantId: string; policy: Schemas["Policy"] }) {
-  const { t } = useApp();
+  const { t, locale } = useApp();
   const [draft, setDraft] = useState(policy);
   const [columns, setColumns] = useState((policy.sensitive_columns ?? []).join("\n"));
   const action = useAction();
@@ -222,6 +222,26 @@ function PolicyFields({ tenantId, policy }: { tenantId: string; policy: Schemas[
             <option value="medium">{t.dualApprovalMedium}</option>
             <option value="low">{t.dualApprovalLow}</option>
             <option value="">{t.dualApprovalNever}</option>
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>{t.reuseSimilarity}</span>
+          <select
+            className={input}
+            value={draft.reuse_min_similarity == null ? "" : String(draft.reuse_min_similarity)}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                reuse_min_similarity: e.target.value === "" ? null : Number(e.target.value),
+              })
+            }
+          >
+            {["1", "0.95", "0.9", "0.85", "0.8"].map((value) => (
+              <option key={value} value={value}>
+                {formatPercent(locale, Number(value))}
+              </option>
+            ))}
+            <option value="">{t.reuseNever}</option>
           </select>
         </label>
         <label className="block space-y-1 text-sm">

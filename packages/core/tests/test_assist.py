@@ -359,3 +359,81 @@ def test_model_explanation_is_inert_in_the_pull_request() -> None:
     assert "&lt;img" in quoted and "&gt; fin de citation" in quoted
     assert "_Explication rédigée par le modèle de langage._" in body
     assert "Explication" not in pull_request_body({**fix, "explanation": None}, risk, [])
+
+
+async def test_a_validated_fix_is_reused_for_the_same_failure(db: Database) -> None:
+    from autorepair_core import administration
+    from autorepair_core.agent import memory
+
+    client = ScriptedLLM(
+        {
+            "summary": "Écarter les montants hors limites.",
+            "confidence": 0.9,
+            "files": [{"path": "models/marts/fct_orders.sql", "content": FILTERED}],
+            "notes": [],
+        }
+    )
+    created, gateway = await llm_tenant(db, client)
+    tid, owner = created.tenant.id, created.owner.id
+    first = await incident(db, created, OUTLIER_LOGS, SAMPLES)
+    await diagnosis.qualify_incident(db, tid, first)
+    original = (await repair.fix_step(db, tid, first, REPO, gateway=gateway)).fix
+    assert original is not None and original.origin == "llm"
+    # Correctif validé puis vérifié : il entre en mémoire comme réparé.
+    async with db.tenant(tid) as conn:
+        await conn.execute("update app.fixes set status = 'applied' where id = %s", (original.id,))
+        cur = await conn.execute("select signature from app.incidents where id = %s", (first,))
+        signature = (await cur.fetchone())["signature"]
+        await memory.remember(
+            conn, incident_id=first, signature=signature, category="values",
+            subcategory="outlier", summary="numeric field overflow", outcome="fixed",
+            fix={"fix_id": str(original.id)},
+        )  # fmt: skip
+        await conn.execute("update app.incidents set status = 'resolved' where id = %s", (first,))
+
+    # La même panne revient : le correctif est réappliqué sans appel au LLM.
+    second = await incident(db, created, OUTLIER_LOGS, SAMPLES)
+    await diagnosis.qualify_incident(db, tid, second)
+    reused = await repair.fix_step(db, tid, second, REPO, gateway=gateway)
+    assert reused.outcome == "proposed" and reused.fix is not None
+    assert reused.fix.origin == "memory" and len(client.prompts) == 1
+    assert reused.fix.parameters["reused_fix_id"] == str(original.id)
+    assert reused.fix.diff == original.diff
+    tested = await verify.test_step(db, tid, second, LocalRunner(timeout=60))
+    assert tested.outcome == "passed"
+
+    # Le dépôt a changé depuis : le diff ne s'applique plus, le LLM reprend la main.
+    async with db.tenant(tid) as conn:
+        await conn.execute("update app.incidents set status = 'resolved' where id = %s", (second,))
+    changed = Repo({**REPO.files, "models/marts/fct_orders.sql": MODEL + "-- modifié\n"})
+    client.answers.append(
+        {
+            "summary": "Autre.",
+            "confidence": 0.9,
+            "files": [{"path": "models/marts/fct_orders.sql", "content": FILTERED}],
+            "notes": [],
+        }
+    )
+    moved = await incident(db, created, OUTLIER_LOGS, SAMPLES)
+    await diagnosis.qualify_incident(db, tid, moved)
+    regenerated = await repair.fix_step(db, tid, moved, changed, gateway=gateway)
+    assert regenerated.fix is not None and regenerated.fix.origin == "llm"
+    async with db.tenant(tid) as conn:
+        await conn.execute("update app.incidents set status = 'resolved' where id = %s", (moved,))
+
+    # Réutilisation désactivée par la politique : le LLM reprend la main.
+    await administration.update_policy(
+        db, tid, Actor(type="user", id=owner), administration.Policy(reuse_min_similarity=None)
+    )
+    client.answers.append(
+        {
+            "summary": "Autre.",
+            "confidence": 0.9,
+            "files": [{"path": "models/marts/fct_orders.sql", "content": FILTERED}],
+            "notes": [],
+        }
+    )
+    third = await incident(db, created, OUTLIER_LOGS, SAMPLES)
+    await diagnosis.qualify_incident(db, tid, third)
+    fresh = await repair.fix_step(db, tid, third, REPO, gateway=gateway)
+    assert fresh.fix is not None and fresh.fix.origin == "llm"
