@@ -315,3 +315,21 @@ async def test_validation_queue_shows_what_a_validator_needs(
     # Une fois décidé, le correctif quitte la file.
     await decisions.reject(db, github, tid, owner, fix.id, "Pas maintenant")
     assert (await validation.pending_fixes(db, tid, owner, can_decide=True)).items == []
+
+
+async def test_decision_from_the_email_link_is_recorded_as_email(
+    db: Database, github: GitHubApp, admin_url: str
+) -> None:
+    created, incident_id = await submitted_fix(db, github)
+    tid, owner = created.tenant.id, created.owner.id
+    fix = await fix_of(db, tid, owner, incident_id)
+
+    await decisions.approve(db, github, tid, owner, fix.id, channel="email")
+
+    with psycopg.connect(admin_url) as conn:
+        row = conn.execute(
+            "select channel, actor_id from app.validations where fix_id = %s", (fix.id,)
+        ).fetchone()
+    assert row == ("email", owner)
+    events = await audit.list_events(db, tid, owner)
+    assert any(e.action == "fix.approved" and e.data["channel"] == "email" for e in events)

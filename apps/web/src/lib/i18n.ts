@@ -215,6 +215,7 @@ const fr = {
   healthOk: "opérationnel",
   healthError: "en erreur",
   healthUnknown: "non vérifié",
+  invitationEmailed: "Invitation envoyée par e-mail à",
 } as const;
 
 export type Messages = { readonly [K in keyof typeof fr]: string };
@@ -428,6 +429,7 @@ const en: Messages = {
   healthOk: "healthy",
   healthError: "failing",
   healthUnknown: "not checked",
+  invitationEmailed: "Invitation emailed to",
 };
 
 export const LOCALES = { fr, en } as const;

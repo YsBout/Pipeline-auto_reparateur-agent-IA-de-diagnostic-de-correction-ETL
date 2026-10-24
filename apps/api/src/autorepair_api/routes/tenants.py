@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, RecentIdentityDep, require
 from autorepair_api.schemas import (
@@ -16,6 +16,8 @@ from autorepair_api.schemas import (
     TenantCreate,
 )
 from autorepair_core import metrics
+from autorepair_core.notifications.senders import DeliveryError, Sender
+from autorepair_core.notifications.service import invitation_message
 from autorepair_core.tenancy import audit, service
 from autorepair_core.tenancy.models import AuditEvent, Member, Role, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
@@ -87,11 +89,30 @@ async def create_invitation(
     membership: ManageUsers,
     identity: IdentityDep,
     db: DbDep,
+    request: Request,
 ) -> InvitationCreated:
+    """Envoie l'invitation par e-mail si l'e-mail transactionnel est configuré ; sinon, ou en
+    cas d'échec, le lien reste à transmettre à la main."""
     invitation, token = await service.create_invitation(
         db, tenant_id, identity.user_id, body.email, body.role
     )
-    return InvitationCreated(invitation=invitation, token=token)
+    sender: Sender | None = request.app.state.sender
+    emailed = False
+    if sender is not None:
+        roles = {r.key: r.name for r in await service.list_roles(db, tenant_id, identity.user_id)}
+        message = invitation_message(
+            membership.tenant.name,
+            roles.get(invitation.role_key, invitation.role_key),
+            request.app.state.settings.app_url,
+            token,
+            invitation.expires_at,
+        )
+        try:
+            await sender.email([invitation.email], message)
+            emailed = True
+        except DeliveryError:
+            emailed = False
+    return InvitationCreated(invitation=invitation, token=token, emailed=emailed)
 
 
 @router.get("/{tenant_id}/audit-events")

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, EmailStr, Field, StringConstraints
@@ -143,8 +144,9 @@ async def context_for(conn: Connection, object_type: str, object_id: str | None)
             where i.id::text = %s"""
     elif object_type == "fix":
         query = """
-            select i.id as incident_id, i.pipeline_id, p.name as pipeline, i.error_message,
-                   f.summary as cause, coalesce(f.revert_pr_url, f.pr_url) as pr_url
+            select f.id as fix_id, i.id as incident_id, i.pipeline_id, p.name as pipeline,
+                   i.error_message, f.summary as cause,
+                   coalesce(f.revert_pr_url, f.pr_url) as pr_url
             from app.fixes f join app.incidents i on i.id = f.incident_id
             join app.pipelines p on p.id = i.pipeline_id
             where f.id::text = %s"""
@@ -155,7 +157,12 @@ async def context_for(conn: Connection, object_type: str, object_id: str | None)
 
 
 def render(
-    action: str, data: dict[str, Any], context: dict[str, Any], app_url: str | None
+    action: str,
+    data: dict[str, Any],
+    context: dict[str, Any],
+    app_url: str | None,
+    *,
+    channel: str | None = None,
 ) -> Message:
     _, title = RULES[action]
     lines = []
@@ -188,6 +195,18 @@ def render(
     if action == "llm.budget_warning":
         lines.append(
             f"Consommation du mois : {float(data.get('usage', 0)):.0%} du budget du profil."
+        )
+    if action == "fix.submitted" and context.get("fix_id") and app_url:
+        # Décision dans l'interface, après connexion : un lien qui déciderait seul serait
+        # déclenché par les antivirus de messagerie qui ouvrent les liens (F-23).
+        via = "&via=email" if channel == "email" else ""
+        if context.get("pr_url"):
+            lines.append(f"Pull Request : {context['pr_url']}")
+        return Message(
+            title,
+            lines,
+            f"{app_url.rstrip('/')}/validations?fix={context['fix_id']}{via}",
+            "Approuver ou rejeter",
         )
     if context.get("pr_url"):
         return Message(title, lines, str(context["pr_url"]), "Voir la Pull Request")
@@ -243,7 +262,9 @@ async def dispatch(
                 and context.get("pipeline_id") not in channel["pipeline_ids"]
             ):
                 continue
-            message = render(event["action"], event["data"], context, app_url)
+            message = render(
+                event["action"], event["data"], context, app_url, channel=channel["kind"]
+            )
             error = None
             try:
                 if channel["kind"] == "email":
@@ -280,3 +301,20 @@ async def tenants_with_channels(db: Database, limit: int = 1000) -> list[UUID]:
     async with db.anonymous() as conn:
         cur = await conn.execute("select tenant_id from app.tenants_with_channels(%s)", (limit,))
         return [row["tenant_id"] for row in await cur.fetchall()]
+
+
+def invitation_message(
+    tenant_name: str, role_name: str, app_url: str, token: str, expires_at: datetime
+) -> Message:
+    """E-mail d'invitation (F-01). Le jeton voyage dans le fragment de l'URL : il n'apparaît
+    dans aucun journal de serveur web."""
+    return Message(
+        f"Invitation à rejoindre {tenant_name} sur le pipeline auto-réparateur",
+        [
+            f"Vous êtes invité à rejoindre le tenant « {tenant_name} » avec le rôle {role_name}.",
+            f"Le lien est valable jusqu'au {expires_at:%d/%m/%Y %H:%M} (UTC), une seule fois.",
+            "Si vous n'attendiez pas cette invitation, ignorez cet e-mail.",
+        ],
+        f"{app_url.rstrip('/')}/invitations/accept#token={quote(token, safe='')}",
+        "Rejoindre le tenant",
+    )
