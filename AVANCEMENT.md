@@ -3,8 +3,8 @@
 > Suivi de l'avancement par rapport au [cahier des charges](./Cahier%20des%20charges%20—%20Pipeline%20auto-réparateur%20(SaaS).md). Contexte résumé : [CONTEXTE.md](./CONTEXTE.md).
 > Mettre à jour ce fichier à chaque Pull Request fusionnée.
 
-**Dernière mise à jour :** 23/10/2026
-**Phase en cours :** Phase 1 — Fondations (fin) et Phase 2 — Tranche verticale de l'agent (début)
+**Dernière mise à jour :** 24/10/2026
+**Phase en cours :** Phase 3 — MVP complet (interface web) ; phase 2 en attente des essais réels (App GitHub, clé E2B)
 **État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Banc d'injection de pannes : 73,3 % de réparations, cible de 70 % atteinte. Reste pour la phase 2 : essais avec une vraie App GitHub et une vraie clé E2B.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
@@ -15,10 +15,10 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 0 / 28 |
+| Exigences MVP terminées | 19 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
-| Barrières de qualité franchies | 0 / 4 |
+| Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
 | Clients pilotes | 0 / 3 à 5 |
 
 ## 2. Feuille de route
@@ -28,7 +28,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Phase | Contenu | Barrière de sortie | État |
 | --- | --- | --- | --- |
 | 0. Cadrage | Cahier des charges, choix d'outils, environnement de développement | — | ✅ |
-| 1. Fondations | Monodépôt, CI, Supabase + RLS, comptes/tenants, secrets, audit | Tests d'isolation entre tenants verts et bloquants (ch. 8) | ⬜ |
+| 1. Fondations | Monodépôt, CI, Supabase + RLS, comptes/tenants, secrets, audit | Tests d'isolation entre tenants verts et bloquants (ch. 8) | ✅ |
 | 2. Tranche verticale de l'agent | Webhook/Airflow → qualification → catalogue → sandbox → PR GitHub | Cibles du banc d'injection de pannes atteintes (ch. 12) | 🟨 |
 | 3. MVP complet + bêta fermée | Validation, notifications, tableau de bord, LLM BYOK, admin | Go / no-go de la recette (ch. 12) | ⬜ |
 | 4. Ouverture commerciale | Exploitation, page d'état, test d'intrusion, support | Objectifs de service tenus (ch. 9) | ⬜ |
@@ -54,16 +54,16 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | 🟨 | E2B retenu : micro-VM neuve, Internet coupé, image `sandbox/e2b.Dockerfile` ; exécuteur local en dev. correctifs Python d'encodage prouvés par décodage des fichiers reçus (le correctif ne doit changer que l'encodage déclaré). Reste : construire le modèle E2B et l'essayer avec une vraie clé ; autres correctifs Python |
 | F-19 | Sandbox | Tests auto : passe, schéma conforme, pas de régression | ✅ | Reproduction, exécution, schéma de sortie, non-régression (si échantillon sain), lignes conservées (quarantaine), plus de nulls ni de doublons |
 | F-20 | Sandbox | Rapport de preuve joint | ✅ | `app.test_reports` : contrôles, entrées, sorties, métriques, image ; `GET …/fixes/{id}/report` |
-| F-21 | Validation | File de validation (diff, preuve, confiance, impact) | 🟨 | `GET …/validations/pending` : correctifs soumis du plus ancien au plus récent, avec diagnostic, diff, contrôles de la sandbox, confiance, rayon d'impact (fichiers, niveau de risque) et lien de la PR ; filtres par pipeline et par risque, décompte par niveau, droit de décider (`fixes:approve`). Reste : écran |
+| F-21 | Validation | File de validation (diff, preuve, confiance, impact) | ✅ | `GET …/validations/pending` : correctifs soumis du plus ancien au plus récent, avec diagnostic, diff, contrôles de la sandbox, confiance, rayon d'impact (fichiers, niveau de risque) et lien de la PR ; filtres par pipeline et par risque, décompte par niveau, droit de décider (`fixes:approve`). écran `/validations` (filtre par risque, détail, approbation, rejet motivé) |
 | F-22 | Validation | Branche + Pull Request automatiques | ✅ | Branche `autorepair/incident-…`, commit sur la révision analysée, PR avec diagnostic, preuve de test et risque |
-| F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | 🟨 | API (`…/approve`, `…/reject` avec commentaire obligatoire) et GitHub (fusion ou fermeture) ; une seule décision par correctif. Reste : écrans, e-mail |
+| F-23 | Validation | Approbation/rejet via UI et e-mail (commentaire au rejet) | 🟨 | Interface web, API (`…/approve`, `…/reject` avec commentaire obligatoire) et GitHub (fusion ou fermeture) ; une seule décision par correctif. Reste : décision depuis l'e-mail |
 | F-25 | Validation | Fusion, relance, vérification, retour arrière auto | ✅ | Fusion, relance du DAG (Airflow), vérification par le run, PR de retour arrière si le même échec revient, mémoire alimentée, échantillons supprimés |
 | F-26 | Autonomie | Niveaux 0 et 1 par pipeline | ✅ | Niveau 0 : diagnostic seul, aucun correctif proposé ; 2 et 3 refusés |
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
 | F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Reste : embeddings (couche LLM) |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ✅ | Tirées du journal d'audit (aucun doublon, pas d'historique à la création) ; e-mail (Resend) et Slack (webhook au coffre) ; gravité, pipelines suivis, lien vers la PR ou l'incident |
 | F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé). Reste : copie WORM |
-| F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | 🟨 | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. Reste : écran |
+| F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ✅ | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. écran d'accueil |
 | F-35 | API | API REST versionnée, clés de service, webhooks sortants | ✅ | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée ; webhooks sortants tirés du journal d'audit (signature HMAC, SSRF bloquée, délai croissant puis suspension après un jour d'échecs, historique des livraisons) ; limites de débit par utilisateur, par clé et par tenant (429 et `Retry-After`) |
 | F-38 | Administration | Config LLM, politiques, rétention, export/suppression | ✅ | Configuration LLM ; politique du tenant (seuil de confiance et rayon d'impact au-delà desquels le correctif est retenu, colonnes sensibles masquées avant le LLM, conservation des échantillons, durées raccourcies) ; export complet en JSON par lignes sans secrets (propriétaire, authentification récente) ; suppression programmée à 7 jours, annulable, qui efface tout sauf le journal d'audit et détruit les clés du tenant |
 
@@ -98,14 +98,14 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Intégration sandbox (E2B ou Modal) | 🟨 | E2B choisi ; script autonome DuckDB ; modèles dbt rendus et traduits en DuckDB par sqlglot avant envoi |
 | Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ✅ | `make bench` : 120 pannes, 6 catégories, 3 niveaux, sous-ensemble secret ; référence `bench/baseline.json`, barrière en CI |
 | Observabilité : Sentry, Langfuse, sonde de disponibilité | ⬜ | |
-| Interface Next.js (FR + EN) | 🟨 | Next.js 16 + Tailwind ; client TypeScript généré depuis l'OpenAPI ; i18n et shadcn/ui à ajouter |
+| Interface Next.js (FR + EN) | 🟨 | Connexion Supabase Auth (mot de passe ou lien magique, par l'API REST de Supabase), tableau de bord, file de validation, incidents et détail ; français et anglais ; vérifiée de bout en bout dans Chromium. Reste : écrans d'administration (politique, pipelines, connecteurs, LLM, notifications, webhooks, membres), shadcn/ui |
 | Hébergement Vercel + workers | ⬜ | |
 
 ## 6. Barrières de qualité et critères go / no-go
 
 | Critère | Cible | Mesure actuelle | État |
 | --- | --- | --- | --- |
-| Tests d'isolation tenants | 100 % verts, bloquants | 100 % en local (CI à exécuter) | 🟨 |
+| Tests d'isolation tenants | 100 % verts, bloquants | 100 %, bloquants en CI | ✅ |
 | Taux de réparation (banc) | ≥ 70 % | 73,3 % | ✅ |
 | Diagnostic correct | ≥ 90 % | 100 % | ✅ |
 | Fausses corrections | ≤ 2 % | 0 % | ✅ |
@@ -221,3 +221,4 @@ Reste, sans urgence :
 | 23/10/2026 | Webhooks sortants et limites de débit de l'API (F-35). Dernier reste de facturation retiré du cahier des charges (risque « Abus des inscriptions »). 317 tests Python. |
 | 23/10/2026 | Administration (F-38) : politique du tenant, durées de conservation raccourcies, export RGPD, suppression programmée du tenant. Colonne `plan` (facturation) retirée ; clé étrangère runs → incidents corrigée. 328 tests Python. |
 | 23/10/2026 | Revue des couches livrées : trois défauts corrigés (nom d'encodage selon le contexte, corps des réponses de webhook non lu, authentification récente pour le niveau d'autonomie). Fusion dans `main`. |
+| 24/10/2026 | Interface web : connexion Supabase Auth, tableau de bord (F-34), file de validation avec décision (F-21, F-23), incidents ; FR et EN ; parcours vérifié dans Chromium contre l'API. |
