@@ -40,6 +40,7 @@ _CHECK_LABEL = {
     "not_null": "Plus aucune valeur nulle",
     "no_duplicate_rows": "Plus aucun doublon",
     "unique_key": "Clé unique en sortie",
+    "within_bounds": "Valeurs dans les limites du type cible",
 }
 
 
