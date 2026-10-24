@@ -1927,6 +1927,219 @@
         ]
       }
     },
+    "/v1/tenants/{tenant_id}/git/connections": {
+      "get": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "List Git Connections",
+        "operationId": "list_git_connections_v1_tenants__tenant_id__git_connections_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GitConnection"
+                  },
+                  "title": "Response List Git Connections V1 Tenants  Tenant Id  Git Connections Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/git/gitlab": {
+      "put": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Connect Gitlab",
+        "description": "Rattache GitLab par un jeton d'accès de projet ou de groupe (compte robot, droits\nlimités à ce projet ou ce groupe) ; un jeton personnel est refusé. Le secret du webhook\nn'est affiché qu'une fois : à saisir dans GitLab, événements « Merge request ».",
+        "operationId": "connect_gitlab_v1_tenants__tenant_id__git_gitlab_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitLabConnect"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitLabConnected"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Disconnect Gitlab",
+        "operationId": "disconnect_gitlab_v1_tenants__tenant_id__git_gitlab_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhooks/gitlab": {
+      "post": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Gitlab Webhook",
+        "description": "Webhook GitLab : fusion ou fermeture d'une Merge Request de l'agent. Authentifié par le\nsecret propre au tenant, émis à la connexion.",
+        "operationId": "gitlab_webhook_v1_webhooks_gitlab_post",
+        "parameters": [
+          {
+            "name": "x-gitlab-event",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "X-Gitlab-Event"
+            }
+          },
+          {
+            "name": "x-gitlab-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Gitlab-Token"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Gitlab Webhook V1 Webhooks Gitlab Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/webhooks/github": {
       "post": {
         "tags": [
@@ -1996,7 +2209,7 @@
           "dépôts Git"
         ],
         "summary": "Approve Fix",
-        "description": "Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25).\n`channel=email` quand la décision suit le lien de l'e-mail de notification.",
+        "description": "Approuve un correctif soumis : sa Pull Request (ou Merge Request) est fusionnée (F-23,\nF-25). `channel=email` quand la décision suit le lien de l'e-mail de notification.",
         "operationId": "approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post",
         "security": [
           {
@@ -5126,6 +5339,46 @@
         ],
         "title": "GitConnected"
       },
+      "GitConnection": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "github",
+              "gitlab"
+            ],
+            "title": "Provider"
+          },
+          "account_login": {
+            "type": "string",
+            "title": "Account Login"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "account_login",
+          "base_url",
+          "created_at"
+        ],
+        "title": "GitConnection"
+      },
       "GitHubCallback": {
         "properties": {
           "installation_id": {
@@ -5153,6 +5406,45 @@
           "state"
         ],
         "title": "GitHubCallback"
+      },
+      "GitLabConnect": {
+        "properties": {
+          "base_url": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 9,
+            "title": "Base Url",
+            "default": "https://gitlab.com"
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "GitLabConnect"
+      },
+      "GitLabConnected": {
+        "properties": {
+          "connection": {
+            "$ref": "#/components/schemas/GitConnection"
+          },
+          "webhook_token": {
+            "type": "string",
+            "title": "Webhook Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection",
+          "webhook_token"
+        ],
+        "title": "GitLabConnected"
       },
       "HTTPValidationError": {
         "properties": {
@@ -5867,6 +6159,15 @@
             ],
             "title": "Repository"
           },
+          "git_provider": {
+            "type": "string",
+            "enum": [
+              "github",
+              "gitlab"
+            ],
+            "title": "Git Provider",
+            "default": "github"
+          },
           "autonomy_level": {
             "$ref": "#/components/schemas/AutonomyLevel"
           },
@@ -6061,6 +6362,21 @@
               }
             ],
             "title": "Repository"
+          },
+          "git_provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "github",
+                  "gitlab"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Provider"
           },
           "autonomy_level": {
             "anyOf": [

@@ -20,7 +20,7 @@ from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
 Decision = Literal["approved", "rejected"]
-Channel = Literal["web", "github", "email"]
+Channel = Literal["web", "github", "gitlab", "email"]
 
 AGENT = Actor(type="system")
 

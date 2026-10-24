@@ -8,11 +8,10 @@ import inngest.fast_api
 from fastapi import FastAPI
 
 from autorepair_core import get_settings
-from autorepair_core.agent.submit import GitHubSubmitter
 from autorepair_core.db import Database
 from autorepair_core.fixes.repository import LocalDirectories, NoRepository, WorkspaceProvider
-from autorepair_core.git.connections import GitHubWorkspaces
 from autorepair_core.git.github import github_app_from_settings
+from autorepair_core.git.hosting import GitHosting
 from autorepair_core.llm.gateway import Gateway, LiteLLMClient
 from autorepair_core.logging import configure_logging
 from autorepair_core.notifications.senders import HttpSender
@@ -32,17 +31,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     db = Database(settings.database_url)
     await db.open()
     github = github_app_from_settings(settings)
-    workspaces: WorkspaceProvider
-    if github is not None:
-        workspaces = GitHubWorkspaces(db, github)
-    elif settings.dev_workspaces_dir and not settings.is_production:
-        workspaces = LocalDirectories(Path(settings.dev_workspaces_dir))
-    else:
-        workspaces = NoRepository()
     try:
         secrets: SecretStore | None = SecretStore(db, key_provider_from_settings(settings))
     except RuntimeError:
         secrets = None
+    # GitHub par son application, GitLab par le jeton rangé au coffre du tenant (F-06).
+    hosting = GitHosting(db, github, secrets) if github is not None or secrets is not None else None
+    workspaces: WorkspaceProvider
+    if github is None and settings.dev_workspaces_dir and not settings.is_production:
+        workspaces = LocalDirectories(Path(settings.dev_workspaces_dir))
+    elif hosting is not None:
+        workspaces = hosting
+    else:
+        workspaces = NoRepository()
     # Sans coffre de secrets, ni clé LLM ni connecteur : l'agent reste en mode déterministe.
     gateway = Gateway(db, secrets, LiteLLMClient()) if secrets is not None else None
     sender = HttpSender(
@@ -59,7 +60,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             archive=archive_from_settings(settings),
             workspaces=workspaces,
             sandbox=runner_from_settings(settings),
-            submitter=GitHubSubmitter(db, github) if github is not None else None,
+            submitter=hosting,
         )
     )
     try:

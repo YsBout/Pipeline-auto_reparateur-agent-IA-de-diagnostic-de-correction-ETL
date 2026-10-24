@@ -3,7 +3,7 @@
 import { useApp } from "@/components/app-context";
 import { AppShell } from "@/components/shell";
 
-import { Connectors, GitHub } from "./connectors";
+import { Connectors, GitHub, GitLab } from "./connectors";
 import { LlmProfiles } from "./llm";
 import { NotificationChannels, Webhooks } from "./outbound";
 
@@ -19,6 +19,7 @@ function Integrations({ tenantId }: { tenantId: string }) {
     <div className="space-y-8">
       <h1 className="text-2xl font-semibold">{t.integrations}</h1>
       {can("connectors:manage") && <GitHub tenantId={tenantId} />}
+      {can("connectors:manage") && <GitLab tenantId={tenantId} />}
       {can("connectors:manage") && <Connectors tenantId={tenantId} />}
       {can("llm:manage") && <LlmProfiles tenantId={tenantId} />}
       {can("policies:manage") && <NotificationChannels tenantId={tenantId} />}

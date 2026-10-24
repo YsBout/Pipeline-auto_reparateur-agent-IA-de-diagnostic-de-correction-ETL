@@ -1,6 +1,8 @@
+import base64
 import hashlib
 import hmac
 import json
+import os
 from collections.abc import Iterator
 from urllib.parse import parse_qs, urlparse
 
@@ -145,3 +147,55 @@ def test_decisions_require_fixes_approve_and_a_submitted_fix(
         ).status_code
         == 422
     )
+
+
+def test_gitlab_connection_and_webhook(app_url: str, make_token: TokenFactory) -> None:
+    from fake_gitlab import FakeGitLab
+
+    from autorepair_core.git.gitlab import GitLabClient
+
+    fake_gitlab = FakeGitLab({"dbt_project.yml": "name: shop\n"}, token="glpat-projet-0000000000")
+    settings = Settings(
+        _env_file=None,
+        database_url=app_url,
+        supabase_jwt_secret=JWT_SECRET,
+        secrets_master_key=base64.b64encode(os.urandom(32)).decode(),
+    )
+    app = create_app(
+        settings,
+        RecordingPublisher(),
+        gitlab=lambda base_url, token: GitLabClient(base_url, token, fake_gitlab.transport()),
+    )
+    with TestClient(app) as client:
+        owner, _, _ = make_token()
+        tenant_id = create_tenant(client, owner)
+        path = f"/v1/tenants/{tenant_id}/git/gitlab"
+        body = {"base_url": "https://gitlab.test", "token": "glpat-projet-0000000000"}
+
+        refused = client.put(
+            path, json={**body, "token": "glpat-autre-000000"}, headers=auth(owner)
+        )
+        assert refused.status_code == 422
+        connected = client.put(path, json=body, headers=auth(owner))
+        assert connected.status_code == 200, connected.text
+        webhook_token = connected.json()["webhook_token"]
+        listed = client.get(f"/v1/tenants/{tenant_id}/git/connections", headers=auth(owner))
+        assert [c["provider"] for c in listed.json()] == ["gitlab"]
+        assert "token" not in listed.text
+
+        hook = {"object_attributes": {"action": "open", "iid": 1}}
+        headers = {"X-Gitlab-Event": "Merge Request Hook"}
+        assert client.post("/v1/webhooks/gitlab", json=hook, headers=headers).status_code == 401
+        assert (
+            client.post(
+                "/v1/webhooks/gitlab", json=hook, headers={**headers, "X-Gitlab-Token": "faux"}
+            ).status_code
+            == 401
+        )
+        accepted = client.post(
+            "/v1/webhooks/gitlab", json=hook, headers={**headers, "X-Gitlab-Token": webhook_token}
+        )
+        assert accepted.status_code == 202 and accepted.json() == {"result": "ignored"}
+
+        assert client.delete(path, headers=auth(owner)).status_code == 204
+        assert client.delete(path, headers=auth(owner)).status_code == 404

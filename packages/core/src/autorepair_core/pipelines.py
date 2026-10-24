@@ -13,6 +13,7 @@ from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
 Orchestrator = Literal["airflow", "prefect", "dagster", "dbt", "webhook"]
+GitProvider = Literal["github", "gitlab"]
 
 
 class AutonomyLevel(IntEnum):
@@ -49,6 +50,8 @@ class Pipeline(BaseModel):
     orchestrator: Orchestrator
     external_id: str
     repository: str | None
+    # Hébergeur du dépôt (F-06) : chemin `owner/repo` sur GitHub, `groupe/projet` sur GitLab.
+    git_provider: GitProvider = "github"
     autonomy_level: AutonomyLevel
     agent_paused: bool
     # Connecteur d'orchestrateur (F-03) et source en lecture seule (F-07) rattachés.
@@ -98,9 +101,9 @@ async def register_from_event(
 ) -> Pipeline:
     """Pipeline connu, ou créé au premier événement reçu avec le niveau par défaut."""
     cur = await conn.execute(
-        "select id, name, orchestrator, external_id, repository, autonomy_level, agent_paused, "
-        "connector_id, source_connector_id, created_at, updated_at from app.pipelines "
-        "where orchestrator = %s and external_id = %s",
+        "select id, name, orchestrator, external_id, repository, git_provider, autonomy_level, "
+        "agent_paused, connector_id, source_connector_id, created_at, updated_at "
+        "from app.pipelines where orchestrator = %s and external_id = %s",
         (orchestrator, external_id),
     )
     row = await cur.fetchone()
@@ -112,8 +115,8 @@ async def register_from_event(
         values (app.current_tenant_id(), %s, %s, %s)
         on conflict (tenant_id, orchestrator, external_id)
           do update set updated_at = app.pipelines.updated_at
-        returning id, name, orchestrator, external_id, repository, autonomy_level, agent_paused,
-          connector_id, source_connector_id, created_at, updated_at
+        returning id, name, orchestrator, external_id, repository, git_provider, autonomy_level,
+          agent_paused, connector_id, source_connector_id, created_at, updated_at
         """,
         (name, orchestrator, external_id),
     )
@@ -132,8 +135,8 @@ async def register_from_event(
 async def list_pipelines(db: Database, tenant_id: UUID, user_id: UUID) -> list[Pipeline]:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            "select id, name, orchestrator, external_id, repository, autonomy_level, agent_paused, "
-            "connector_id, source_connector_id, created_at, updated_at "
+            "select id, name, orchestrator, external_id, repository, git_provider, autonomy_level, "
+            "agent_paused, connector_id, source_connector_id, created_at, updated_at "
             "from app.pipelines order by name"
         )
         return [Pipeline.model_validate(row) for row in await cur.fetchall()]
@@ -152,6 +155,7 @@ async def update_pipeline(
     *,
     name: str | None = None,
     repository: str | None = None,
+    git_provider: GitProvider | None = None,
     autonomy_level: AutonomyLevel | None = None,
     agent_paused: bool | None = None,
 ) -> Pipeline:
@@ -164,17 +168,19 @@ async def update_pipeline(
             update app.pipelines set
               name = coalesce(%(name)s, name),
               repository = coalesce(%(repository)s, repository),
+              git_provider = coalesce(%(git_provider)s, git_provider),
               autonomy_level = coalesce(%(autonomy_level)s, autonomy_level),
               agent_paused = coalesce(%(agent_paused)s, agent_paused),
               updated_at = now()
             where id = %(id)s
-            returning id, name, orchestrator, external_id, repository, autonomy_level, agent_paused,
-              connector_id, source_connector_id, created_at, updated_at
+            returning id, name, orchestrator, external_id, repository, git_provider, autonomy_level,
+              agent_paused, connector_id, source_connector_id, created_at, updated_at
             """,
             {
                 "id": pipeline_id,
                 "name": name,
                 "repository": repository,
+                "git_provider": git_provider,
                 "autonomy_level": None if autonomy_level is None else int(autonomy_level),
                 "agent_paused": agent_paused,
             },
@@ -182,7 +188,7 @@ async def update_pipeline(
         after = Pipeline.model_validate(await fetch_one(cur))
         changes = {
             field: {"avant": getattr(before, field), "après": getattr(after, field)}
-            for field in ("name", "repository", "autonomy_level", "agent_paused")
+            for field in ("name", "repository", "git_provider", "autonomy_level", "agent_paused")
             if getattr(before, field) != getattr(after, field)
         }
         if changes:
@@ -228,8 +234,8 @@ async def _insert(
         insert into app.pipelines
           (tenant_id, name, orchestrator, external_id, repository, autonomy_level)
         values (app.current_tenant_id(), %s, %s, %s, %s, %s)
-        returning id, name, orchestrator, external_id, repository, autonomy_level, agent_paused,
-          connector_id, source_connector_id, created_at, updated_at
+        returning id, name, orchestrator, external_id, repository, git_provider, autonomy_level,
+          agent_paused, connector_id, source_connector_id, created_at, updated_at
         """,
         (name, orchestrator, external_id, repository, int(autonomy_level)),
     )
@@ -238,8 +244,8 @@ async def _insert(
 
 async def _get(conn: Connection, pipeline_id: UUID) -> Pipeline:
     cur = await conn.execute(
-        "select id, name, orchestrator, external_id, repository, autonomy_level, agent_paused, "
-        "connector_id, source_connector_id, created_at, updated_at "
+        "select id, name, orchestrator, external_id, repository, git_provider, autonomy_level, "
+        "agent_paused, connector_id, source_connector_id, created_at, updated_at "
         "from app.pipelines where id = %s",
         (pipeline_id,),
     )
