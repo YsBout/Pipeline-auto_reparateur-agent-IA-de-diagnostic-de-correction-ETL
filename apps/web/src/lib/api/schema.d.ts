@@ -655,7 +655,8 @@ export interface paths {
         /**
          * Approve Fix
          * @description Approuve un correctif soumis : sa Pull Request (ou Merge Request) est fusionnée (F-23,
-         *     F-25). `channel=email` quand la décision suit le lien de l'e-mail de notification.
+         *     F-25), sauf s'il exige un second validateur (F-24). `channel=email` quand la décision suit
+         *     le lien de l'e-mail de notification.
          */
         post: operations["approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post"];
         delete?: never;
@@ -1202,6 +1203,29 @@ export interface components {
              * @description Clé à transmettre à l'intégration. Elle n'est affichée qu'une fois.
              */
             key: string;
+        };
+        /** Approval */
+        Approval: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "approved" | "awaiting_second_approval";
+        };
+        /** ApprovalInfo */
+        ApprovalInfo: {
+            /**
+             * Actor Id
+             * Format: uuid
+             */
+            actor_id: string;
+            /** Email */
+            email: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** ArchiveBatch */
         ArchiveBatch: {
@@ -1936,6 +1960,18 @@ export interface components {
              * Format: date-time
              */
             submitted_at: string;
+            /**
+             * Approvals
+             * @default []
+             */
+            approvals: components["schemas"]["ApprovalInfo"][];
+            /**
+             * Required Approvals
+             * @default 1
+             */
+            required_approvals: number;
+            /** Approval Blocked */
+            approval_blocked?: string | null;
         };
         /**
          * Permission
@@ -2073,6 +2109,21 @@ export interface components {
              * @default 730
              */
             incidents_retention_days: number;
+            /**
+             * Four Eyes
+             * @default false
+             */
+            four_eyes: boolean;
+            /**
+             * Dual Approval Risk
+             * @default high
+             */
+            dual_approval_risk: ("low" | "medium" | "high") | null;
+            /**
+             * Reuse Min Similarity
+             * @default 0.9
+             */
+            reuse_min_similarity: number | null;
         };
         /** Profile */
         Profile: {
@@ -3769,11 +3820,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -2209,7 +2209,7 @@
           "dépôts Git"
         ],
         "summary": "Approve Fix",
-        "description": "Approuve un correctif soumis : sa Pull Request (ou Merge Request) est fusionnée (F-23,\nF-25). `channel=email` quand la décision suit le lien de l'e-mail de notification.",
+        "description": "Approuve un correctif soumis : sa Pull Request (ou Merge Request) est fusionnée (F-23,\nF-25), sauf s'il exige un second validateur (F-24). `channel=email` quand la décision suit\nle lien de l'e-mail de notification.",
         "operationId": "approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post",
         "security": [
           {
@@ -2253,8 +2253,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -4177,6 +4184,55 @@
         ],
         "title": "ApiKeyCreated"
       },
+      "Approval": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "awaiting_second_approval"
+            ],
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "Approval"
+      },
+      "ApprovalInfo": {
+        "properties": {
+          "actor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Actor Id"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "actor_id",
+          "email",
+          "created_at"
+        ],
+        "title": "ApprovalInfo"
+      },
       "ArchiveBatch": {
         "properties": {
           "from_seq": {
@@ -6058,6 +6114,30 @@
             "type": "string",
             "format": "date-time",
             "title": "Submitted At"
+          },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalInfo"
+            },
+            "type": "array",
+            "title": "Approvals",
+            "default": []
+          },
+          "required_approvals": {
+            "type": "integer",
+            "title": "Required Approvals",
+            "default": 1
+          },
+          "approval_blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Blocked"
           }
         },
         "type": "object",
@@ -6454,6 +6534,42 @@
             "minimum": 30.0,
             "title": "Incidents Retention Days",
             "default": 730
+          },
+          "four_eyes": {
+            "type": "boolean",
+            "title": "Four Eyes",
+            "default": false
+          },
+          "dual_approval_risk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dual Approval Risk",
+            "default": "high"
+          },
+          "reuse_min_similarity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reuse Min Similarity",
+            "default": 0.9
           }
         },
         "type": "object",

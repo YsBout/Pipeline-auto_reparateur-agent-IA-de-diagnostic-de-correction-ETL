@@ -21,6 +21,8 @@ from autorepair_core.tenancy.models import Actor
 
 Decision = Literal["approved", "rejected"]
 Channel = Literal["web", "github", "gitlab", "email"]
+ApprovalOutcome = Literal["approved", "awaiting_second_approval"]
+_RISK_RANK = {"low": 0, "medium": 1, "high": 2}
 
 AGENT = Actor(type="system")
 
@@ -31,6 +33,94 @@ class ValidationError(Exception):
 
 class FixNotSubmittedError(ValidationError):
     """Seul un correctif soumis (Pull Request ouverte) peut être approuvé ou rejeté."""
+
+
+class FourEyesError(ValidationError):
+    """Politique « quatre yeux » : l'auteur de l'incident ne peut pas approuver son correctif."""
+
+
+class AlreadyApprovedError(ValidationError):
+    pass
+
+
+class ApprovalRules(BaseModel):
+    required: int
+    approvers: list[UUID]
+    # Utilisateur qui a déclenché l'incident, s'il s'agit d'une personne.
+    trigger_user_id: UUID | None
+    four_eyes: bool
+
+
+async def approval_rules(conn: Connection, fix_id: UUID) -> ApprovalRules:
+    """Approbations exigées pour ce correctif (F-24) et celles déjà données."""
+    policy = await policy_for(conn)
+    cur = await conn.execute(
+        """
+        select f.risk ->> 'level' as risk,
+               (select e.actor_id from app.audit_events e
+                where e.action = 'incident.opened' and e.object_id = f.incident_id::text
+                  and e.actor_type = 'user'
+                order by e.seq limit 1) as trigger_user_id,
+               coalesce((select array_agg(a.actor_id order by a.created_at)
+                         from app.fix_approvals a where a.fix_id = f.id), '{}') as approvers
+        from app.fixes f where f.id = %s
+        """,
+        (fix_id,),
+    )
+    row = await cur.fetchone()
+    if row is None:
+        raise FixNotSubmittedError(fix_id)
+    threshold = policy.dual_approval_risk
+    dual = threshold is not None and _RISK_RANK.get(row["risk"] or "", -1) >= _RISK_RANK[threshold]
+    return ApprovalRules(
+        required=2 if dual else 1,
+        approvers=list(row["approvers"]),
+        trigger_user_id=row["trigger_user_id"],
+        four_eyes=policy.four_eyes,
+    )
+
+
+async def check_approver(conn: Connection, fix_id: UUID, actor_id: UUID) -> ApprovalRules:
+    """Refuse une approbation interdite par la politique, avant toute action chez l'hébergeur."""
+    rules = await approval_rules(conn, fix_id)
+    if rules.four_eyes and rules.trigger_user_id == actor_id:
+        raise FourEyesError(
+            "politique « quatre yeux » : l'auteur de l'incident ne peut pas l'approuver"
+        )
+    if actor_id in rules.approvers:
+        raise AlreadyApprovedError(
+            "vous avez déjà approuvé ce correctif : un second validateur est requis"
+        )
+    return rules
+
+
+async def record_approval(
+    conn: Connection, fix_id: UUID, actor_id: UUID, channel: Channel
+) -> ApprovalOutcome:
+    """Première approbation d'un correctif qui en exige deux : elle est enregistrée, la Pull
+    Request reste ouverte. Renvoie « approved » quand celle-ci complète le compte : l'appelant
+    fusionne alors la Pull Request puis enregistre la décision."""
+    cur = await conn.execute("select status from app.fixes where id = %s for update", (fix_id,))
+    fix = await cur.fetchone()
+    if fix is None or fix["status"] != "submitted":
+        raise FixNotSubmittedError(fix_id)
+    rules = await check_approver(conn, fix_id, actor_id)
+    if len(rules.approvers) + 1 >= rules.required:
+        return "approved"
+    await conn.execute(
+        "insert into app.fix_approvals (tenant_id, fix_id, actor_id, channel) "
+        "values (app.current_tenant_id(), %s, %s, %s)",
+        (fix_id, actor_id, channel),
+    )
+    await audit.record(
+        conn,
+        Actor(type="user", id=actor_id),
+        "fix.approval_recorded",
+        "fix",
+        fix_id,
+        {"channel": channel, "approvals": len(rules.approvers) + 1, "required": rules.required},
+    )
+    return "awaiting_second_approval"
 
 
 async def record_decision(
@@ -71,6 +161,29 @@ async def record_decision(
 
     actor = Actor(type="user", id=actor_id) if actor_id else AGENT
     if decision == "approved":
+        rules = await approval_rules(conn, fix_id)
+        if actor_id is not None and actor_id not in rules.approvers:
+            await conn.execute(
+                "insert into app.fix_approvals (tenant_id, fix_id, actor_id, channel) "
+                "values (app.current_tenant_id(), %s, %s, %s) on conflict do nothing",
+                (fix_id, actor_id, channel),
+            )
+        elif actor_id is None and len(rules.approvers) + 1 < rules.required:
+            # Fusion faite directement chez l'hébergeur, sans les approbations exigées : on ne
+            # peut pas l'annuler, mais l'écart à la politique reste visible et notifiable.
+            await audit.record(
+                conn,
+                AGENT,
+                "fix.approval_policy_bypassed",
+                "fix",
+                fix_id,
+                {
+                    "channel": channel,
+                    "login": actor_login,
+                    "approvals": len(rules.approvers),
+                    "required": rules.required,
+                },
+            )
         await conn.execute(
             "update app.fixes set status = 'applied', updated_at = now() where id = %s", (fix_id,)
         )
@@ -212,6 +325,12 @@ async def _drop_samples(conn: Connection, incident_id: UUID) -> None:
 RiskFilter = Literal["low", "medium", "high"]
 
 
+class ApprovalInfo(BaseModel):
+    actor_id: UUID
+    email: str | None
+    created_at: datetime
+
+
 class PendingFix(BaseModel):
     """Ce qu'un validateur doit voir pour décider : diagnostic, diff, preuve, confiance, impact."""
 
@@ -236,6 +355,11 @@ class PendingFix(BaseModel):
     checks: list[dict[str, Any]]
     pr_url: str | None
     submitted_at: datetime
+    # Double validation (F-24) : approbations reçues, nombre exigé, et ce qui empêche
+    # l'appelant d'approuver (auteur de l'incident, approbation déjà donnée).
+    approvals: list[ApprovalInfo] = []
+    required_approvals: int = 1
+    approval_blocked: str | None = None
 
 
 class ValidationQueue(BaseModel):
@@ -265,7 +389,12 @@ async def pending_fixes(
                    f.summary, f.origin,
                    f.rule_id, f.form, f.diff, f.notes, f.confidence::float, f.risk,
                    t.passed as test_passed, coalesce(t.checks, '[]'::jsonb) as checks,
-                   f.pr_url, f.updated_at as submitted_at
+                   f.pr_url, f.updated_at as submitted_at,
+                   coalesce((select jsonb_agg(jsonb_build_object(
+                               'actor_id', a.actor_id, 'email', u.email,
+                               'created_at', a.created_at) order by a.created_at)
+                             from app.fix_approvals a left join app.users u on u.id = a.actor_id
+                             where a.fix_id = f.id), '[]'::jsonb) as approvals
             from app.fixes f
             join app.incidents i on i.id = f.incident_id
             join app.pipelines p on p.id = i.pipeline_id
@@ -283,6 +412,13 @@ async def pending_fixes(
             {"pipeline": pipeline_id, "risk": risk, "limit": limit},
         )
         items = [PendingFix.model_validate(row) for row in await cur.fetchall()]
+        for item in items:
+            rules = await approval_rules(conn, item.fix_id)
+            item.required_approvals = rules.required
+            if rules.four_eyes and rules.trigger_user_id == user_id:
+                item.approval_blocked = "four_eyes"
+            elif user_id in rules.approvers:
+                item.approval_blocked = "already_approved"
         cur = await conn.execute(
             """
             select coalesce(f.risk ->> 'level', 'unknown') as level, count(*) as n

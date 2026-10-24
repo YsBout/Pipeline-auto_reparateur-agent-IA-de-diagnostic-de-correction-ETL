@@ -216,6 +216,18 @@ function FixDetail({
         <Link className="text-sm underline" href={`/incidents/${item.incident_id}`}>
           {t.incidents}
         </Link>
+        {item.required_approvals > 1 && (
+          <span className="text-sm text-zinc-600 dark:text-zinc-400">
+            {t.approvalsCount} {(item.approvals ?? []).length}/{item.required_approvals}
+            {(item.approvals ?? []).length > 0 &&
+              ` · ${(item.approvals ?? []).map((a) => a.email ?? a.actor_id).join(", ")}`}
+          </span>
+        )}
+        {canDecide && item.approval_blocked && !rejecting && (
+          <span className="text-sm text-amber-800">
+            {item.approval_blocked === "four_eyes" ? t.fourEyesBlocked : t.alreadyApproved}
+          </span>
+        )}
         {canDecide && !rejecting && (
           <div className="ml-auto flex gap-2">
             <button
@@ -228,7 +240,7 @@ function FixDetail({
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || Boolean(item.approval_blocked)}
               className="rounded bg-emerald-700 px-3 py-1.5 text-sm text-white disabled:opacity-50"
               onClick={() =>
                 decide(() =>

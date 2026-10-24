@@ -7,9 +7,11 @@ from autorepair_core.db import Database
 from autorepair_core.git.hosting import GitHosting, GitNotConnectedError
 from autorepair_core.pipelines import GitProvider
 from autorepair_core.validation import (
+    ApprovalOutcome,
     Channel,
     FixNotSubmittedError,
     ValidationError,
+    record_approval,
     record_decision,
 )
 
@@ -43,16 +45,21 @@ async def approve(
     user_id: UUID,
     fix_id: UUID,
     channel: Channel = "web",
-) -> None:
-    """Fusionne la Pull Request, puis enregistre l'approbation. Le webhook de fusion qui suit
-    est sans effet : la décision existe déjà."""
+) -> ApprovalOutcome:
+    """Approuve le correctif. S'il exige deux validateurs (F-24) et que c'est la première
+    approbation, elle est seulement enregistrée. Sinon la Pull Request est fusionnée, puis la
+    décision enregistrée ; le webhook de fusion qui suit est sans effet."""
     provider, repository, number, summary = await _pull_request(db, tenant_id, user_id, fix_id)
+    async with db.tenant(tenant_id, user_id) as conn:
+        if await record_approval(conn, fix_id, user_id, channel) != "approved":
+            return "awaiting_second_approval"
     try:
         await hosting.merge(tenant_id, provider, repository, number, f"fix(autorepair): {summary}")
     except GitNotConnectedError as exc:
         raise ValidationError(f"dépôt {exc} non connecté") from exc
     async with db.tenant(tenant_id, user_id) as conn:
         await record_decision(conn, fix_id, "approved", channel=channel, actor_id=user_id)
+    return "approved"
 
 
 async def reject(
