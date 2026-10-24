@@ -70,6 +70,8 @@ def test_profile_lifecycle(llm_client: TestClient, make_token: TokenFactory) -> 
         headers=auth(owner),
     )
     assert assigned.status_code == 204
+    chains = llm_client.get(f"{base}/assignments", headers=auth(owner)).json()
+    assert chains == {"qualification": [profile["id"]]}
     assert llm_client.get(f"{base}/usage", headers=auth(owner)).json() == []
 
     raw = llm_client.post(

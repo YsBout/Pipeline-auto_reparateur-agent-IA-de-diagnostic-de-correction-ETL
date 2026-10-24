@@ -15,6 +15,13 @@ const NAV = [
   { href: "/incidents", key: "incidents" },
 ] as const;
 
+// Permissions qui donnent accès aux intégrations : connecteurs, LLM, notifications, webhooks.
+export const INTEGRATION_PERMISSIONS = [
+  "connectors:manage",
+  "llm:manage",
+  "policies:manage",
+] as const;
+
 // Permissions qui donnent accès à l'administration (chapitre 2).
 export const ADMIN_PERMISSIONS = [
   "policies:manage",
@@ -67,6 +74,11 @@ export function AppShell({ children }: { children: (tenantId: string) => ReactNo
           <nav className="flex gap-1 text-sm">
             {[
               ...NAV,
+              ...(membership?.permissions.some((p) =>
+                (INTEGRATION_PERMISSIONS as readonly string[]).includes(p),
+              )
+                ? [{ href: "/integrations", key: "integrations" } as const]
+                : []),
               ...(membership?.permissions.some((p) =>
                 (ADMIN_PERMISSIONS as readonly string[]).includes(p),
               )

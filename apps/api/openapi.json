@@ -2158,6 +2158,63 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/llm/assignments": {
+      "get": {
+        "tags": [
+          "LLM"
+        ],
+        "summary": "List Assignments",
+        "description": "Chaîne de profils de chaque tâche affectée, dans l'ordre de repli.",
+        "operationId": "list_assignments_v1_tenants__tenant_id__llm_assignments_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "title": "Response List Assignments V1 Tenants  Tenant Id  Llm Assignments Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/llm/assignments/{task}": {
       "put": {
         "tags": [
@@ -5416,6 +5473,30 @@
           "agent_paused": {
             "type": "boolean",
             "title": "Agent Paused"
+          },
+          "connector_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connector Id"
+          },
+          "source_connector_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Connector Id"
           },
           "created_at": {
             "type": "string",

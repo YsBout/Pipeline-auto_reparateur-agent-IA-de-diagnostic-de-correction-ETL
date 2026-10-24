@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
+import { button, Card, danger, ensureOk, input, primary, useAction } from "@/components/forms";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { accessToken } from "@/lib/auth";
 import { api, API_URL, ApiError, errorMessage, type Schemas, unwrap } from "@/lib/api/client";
@@ -30,42 +31,6 @@ function Admin() {
     </div>
   );
 }
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-4 rounded border border-zinc-200 p-4 dark:border-zinc-800">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-// Action asynchrone avec son erreur ; `busy` empêche le double envoi.
-function useAction() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [done, setDone] = useState(false);
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    setDone(false);
-    try {
-      await action();
-      setDone(true);
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, error, done, run };
-}
-
-const button =
-  "rounded border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700";
-const primary =
-  "rounded bg-zinc-900 px-3 py-1.5 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900";
-const input = "rounded border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700";
 
 // Arrêt d'urgence (F-27) et niveau d'autonomie par pipeline (F-26).
 function AgentAndPipelines({ membership }: { membership: Membership }) {
@@ -99,16 +64,15 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
         <button
           type="button"
           disabled={action.busy}
-          className={paused ? primary : "rounded bg-red-700 px-3 py-1.5 text-sm text-white disabled:opacity-50"}
+          className={paused ? primary : danger}
           onClick={() =>
             action.run(async () => {
-              const response = await api.PUT("/v1/tenants/{tenant_id}/agent", {
-                params: { path },
-                body: { paused: !paused },
-              });
-              if (!response.response.ok) {
-                throw new ApiError(response.response.status, errorMessage(response.error, response.response.status));
-              }
+              ensureOk(
+                await api.PUT("/v1/tenants/{tenant_id}/agent", {
+                  params: { path },
+                  body: { paused: !paused },
+                }),
+              );
               reloadMe();
             })
           }
@@ -132,7 +96,7 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
             {data.map((pipeline) => (
               <tr key={pipeline.id} className="border-t border-zinc-100 dark:border-zinc-800">
                 <td className="py-2 pr-3">
-                  {pipeline.name}
+                  {pipeline.name}{" "}
                   <span className="ml-2 text-xs text-zinc-500">{pipeline.orchestrator}</span>
                 </td>
                 <td className="py-2 pr-3">
@@ -324,15 +288,11 @@ function Members({ tenantId }: { tenantId: string }) {
                       disabled={action.busy}
                       onClick={() =>
                         action.run(async () => {
-                          const response = await api.DELETE("/v1/tenants/{tenant_id}/members/{user_id}", {
-                            params: { path: { tenant_id: tenantId, user_id: member.user.id } },
-                          });
-                          if (!response.response.ok) {
-                            throw new ApiError(
-                              response.response.status,
-                              errorMessage(response.error, response.response.status),
-                            );
-                          }
+                          ensureOk(
+                            await api.DELETE("/v1/tenants/{tenant_id}/members/{user_id}", {
+                              params: { path: { tenant_id: tenantId, user_id: member.user.id } },
+                            }),
+                          );
                           reload();
                         })
                       }
@@ -457,10 +417,7 @@ function TenantData({
               disabled={action.busy}
               onClick={() =>
                 action.run(async () => {
-                  const response = await api.DELETE("/v1/tenants/{tenant_id}/deletion", { params: { path } });
-                  if (!response.response.ok) {
-                    throw new ApiError(response.response.status, errorMessage(response.error, response.response.status));
-                  }
+                  ensureOk(await api.DELETE("/v1/tenants/{tenant_id}/deletion", { params: { path } }));
                   reloadMe();
                 })
               }
@@ -492,7 +449,7 @@ function TenantData({
               <button
                 type="submit"
                 disabled={action.busy || confirm !== tenant.slug}
-                className="rounded bg-red-700 px-3 py-1.5 text-white disabled:opacity-50"
+                className={danger}
               >
                 {t.deleteTenant}
               </button>

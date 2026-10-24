@@ -646,6 +646,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/llm/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Assignments
+         * @description Chaîne de profils de chaque tâche affectée, dans l'ordre de repli.
+         */
+        get: operations["list_assignments_v1_tenants__tenant_id__llm_assignments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/llm/assignments/{task}": {
         parameters: {
             query?: never;
@@ -1744,6 +1764,10 @@ export interface components {
             autonomy_level: components["schemas"]["AutonomyLevel"];
             /** Agent Paused */
             agent_paused: boolean;
+            /** Connector Id */
+            connector_id?: string | null;
+            /** Source Connector Id */
+            source_connector_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3455,6 +3479,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assignments_v1_tenants__tenant_id__llm_assignments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string[];
+                    };
+                };
             };
             /** @description Validation Error */
             422: {
