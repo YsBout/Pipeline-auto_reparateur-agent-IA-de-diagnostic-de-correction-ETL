@@ -187,6 +187,23 @@ async def test_http_sender_payloads() -> None:
     assert slack["blocks"][-1]["elements"][0]["url"] == "https://github.com/acme/shop/pull/7"
 
 
+async def test_unreachable_provider_is_a_delivery_error() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectTimeout("délai dépassé", request=request)
+
+    sender = HttpSender(
+        email_api_key="re_test",
+        email_from="agent@exemple.fr",
+        transport=httpx.MockTransport(handle),
+    )
+    message = Message("Titre", ["Ligne."])
+    with pytest.raises(DeliveryError, match="injoignable"):
+        await sender.email(["a@exemple.fr"], message)
+    with pytest.raises(DeliveryError, match="injoignable"):
+        await sender.slack(SLACK, message)
+    await sender.close()
+
+
 def test_channel_validation() -> None:
     with pytest.raises(ValueError):
         ChannelCreate(kind="slack", name="x", slack_webhook_url="https://evil.example/hook")

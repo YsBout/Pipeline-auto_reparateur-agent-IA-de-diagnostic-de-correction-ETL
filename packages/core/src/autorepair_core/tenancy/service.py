@@ -251,7 +251,8 @@ async def delete_role(db: Database, tenant_id: UUID, actor_id: UUID, key: str) -
             select r.id, r.builtin, r.permissions,
                    exists (select 1 from app.memberships m where m.role_id = r.id)
                    or exists (select 1 from app.invitations i
-                              where i.role_id = r.id and i.accepted_at is null) as used
+                              where i.role_id = r.id and i.accepted_at is null
+                                and i.expires_at > now()) as used
             from app.roles r where r.key = %s
             """,
             (key,),
@@ -267,7 +268,8 @@ async def delete_role(db: Database, tenant_id: UUID, actor_id: UUID, key: str) -
             raise RoleEscalationError(key)
         if role["used"]:
             raise RoleInUseError(key)
-        # Les invitations acceptées gardent la trace du rôle : on les détache avant suppression.
+        # Invitations acceptées ou expirées : elles référencent le rôle, on les retire avec lui.
+        # Le journal d'audit en garde la trace.
         await conn.execute("delete from app.invitations where role_id = %s", (role["id"],))
         await conn.execute("delete from app.roles where id = %s", (role["id"],))
         await audit.record(

@@ -34,6 +34,9 @@ class ArchiveError(Exception):
 
 
 class Archive(Protocol):
+    """Dépôt écrit une seule fois. Redéposer un objet identique (reprise après une panne entre
+    le dépôt et son enregistrement) réussit ; un contenu différent sous la même clé échoue."""
+
     name: str
 
     async def put(self, key: str, data: bytes, retain_until: datetime) -> None: ...
@@ -53,6 +56,8 @@ class LocalArchive:
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o444)
         except FileExistsError as exc:
+            if path.read_bytes() == data:
+                return
             raise ArchiveError(f"objet déjà présent : {key}") from exc
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
@@ -134,25 +139,19 @@ class S3ObjectLockArchive:
         self._secret_key = secret_key
         self._transport = transport
 
-    async def put(self, key: str, data: bytes, retain_until: datetime) -> None:
+    async def _send(
+        self, method: str, key: str, data: bytes, headers: dict[str, str]
+    ) -> httpx.Response:
         now = datetime.now(UTC)
         path = f"/{quote(self._bucket)}/{quote(key)}"
         payload_sha256 = hashlib.sha256(data).hexdigest()
         headers = {
-            "content-md5": base64.b64encode(
-                hashlib.md5(data, usedforsecurity=False).digest()
-            ).decode(),
-            "content-type": "application/x-ndjson",
-            "if-none-match": "*",
+            **headers,
             "x-amz-content-sha256": payload_sha256,
             "x-amz-date": now.strftime("%Y%m%dT%H%M%SZ"),
-            "x-amz-object-lock-mode": "COMPLIANCE",
-            "x-amz-object-lock-retain-until-date": retain_until.astimezone(UTC).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            ),
         }
         headers["authorization"] = sigv4_authorization(
-            method="PUT",
+            method=method,
             host=urlsplit(self._endpoint).netloc,
             path=path,
             headers=headers,
@@ -164,10 +163,33 @@ class S3ObjectLockArchive:
         )
         async with httpx.AsyncClient(transport=self._transport, timeout=60) as http:
             try:
-                response = await http.put(f"{self._endpoint}{path}", content=data, headers=headers)
+                return await http.request(
+                    method, f"{self._endpoint}{path}", content=data or None, headers=headers
+                )
             except httpx.HTTPError as exc:
                 raise ArchiveError(f"stockage injoignable : {type(exc).__name__}") from exc
+
+    async def put(self, key: str, data: bytes, retain_until: datetime) -> None:
+        response = await self._send(
+            "PUT",
+            key,
+            data,
+            {
+                "content-md5": base64.b64encode(
+                    hashlib.md5(data, usedforsecurity=False).digest()
+                ).decode(),
+                "content-type": "application/x-ndjson",
+                "if-none-match": "*",
+                "x-amz-object-lock-mode": "COMPLIANCE",
+                "x-amz-object-lock-retain-until-date": retain_until.astimezone(UTC).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                ),
+            },
+        )
         if response.status_code == 412:
+            existing = await self._send("GET", key, b"", {})
+            if existing.status_code == 200 and existing.content == data:
+                return
             raise ArchiveError(f"objet déjà présent : {key}")
         if response.status_code >= 400:
             raise ArchiveError(f"dépôt refusé par le stockage : HTTP {response.status_code}")

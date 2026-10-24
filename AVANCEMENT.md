@@ -187,6 +187,16 @@ Reste, sans urgence :
 - L'export RGPD garde une connexion à la base pendant tout le téléchargement ; à déporter vers un fichier en stockage objet si les volumes grandissent.
 - Webhooks : le DNS est vérifié avant l'envoi, mais une résolution qui changerait entre la vérification et la connexion n'est pas exclue (rebinding).
 
+### Revue des couches livrées (24/10/2026)
+
+Corrigé :
+- E-mail et Slack : une panne réseau du fournisseur (délai dépassé, connexion refusée) n'était pas traitée comme un échec d'envoi. Elle interrompait la distribution des notifications du tenant sans avancer le curseur, si bien que les messages déjà partis étaient renvoyés au passage suivant ; à la création d'une invitation, elle renvoyait une erreur 500 alors que l'invitation existait.
+- Copie WORM du journal : après une panne entre le dépôt d'un lot et son enregistrement, le même lot ne pouvait plus être redéposé (objet verrouillé), ce qui bloquait la copie du tenant. Un objet identique déjà présent est désormais accepté ; un contenu différent reste refusé.
+- Rôles personnalisés : une invitation expirée empêchait de supprimer le rôle qu'elle proposait ; seule une invitation encore valable le retient.
+
+Reste, sans urgence :
+- Un tenant dont la chaîne d'audit est rompue échoue à chaque copie horaire ; l'échec est compté par la tâche mais ne déclenche pas encore d'alerte.
+
 ## 8. Risques suivis
 
 | Risque | Niveau | Statut / action en cours |
@@ -226,3 +236,4 @@ Reste, sans urgence :
 | 24/10/2026 | Fusion de l'interface dans `main` (PR #16). Écran des intégrations : GitHub, connecteurs et affectation, profils LLM et routage, notifications, webhooks. API : pipelines avec leurs connecteurs, lecture du routage LLM (`GET …/llm/assignments`). |
 | 24/10/2026 | Intégrations fusionnées (PR #17). E-mail : invitations envoyées avec leur lien (F-01) ; l'e-mail « correctif prêt à valider » mène à l'écran de décision, canal « email » tracé (F-23). |
 | 24/10/2026 | Rôles personnalisés (F-01) dans l'API et l'interface ; copie WORM du journal d'audit vers S3 Object Lock (F-33), tâche horaire `archive-audit-log`. Permission `billing:manage` retirée des rôles existants. |
+| 24/10/2026 | Fusion dans `main` (PR #19). Revue des couches livrées : trois défauts corrigés (panne réseau des envois, reprise de la copie WORM, invitation expirée retenant un rôle). |

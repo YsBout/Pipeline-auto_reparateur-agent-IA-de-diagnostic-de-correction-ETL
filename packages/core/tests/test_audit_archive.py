@@ -45,10 +45,16 @@ def test_sigv4_matches_the_aws_reference_example() -> None:
 
 async def test_s3_put_uses_object_lock_and_never_overwrites() -> None:
     seen: list[httpx.Request] = []
+    stored: dict[str, bytes] = {}
 
     def handle(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200 if len(seen) == 1 else 412)
+        if request.method == "GET":
+            return httpx.Response(200, content=stored[request.url.path])
+        if request.url.path in stored:
+            return httpx.Response(412)
+        stored[request.url.path] = request.content
+        return httpx.Response(200)
 
     store = S3ObjectLockArchive(
         endpoint="https://s3.fr-par.scw.cloud",
@@ -59,18 +65,50 @@ async def test_s3_put_uses_object_lock_and_never_overwrites() -> None:
         transport=httpx.MockTransport(handle),
     )
     until = datetime(2031, 10, 24, tzinfo=UTC)
-    await store.put("tenants/t/audit/000000000001-000000000002.ndjson", b"{}\n", until)
+    key = "tenants/t/audit/000000000001-000000000002.ndjson"
+    await store.put(key, b"{}\n", until)
 
     [request] = seen
     assert request.method == "PUT"
-    assert request.url.path == "/journal/tenants/t/audit/000000000001-000000000002.ndjson"
+    assert request.url.path == f"/journal/{key}"
     assert request.headers["x-amz-object-lock-mode"] == "COMPLIANCE"
     assert request.headers["x-amz-object-lock-retain-until-date"] == "2031-10-24T00:00:00Z"
     assert request.headers["if-none-match"] == "*"
     assert request.headers["content-md5"]
     assert request.headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AK/")
+    # Reprise après une panne : le même contenu est accepté, sans réécriture.
+    await store.put(key, b"{}\n", until)
+    assert [r.method for r in seen] == ["PUT", "PUT", "GET"]
+    assert seen[2].headers["authorization"].startswith("AWS4-HMAC-SHA256 Credential=AK/")
     with pytest.raises(ArchiveError, match="déjà présent"):
-        await store.put("tenants/t/audit/000000000001-000000000002.ndjson", b"{}\n", until)
+        await store.put(key, b"falsifie\n", until)
+
+
+async def test_batch_deposited_but_not_recorded_is_resumed(
+    db: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = await make_tenant(db)
+    tid = created.tenant.id
+    store = LocalArchive(tmp_path)
+
+    # Panne juste après le dépôt : l'objet existe, le registre ne le connaît pas.
+    class Crash(Exception):
+        pass
+
+    real_put = store.put
+
+    async def put_then_crash(key: str, data: bytes, retain_until: datetime) -> None:
+        await real_put(key, data, retain_until)
+        raise Crash
+
+    monkeypatch.setattr(store, "put", put_then_crash)
+    with pytest.raises(Crash):
+        await archive.archive_tenant(db, store, tid)
+    monkeypatch.undo()
+
+    batch = await archive.archive_tenant(db, store, tid)
+    assert batch is not None and batch.from_seq == 1
+    assert [b.from_seq for b in await archive.list_archives(db, tid, created.owner.id)] == [1]
 
 
 async def test_journal_is_copied_in_chained_batches(db: Database, tmp_path: Path) -> None:
