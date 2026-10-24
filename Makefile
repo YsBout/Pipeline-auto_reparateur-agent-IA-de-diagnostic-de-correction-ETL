@@ -1,5 +1,6 @@
 # Commandes du quotidien. `make help` liste les cibles.
-# Lancer tous les services : `make -j4 dev` (ou une cible `dev-*` par terminal).
+# Lancer tous les services : `make dev` (ou une cible `dev-*` par terminal).
+# Sous Windows, sans make : `scripts\autorepair.ps1 <commande>` (voir docs/INSTALLATION.md).
 
 .DEFAULT_GOAL := help
 API_PORT ?= 8000
@@ -11,20 +12,13 @@ WORKER_PORT ?= 8001
 help: ## Affiche cette aide
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
-setup: ## Installe les dépendances Python et JS, crée .env
+setup: ## Installe les dépendances Python et JS, crée .env (secrets locaux générés)
 	uv sync
 	pnpm install
-	@test -f .env || cp .env.example .env
-	@grep -q '^SECRETS_MASTER_KEY=.' .env || { \
-		grep -v '^SECRETS_MASTER_KEY=' .env > .env.tmp; \
-		echo "SECRETS_MASTER_KEY=$$(openssl rand -base64 32)" >> .env.tmp; \
-		mv .env.tmp .env; }
-	@grep -q '^APP_SIGNING_SECRET=.' .env || { \
-		grep -v '^APP_SIGNING_SECRET=' .env > .env.tmp; \
-		echo "APP_SIGNING_SECRET=$$(openssl rand -base64 32)" >> .env.tmp; \
-		mv .env.tmp .env; }
+	uv run python scripts/configure.py
 
-dev: dev-api dev-worker dev-inngest dev-web ## Lance API, worker, Inngest et web (avec -j4)
+dev: ## Lance API, worker, Inngest et web dans ce terminal (Ctrl+C arrête tout)
+	uv run python scripts/dev.py
 
 dev-api: ## API FastAPI sur :8000
 	uv run uvicorn autorepair_api.main:app --reload --port $(API_PORT)
@@ -48,7 +42,7 @@ db-reset: ## Recrée la base locale : migrations + seed
 	pnpm supabase db reset
 
 gen-api: ## Régénère openapi.json et le client TypeScript
-	uv run python -m autorepair_api.openapi > apps/api/openapi.json
+	uv run python -m autorepair_api.openapi apps/api/openapi.json
 	pnpm --filter @autorepair/web gen:api
 
 lint: ## Ruff et ESLint

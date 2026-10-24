@@ -21,7 +21,7 @@ Ce guide installe le pipeline auto-réparateur sur un poste de développement, p
 | Node.js | 22 ou plus | https://nodejs.org |
 | pnpm | 10 | `corepack enable` |
 | Docker | récent, démarré | pour Supabase local uniquement |
-| make, openssl, git | — | paquets du système |
+| make, git | — | paquets du système (sous Windows, `make` n'est pas nécessaire : voir section 3 bis) |
 
 Vérifier sans rien installer :
 
@@ -29,13 +29,13 @@ Vérifier sans rien installer :
 scripts/install.sh --check
 ```
 
-## 3. Installation rapide
+## 3. Installation rapide (Linux, macOS, WSL)
 
 ```bash
 git clone https://github.com/KIRaDV777/Pipeline-auto-r-parateur-agent-IA-de-diagnostic-et-de-correction-d-ETL.git
 cd Pipeline-auto-r-parateur-agent-IA-de-diagnostic-et-de-correction-d-ETL
 scripts/install.sh
-make -j4 dev
+make dev
 ```
 
 Le script :
@@ -49,12 +49,48 @@ Le script :
 
 On peut le relancer sans risque : il ne remplace jamais une valeur déjà renseignée et n'efface jamais la base. Avec un PostgreSQL fourni à part, utiliser `scripts/install.sh --no-db`.
 
+`make dev` lance les quatre services dans le même terminal, chaque ligne préfixée du service qui l'écrit ; Ctrl+C arrête tout.
+
+## 3 bis. Installation sous Windows
+
+Rien à installer à la main si l'on accepte winget, présent sur Windows 10 et 11 : ni `make`, ni bash, ni `openssl`.
+
+1. Installer [Git pour Windows](https://git-scm.com/download/win) (ou `winget install Git.Git`).
+2. Cloner le dépôt **dans un dossier court**. Les dépendances JavaScript créent des chemins profonds, et Windows limite les chemins à 260 caractères :
+   ```powershell
+   git config --global core.longpaths true
+   git clone https://github.com/KIRaDV777/Pipeline-auto-r-parateur-agent-IA-de-diagnostic-et-de-correction-d-ETL.git C:\dev\autorepair
+   cd C:\dev\autorepair
+   ```
+3. Double-cliquer sur **`install.cmd`**, ou lancer dans PowerShell :
+   ```powershell
+   scripts\autorepair.ps1 install -InstallPrereqs
+   ```
+   `-InstallPrereqs` installe par winget ce qui manque : uv, Node.js LTS, Git et Docker Desktop. Si Docker Desktop vient d'être installé, redémarrez la session, ouvrez Docker Desktop une première fois, puis relancez `install.cmd`.
+4. Double-cliquer sur **`dev.cmd`** (ou `scripts\autorepair.ps1 dev`) pour lancer les services, puis ouvrir http://localhost:3000.
+
+| Commande Windows | Équivalent `make` |
+| --- | --- |
+| `scripts\autorepair.ps1 install` (`-NoDb` sans Supabase local) | `scripts/install.sh` |
+| `scripts\autorepair.ps1 dev` | `make dev` |
+| `scripts\autorepair.ps1 check` | `make check` |
+| `scripts\autorepair.ps1 test`, `lint`, `typecheck`, `format` | `make test`, `make lint`… |
+| `scripts\autorepair.ps1 gen-api` | `make gen-api` |
+| `scripts\autorepair.ps1 bench` | `make bench` |
+| `scripts\autorepair.ps1 db-start`, `db-stop`, `db-reset` | `make db-start`… |
+
+Si PowerShell refuse d'exécuter le script (« l'exécution de scripts est désactivée »), passer par `install.cmd` et `dev.cmd`, qui le lancent sans changer la politique du poste. Ou bien, une fois pour toutes : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+Alternative : sous WSL 2 (Ubuntu), suivre la section 3 telle quelle. Docker Desktop doit alors avoir l'intégration WSL activée.
+
+La CI installe le projet par ce script sur un Windows réel (Windows PowerShell 5.1) à chaque Pull Request.
+
 ## 4. Installation pas à pas
 
 Pour faire les mêmes étapes à la main :
 
 ```bash
-make setup                        # dépendances + .env avec secrets locaux générés
+make setup                        # dépendances + .env avec secrets locaux générés (scripts/configure.py)
 pnpm supabase start               # Supabase local (Docker)
 pnpm supabase status -o env       # clés à reporter dans .env
 ```
@@ -67,7 +103,7 @@ NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
 ```
 
-Lancer les services, tous ensemble (`make -j4 dev`) ou un par terminal : `make dev-api`, `make dev-worker`, `make dev-inngest`, `make dev-web`.
+Lancer les services, tous ensemble (`make dev`, ou `uv run python scripts/dev.py` sans `make`) ou un par terminal : `make dev-api`, `make dev-worker`, `make dev-inngest`, `make dev-web`. Pour reporter les clés de Supabase local sans le script : `uv run python scripts/configure.py --from-supabase`.
 
 ## 5. Premier parcours
 
@@ -146,7 +182,7 @@ Puis `SANDBOX_PROVIDER=e2b`, `E2B_API_KEY` et `E2B_TEMPLATE=autorepair-sandbox`.
    pnpm supabase db push
    ```
    Donner au rôle applicatif un mot de passe fort, hors du dépôt (`alter role autorepair_app login password '…'`). Le seed de développement n'est pas appliqué.
-2. **Variables** : `APP_ENV=staging`, `DATABASE_URL` (rôle `autorepair_app`, jamais `postgres`), `SUPABASE_URL` et les clés Supabase, `SECRETS_MASTER_KEY` (`openssl rand -base64 32`, gardée dans le gestionnaire de secrets de l'hébergeur), `APP_SIGNING_SECRET`, `APP_URL`, `CORS_ORIGINS`, `SANDBOX_PROVIDER=e2b`.
+2. **Variables** : `APP_ENV=staging`, `DATABASE_URL` (rôle `autorepair_app`, jamais `postgres`), `SUPABASE_URL` et les clés Supabase, `SECRETS_MASTER_KEY` (32 octets aléatoires en base64, par exemple `python -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"`, gardée dans le gestionnaire de secrets de l'hébergeur), `APP_SIGNING_SECRET`, `APP_URL`, `CORS_ORIGINS`, `SANDBOX_PROVIDER=e2b`.
 3. **Inngest** : `INNGEST_DEV=false`, avec `INNGEST_EVENT_KEY` et `INNGEST_SIGNING_KEY` d'Inngest Cloud. Enregistrer l'URL `{worker}/api/inngest` dans Inngest.
 4. **Services** : déployer l'API (`uvicorn autorepair_api.main:app`) et le worker (`uvicorn autorepair_worker.main:app`) derrière HTTPS. Déployer l'interface, par exemple sur Vercel, avec les trois variables `NEXT_PUBLIC_*`.
 5. **Supabase Auth** : URL du site = `APP_URL`, et URL de redirection `{APP_URL}/auth/callback`.
@@ -168,7 +204,10 @@ Les tests de base de données créent une base jetable et y appliquent les migra
 
 | Symptôme | Cause probable | Solution |
 | --- | --- | --- |
-| `SECRETS_MASTER_KEY manquante` | `.env` incomplet | `make setup` ou `scripts/install.sh` |
+| `SECRETS_MASTER_KEY manquante` | `.env` incomplet | `uv run python scripts/configure.py` |
+| Windows : « l'exécution de scripts est désactivée » | Politique d'exécution de PowerShell | `install.cmd` / `dev.cmd`, ou `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| Windows : erreurs « nom de fichier trop long » pendant `pnpm install` | Chemin du dépôt trop long | cloner dans `C:\dev\autorepair`, `git config --global core.longpaths true` |
+| Windows : `docker` introuvable juste après l'installation | Session ouverte avant l'installation | fermer la session, ouvrir Docker Desktop, relancer `install.cmd` |
 | Les écrans de l'interface restent en erreur (« Failed to fetch ») | API arrêtée, ou `NEXT_PUBLIC_API_URL` absente de `apps/web/.env.local` | `make dev-api`, vérifier `apps/web/.env.local`, relancer `make dev-web` |
 | Erreur CORS dans le navigateur | Origine de l'interface absente de `CORS_ORIGINS` | ajouter l'origine exacte (schéma, hôte, port) |
 | Le lien de connexion renvoie une erreur de redirection | URL absente des redirections de Supabase Auth | `supabase/config.toml` en local ; réglages Auth du projet en préproduction |

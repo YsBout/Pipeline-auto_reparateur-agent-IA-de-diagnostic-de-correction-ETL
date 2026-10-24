@@ -28,15 +28,17 @@ Python est géré par **uv** (workspace, Python 3.12), JavaScript par **pnpm** (
 
 ```bash
 scripts/install.sh   # prérequis, dépendances, .env, Supabase local, apps/web/.env.local
-make -j4 dev         # lance API, worker, Inngest et interface
+make dev             # lance API, worker, Inngest et interface (Ctrl+C arrête tout)
 ```
+
+Sous Windows : double-cliquer sur `install.cmd`, puis `dev.cmd` (ou `scripts\autorepair.ps1 install -InstallPrereqs`). Ni `make` ni bash ne sont nécessaires.
 
 Le guide complet est dans [docs/INSTALLATION.md](./docs/INSTALLATION.md) : étapes manuelles, premier parcours, intégrations (GitHub, GitLab, LLM, e-mail, E2B, S3), préproduction et dépannage.
 
 ## Lancer les services
 
 ```bash
-make -j4 dev      # tout d'un coup, ou une cible par terminal :
+make dev         # tout d'un coup, ou une cible par terminal :
 make dev-api      # API         http://127.0.0.1:8000  (documentation : /docs)
 make dev-worker   # worker      http://127.0.0.1:8001
 make dev-inngest  # Inngest     http://127.0.0.1:8288  (tableau de bord local)
