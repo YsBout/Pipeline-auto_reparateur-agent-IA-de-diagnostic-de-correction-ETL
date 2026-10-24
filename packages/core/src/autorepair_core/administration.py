@@ -11,7 +11,7 @@ des données (RGPD, chapitre 8).
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from psycopg import sql
@@ -35,6 +35,9 @@ class Policy(BaseModel):
     runs_retention_days: int = Field(default=90, ge=1, le=90)
     samples_retention_days: int = Field(default=30, ge=1, le=30)
     incidents_retention_days: int = Field(default=730, ge=30, le=730)
+    # F-24 : l'auteur de l'incident ne l'approuve pas ; deux validateurs à partir de ce risque.
+    four_eyes: bool = False
+    dual_approval_risk: Literal["low", "medium", "high"] | None = "high"
 
 
 class AdministrationError(Exception):
@@ -48,8 +51,8 @@ async def policy_for(conn: Connection) -> Policy:
     """Politique du tenant de la transaction, ou les valeurs par défaut."""
     cur = await conn.execute(
         "select min_fix_confidence::float, max_changed_files, sensitive_columns, keep_samples, "
-        "runs_retention_days, samples_retention_days, incidents_retention_days "
-        "from app.tenant_policies"
+        "runs_retention_days, samples_retention_days, incidents_retention_days, four_eyes, "
+        "dual_approval_risk from app.tenant_policies"
     )
     row = await cur.fetchone()
     return Policy() if row is None else Policy.model_validate(row)
@@ -69,10 +72,12 @@ async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Pol
             """
             insert into app.tenant_policies
               (tenant_id, min_fix_confidence, max_changed_files, sensitive_columns, keep_samples,
-               runs_retention_days, samples_retention_days, incidents_retention_days)
+               runs_retention_days, samples_retention_days, incidents_retention_days, four_eyes,
+               dual_approval_risk)
             values (app.current_tenant_id(), %(min_fix_confidence)s, %(max_changed_files)s,
                     %(sensitive_columns)s, %(keep_samples)s, %(runs_retention_days)s,
-                    %(samples_retention_days)s, %(incidents_retention_days)s)
+                    %(samples_retention_days)s, %(incidents_retention_days)s, %(four_eyes)s,
+                    %(dual_approval_risk)s)
             on conflict (tenant_id) do update set
               min_fix_confidence = excluded.min_fix_confidence,
               max_changed_files = excluded.max_changed_files,
@@ -81,6 +86,8 @@ async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Pol
               runs_retention_days = excluded.runs_retention_days,
               samples_retention_days = excluded.samples_retention_days,
               incidents_retention_days = excluded.incidents_retention_days,
+              four_eyes = excluded.four_eyes,
+              dual_approval_risk = excluded.dual_approval_risk,
               updated_at = now()
             """,
             values,
@@ -192,6 +199,7 @@ EXPORTED: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("fixes", ()),
     ("test_reports", ()),
     ("validations", ()),
+    ("fix_approvals", ()),
     ("audit_events", ()),
 )
 

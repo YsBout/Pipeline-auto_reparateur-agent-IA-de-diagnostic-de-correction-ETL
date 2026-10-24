@@ -44,6 +44,8 @@ EVENTS = (
     "fix.verification_failed",
     "fix.rollback_proposed",
     "fix.held_by_policy",
+    "fix.approval_recorded",
+    "fix.approval_policy_bypassed",
     "connector.unhealthy",
     "connector.recovered",
 )

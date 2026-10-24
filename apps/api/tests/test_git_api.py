@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from autorepair_api.main import create_app
 from autorepair_core import Settings
+from autorepair_core.db import Database
 from autorepair_core.events import RecordingPublisher
 from autorepair_core.git.github import GitHubApp
 
@@ -199,3 +200,44 @@ def test_gitlab_connection_and_webhook(app_url: str, make_token: TokenFactory) -
 
         assert client.delete(path, headers=auth(owner)).status_code == 204
         assert client.delete(path, headers=auth(owner)).status_code == 404
+
+
+async def test_approval_outcome_and_four_eyes_refusal(
+    git_client: TestClient, make_token: TokenFactory, fake: FakeGitHub, db: Database
+) -> None:
+    from agent_loop import MODEL, submitted_fix
+
+    from autorepair_core import administration
+    from autorepair_core.fixes.service import list_fixes
+    from autorepair_core.tenancy import audit
+    from autorepair_core.tenancy.models import Actor
+
+    fake.files["models/marts/fct_orders.sql"] = MODEL
+    github = GitHubApp(
+        app_id="123", private_key=private_key_pem(), client_id="cid", client_secret="cs",
+        api_url="https://api.github.test", web_url="https://github.test",
+        transport=fake.transport(),
+    )  # fmt: skip
+    created, incident_id = await submitted_fix(db, github)
+    await github.close()
+    tid, owner = created.tenant.id, created.owner
+    async with db.tenant(tid, owner.id) as conn:
+        await audit.record(
+            conn, Actor(type="user", id=owner.id), "incident.opened", "incident", incident_id
+        )
+    await administration.update_policy(
+        db, tid, Actor(type="user", id=owner.id), administration.Policy(four_eyes=True)
+    )
+    [fix] = await list_fixes(db, tid, owner.id, incident_id)
+    token, _, _ = make_token(owner.id, owner.email)
+    url = f"/v1/tenants/{tid}/fixes/{fix.id}/approve"
+
+    refused = git_client.post(url, headers=auth(token))
+    assert refused.status_code == 403 and "quatre yeux" in refused.json()["detail"]
+
+    await administration.update_policy(
+        db, tid, Actor(type="user", id=owner.id), administration.Policy()
+    )
+    approved = git_client.post(url, headers=auth(token))
+    assert approved.status_code == 200, approved.text
+    assert approved.json() == {"outcome": "approved"}

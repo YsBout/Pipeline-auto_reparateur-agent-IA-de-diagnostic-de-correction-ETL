@@ -31,6 +31,11 @@ RULES: dict[str, tuple[Severity, str]] = {
     "agent.paused": ("warning", "Agent mis en pause"),
     "webhook.suspended": ("warning", "Webhook sortant suspendu après un jour d'échecs"),
     "fix.held_by_policy": ("warning", "Correctif retenu par la politique du tenant"),
+    "fix.approval_recorded": ("info", "Second validateur attendu"),
+    "fix.approval_policy_bypassed": (
+        "critical",
+        "Correctif fusionné sans la double validation exigée",
+    ),
     "tenant.deletion_requested": ("critical", "Suppression du tenant programmée"),
 }
 
@@ -192,11 +197,21 @@ def render(
         )
     if action == "webhook.suspended":
         lines.append(f"Dernière erreur : {data.get('error')}")
+    if action == "fix.approval_recorded":
+        lines.append(
+            f"Approbations : {data.get('approvals', '?')} sur {data.get('required', '?')} ; "
+            "un autre validateur doit approuver."
+        )
+    if action == "fix.approval_policy_bypassed":
+        lines.append(
+            f"Fusion faite dans {data.get('channel')} par {data.get('login') or 'inconnu'}, avec "
+            f"{data.get('approvals', 0)} approbation(s) sur {data.get('required', '?')} exigées."
+        )
     if action == "llm.budget_warning":
         lines.append(
             f"Consommation du mois : {float(data.get('usage', 0)):.0%} du budget du profil."
         )
-    if action == "fix.submitted" and context.get("fix_id") and app_url:
+    if action in {"fix.submitted", "fix.approval_recorded"} and context.get("fix_id") and app_url:
         # Décision dans l'interface, après connexion : un lien qui déciderait seul serait
         # déclenché par les antivirus de messagerie qui ouvrent les liens (F-23).
         via = "&via=email" if channel == "email" else ""

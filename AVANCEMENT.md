@@ -16,7 +16,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Indicateur | Valeur |
 | --- | --- |
 | Exigences MVP terminées | 26 / 28 |
-| Exigences « Ensuite » terminées | 0 / 7 |
+| Exigences « Ensuite » terminées | 1 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
 | Clients pilotes | 0 / 3 à 5 |
@@ -74,7 +74,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-02 | SSO SAML/OIDC, 2FA, SCIM | Ensuite | ⬜ |
 | F-04 | Connecteurs Prefect, Dagster, dbt | Ensuite | ⬜ |
 | F-17 | Estimation du rayon d'impact | Ensuite | 🟨 | Étape 6 : confiance et fichiers touchés ; aval (tables, tableaux de bord) avec la lignée |
-| F-24 | Double validation, « quatre yeux » | Ensuite | ⬜ |
+| F-24 | Double validation, « quatre yeux » | Ensuite | ✅ | Politique du tenant : deux validateurs distincts à partir d'un niveau de risque (élevé par défaut, réglable ou désactivable) ; « quatre yeux » : la personne qui a signalé l'incident ne peut pas approuver son correctif. La première approbation est enregistrée et notifiée, la Pull Request n'est fusionnée qu'à la seconde ; un rejet suffit seul. Une fusion faite directement chez l'hébergeur sans les approbations exigées ne peut pas être empêchée : elle est tracée et notifiée comme écart à la politique |
 | F-29 | Réutilisation d'un correctif validé (seuil de similarité) | Ensuite | ⬜ |
 | F-30 | Retour humain réinjecté dans le classement | Ensuite | ⬜ |
 | F-36 | Banc d'injection de pannes côté client | Ensuite | ⬜ |
@@ -242,3 +242,4 @@ Reste, sans urgence :
 | 24/10/2026 | Fusion dans `main` (PR #21). Embeddings de la mémoire d'incidents (F-28) : passerelle LLM (`embed`), vectorisation et réindexation en tâche de fond, recherche par similarité à l'étape 3. |
 | 24/10/2026 | Source de fichiers sur stockage S3 en lecture seule (F-07) : fichiers cités par l'échec lus sous le préfixe, rattachés au run, testés en sandbox. Signature SigV4 partagée avec la copie WORM du journal. |
 | 24/10/2026 | Fusion dans `main` (PR #22). GitLab (F-06) : connexion par jeton de projet ou de groupe, Merge Requests, décisions depuis l'interface et par webhook ; hébergeur et dépôt réglables par pipeline. |
+| 24/10/2026 | Fusion dans `main` (PR #23). Double validation et politique « quatre yeux » (F-24) : approbations individuelles, fusion à la dernière requise, écart signalé si la fusion se fait chez l'hébergeur. |

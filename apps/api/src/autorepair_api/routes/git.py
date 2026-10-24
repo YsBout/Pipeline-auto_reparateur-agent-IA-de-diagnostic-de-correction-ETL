@@ -19,7 +19,13 @@ from autorepair_core.secrets import SecretStore
 from autorepair_core.tenancy import service
 from autorepair_core.tenancy.models import Actor, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
-from autorepair_core.validation import FixNotSubmittedError, ValidationError
+from autorepair_core.validation import (
+    AlreadyApprovedError,
+    ApprovalOutcome,
+    FixNotSubmittedError,
+    FourEyesError,
+    ValidationError,
+)
 
 # Canaux d'une décision prise par un humain connecté ; GitHub décide par son propre webhook.
 DecisionChannel = Literal["web", "email"]
@@ -212,7 +218,12 @@ async def _announce_applied(request: Request, tenant_id: UUID, fix_id: UUID) -> 
         logger.exception("publication de la relance impossible pour %s", fix_id)
 
 
-@router.post("/tenants/{tenant_id}/fixes/{fix_id}/approve", status_code=status.HTTP_204_NO_CONTENT)
+class Approval(BaseModel):
+    # « awaiting_second_approval » : approbation enregistrée, un second validateur est requis.
+    outcome: ApprovalOutcome
+
+
+@router.post("/tenants/{tenant_id}/fixes/{fix_id}/approve")
 async def approve_fix(
     tenant_id: UUID,
     fix_id: UUID,
@@ -221,20 +232,24 @@ async def approve_fix(
     db: DbDep,
     request: Request,
     channel: DecisionChannel = "web",
-) -> Response:
+) -> Approval:
     """Approuve un correctif soumis : sa Pull Request (ou Merge Request) est fusionnée (F-23,
-    F-25). `channel=email` quand la décision suit le lien de l'e-mail de notification."""
+    F-25), sauf s'il exige un second validateur (F-24). `channel=email` quand la décision suit
+    le lien de l'e-mail de notification."""
     hosting: GitHosting = request.app.state.hosting
     try:
-        await decisions.approve(db, hosting, tenant_id, identity.user_id, fix_id, channel)
-        await _announce_applied(request, tenant_id, fix_id)
+        outcome = await decisions.approve(db, hosting, tenant_id, identity.user_id, fix_id, channel)
+        if outcome == "approved":
+            await _announce_applied(request, tenant_id, fix_id)
     except FixNotSubmittedError as exc:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "correctif non soumis ou déjà décidé"
         ) from exc
+    except (FourEyesError, AlreadyApprovedError) as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     except ValidationError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return Approval(outcome=outcome)
 
 
 @router.post("/tenants/{tenant_id}/fixes/{fix_id}/reject", status_code=status.HTTP_204_NO_CONTENT)

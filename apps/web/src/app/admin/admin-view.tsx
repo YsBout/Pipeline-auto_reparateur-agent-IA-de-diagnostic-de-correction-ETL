@@ -198,6 +198,32 @@ function PolicyFields({ tenantId, policy }: { tenantId: string; policy: Schemas[
           />
           {t.keepSamples}
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={Boolean(draft.four_eyes)}
+            onChange={(e) => setDraft({ ...draft, four_eyes: e.target.checked })}
+          />
+          {t.fourEyes}
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>{t.dualApproval}</span>
+          <select
+            className={input}
+            value={draft.dual_approval_risk ?? ""}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                dual_approval_risk: (e.target.value || null) as Schemas["Policy"]["dual_approval_risk"],
+              })
+            }
+          >
+            <option value="high">{t.dualApprovalHigh}</option>
+            <option value="medium">{t.dualApprovalMedium}</option>
+            <option value="low">{t.dualApprovalLow}</option>
+            <option value="">{t.dualApprovalNever}</option>
+          </select>
+        </label>
         <label className="block space-y-1 text-sm">
           <span>{t.sensitiveColumns}</span>
           <textarea
