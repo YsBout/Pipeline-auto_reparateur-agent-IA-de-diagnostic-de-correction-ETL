@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/app-context";
 import { ErrorBox, LocaleSelect } from "@/components/shell";
 import { AuthError, sendMagicLink, signInWithPassword } from "@/lib/auth";
+import { hasPendingInvitation } from "@/lib/invitation";
 
 export function LoginForm() {
   const { t, session } = useApp();
@@ -17,7 +18,8 @@ export function LoginForm() {
   const [sent, setSent] = useState(false);
 
   useEffect(() => {
-    if (session) router.replace("/");
+    // Une invitation attend la connexion : on y retourne pour l'accepter.
+    if (session) router.replace(hasPendingInvitation() ? "/invitations/accept" : "/");
   }, [session, router]);
 
   async function run(action: () => Promise<unknown>) {

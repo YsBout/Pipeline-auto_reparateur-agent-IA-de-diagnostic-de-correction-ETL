@@ -38,7 +38,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | ID | Module | Exigence | État | PR / notes |
 | --- | --- | --- | --- | --- |
-| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` : profil, tenants, rôles intégrés, membres, invitations. Reste : interface web, envoi de l'invitation par e-mail, rôles personnalisés |
+| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` et interface : connexion, création du premier tenant, membres (rôle, retrait), invitation par lien (jeton dans le fragment de l'URL, conservé le temps de la connexion). Reste : envoi de l'invitation par e-mail, rôles personnalisés |
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
@@ -98,7 +98,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Intégration sandbox (E2B ou Modal) | 🟨 | E2B choisi ; script autonome DuckDB ; modèles dbt rendus et traduits en DuckDB par sqlglot avant envoi |
 | Banc d'injection de pannes (≥ 120 pannes, sous-ensemble secret) | ✅ | `make bench` : 120 pannes, 6 catégories, 3 niveaux, sous-ensemble secret ; référence `bench/baseline.json`, barrière en CI |
 | Observabilité : Sentry, Langfuse, sonde de disponibilité | ⬜ | |
-| Interface Next.js (FR + EN) | 🟨 | Connexion Supabase Auth (mot de passe ou lien magique, par l'API REST de Supabase), tableau de bord, file de validation, incidents et détail ; français et anglais ; vérifiée de bout en bout dans Chromium. Reste : écrans d'administration (politique, pipelines, connecteurs, LLM, notifications, webhooks, membres), shadcn/ui |
+| Interface Next.js (FR + EN) | 🟨 | Connexion Supabase Auth (mot de passe ou lien magique, par l'API REST de Supabase), tableau de bord, file de validation, incidents et détail ; administration : agent et pipelines (arrêt d'urgence, niveau d'autonomie), politique du tenant, membres et invitations, export et suppression ; réauthentification proposée pour les actions sensibles ; français et anglais ; vérifiée de bout en bout dans Chromium. Reste : écrans des connecteurs, du LLM, des notifications et des webhooks ; shadcn/ui |
 | Hébergement Vercel + workers | ⬜ | |
 
 ## 6. Barrières de qualité et critères go / no-go
@@ -222,3 +222,4 @@ Reste, sans urgence :
 | 23/10/2026 | Administration (F-38) : politique du tenant, durées de conservation raccourcies, export RGPD, suppression programmée du tenant. Colonne `plan` (facturation) retirée ; clé étrangère runs → incidents corrigée. 328 tests Python. |
 | 23/10/2026 | Revue des couches livrées : trois défauts corrigés (nom d'encodage selon le contexte, corps des réponses de webhook non lu, authentification récente pour le niveau d'autonomie). Fusion dans `main`. |
 | 24/10/2026 | Interface web : connexion Supabase Auth, tableau de bord (F-34), file de validation avec décision (F-21, F-23), incidents ; FR et EN ; parcours vérifié dans Chromium contre l'API. |
+| 24/10/2026 | Interface d'administration (F-26, F-27, F-38, F-01) : agent et pipelines, politique, membres et invitations par lien, export et suppression du tenant, création du premier tenant. Parcours propriétaire, invité et jeton ancien vérifiés dans Chromium. |

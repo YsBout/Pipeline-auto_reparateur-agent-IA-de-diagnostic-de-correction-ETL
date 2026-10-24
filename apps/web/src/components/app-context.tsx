@@ -28,6 +28,8 @@ type AppState = {
   meError: string | null;
   membership: Membership | null;
   setTenantId: (tenantId: string) => void;
+  // Recharge le profil : tenant créé, invitation acceptée, rôle ou arrêt d'urgence changé.
+  reloadMe: () => void;
   signOut: () => Promise<void>;
 };
 
@@ -74,6 +76,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const storedLocale = useStored(LOCALE_KEY);
   const tenantId = useStored(TENANT_KEY);
   const [profile, setProfile] = useState<{ token: string; me?: Me; error?: string } | null>(null);
+  const [profileVersion, setProfileVersion] = useState(0);
 
   const session = useMemo<Session | null | undefined>(() => {
     if (rawSession === undefined) return undefined;
@@ -95,8 +98,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = locale;
   }, [locale]);
 
-  // Profil chargé une fois par session ; le jeton renouvelé garde le même `refreshToken`.
-  const sessionKey = session?.refreshToken ?? null;
+  // Profil chargé une fois par utilisateur connecté, et à chaque demande de rechargement.
+  // Pas sur le jeton : Supabase le renouvelle, et la page ne doit pas se recharger pour autant.
+  const userKey = session ? (session.email ?? "session") : null;
+  const sessionKey = userKey ? `${userKey}:${profileVersion}` : null;
   useEffect(() => {
     if (!sessionKey) return;
     let cancelled = false;
@@ -110,12 +115,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [sessionKey]);
 
-  const current = profile && profile.token === sessionKey ? profile : null;
+  // Pendant un rechargement, le profil précédent du même utilisateur reste affiché.
+  const current = profile && userKey && profile.token.startsWith(`${userKey}:`) ? profile : null;
   const me = current?.me ?? null;
   const meError = current?.error ?? null;
 
   const setLocale = useCallback((value: Locale) => writeStored(LOCALE_KEY, value), []);
   const setTenantId = useCallback((value: string) => writeStored(TENANT_KEY, value), []);
+  const reloadMe = useCallback(() => setProfileVersion((v) => v + 1), []);
 
   const membership = useMemo(() => {
     const tenants = me?.tenants ?? [];
@@ -132,9 +139,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       meError,
       membership,
       setTenantId,
+      reloadMe,
       signOut: endSession,
     }),
-    [locale, setLocale, session, me, meError, membership, setTenantId],
+    [locale, setLocale, session, me, meError, membership, setTenantId, reloadMe],
   );
 
   return <AppContext value={value}>{children}</AppContext>;
