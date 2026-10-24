@@ -66,3 +66,26 @@ async def incident_files(conn: Connection, incident_id: UUID) -> dict[str, bytes
         (incident_id,),
     )
     return {row["name"]: bytes(row["content"]) for row in await cur.fetchall()}
+
+
+async def store_incident_files(
+    conn: Connection, incident_id: UUID, files: dict[str, bytes]
+) -> None:
+    """Rattache des fichiers lus dans la source au dernier run de l'incident : la sandbox les
+    retrouve comme s'ils étaient arrivés avec le webhook."""
+    cur = await conn.execute(
+        "select id from app.runs where incident_id = %s order by received_at desc limit 1",
+        (incident_id,),
+    )
+    run = await cur.fetchone()
+    if run is None:
+        return
+    for name, content in files.items():
+        await conn.execute(
+            """
+            insert into app.run_files (tenant_id, run_id, name, content)
+            values (app.current_tenant_id(), %s, %s, %s)
+            on conflict do nothing
+            """,
+            (run["id"], name, content),
+        )

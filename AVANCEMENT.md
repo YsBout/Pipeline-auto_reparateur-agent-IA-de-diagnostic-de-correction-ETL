@@ -15,7 +15,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 25 / 28 |
+| Exigences MVP terminées | 26 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
@@ -42,7 +42,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
-| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | 🟨 | PostgreSQL : lecture seule imposée, délai et lignes plafonnés, tables vérifiées ; l'agent lit les tables du modèle si aucun échantillon n'est reçu. Fichiers : tables et octets bruts reçus par le webhook (`files`, 5 fichiers de 1 Mo au plus, supprimés à la clôture). Reste : stockage de fichiers (S3, SFTP) |
+| F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ✅ | PostgreSQL : lecture seule imposée, délai et lignes plafonnés, tables vérifiées ; l'agent lit les tables du modèle si aucun échantillon n'est reçu. Fichiers : octets bruts reçus par le webhook (`files`, 5 fichiers de 1 Mo au plus, supprimés à la clôture), ou lus dans un stockage compatible S3 rattaché au pipeline : fichiers cités par l'échec (URL `s3://` ou nom de fichier de données dans la trace et les logs), sous le préfixe configuré uniquement, GET seuls, premier mégaoctet lu en flux même si le serveur ignore `Range`, sonde de santé par listage. SFTP non traité (à confirmer selon les clients pilotes) |
 | F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
 | F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
 | F-11 | Diagnostic | Classification dans la taxonomie | ✅ | Règles déterministes ; repli LLM contraint à la taxonomie pour les cas inconnus |
@@ -240,3 +240,4 @@ Reste, sans urgence :
 | 24/10/2026 | Revue fusionnée (PR #20). Filtrage des valeurs aberrantes (F-14) : quarantaine des lignes hors des limites du type cible. Banc : 81,7 % de réparations (73,3 % avant), valeurs 100 %, toujours 0 % de fausses corrections. |
 | 24/10/2026 | Explication du diagnostic par le LLM (F-13) : reformulation en langage clair, citations vérifiées contre les données transmises, affichée dans l'interface et la PR. |
 | 24/10/2026 | Fusion dans `main` (PR #21). Embeddings de la mémoire d'incidents (F-28) : passerelle LLM (`embed`), vectorisation et réindexation en tâche de fond, recherche par similarité à l'étape 3. |
+| 24/10/2026 | Source de fichiers sur stockage S3 en lecture seule (F-07) : fichiers cités par l'échec lus sous le préfixe, rattachés au run, testés en sandbox. Signature SigV4 partagée avec la copie WORM du journal. |

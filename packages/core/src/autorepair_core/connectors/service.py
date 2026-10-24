@@ -1,4 +1,5 @@
-"""Gestion des connecteurs, sondes de santé, scrutation d'Airflow et relance (F-03, F-25)."""
+"""Gestion des connecteurs, sondes de santé, scrutation d'Airflow et relance (F-03, F-25),
+sources en lecture seule : PostgreSQL et fichiers sur stockage S3 (F-07)."""
 
 import asyncio
 import re
@@ -14,6 +15,12 @@ from sqlglot import exp
 
 from autorepair_core.connectors import postgres
 from autorepair_core.connectors.airflow import AirflowClient, AirflowError, ApiVersion
+from autorepair_core.connectors.files import (
+    FileSourceError,
+    S3FilesConfig,
+    S3FileSource,
+    file_references,
+)
 from autorepair_core.connectors.postgres import PostgresConfig, SourceError
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.detection import service as detection
@@ -23,7 +30,7 @@ from autorepair_core.secrets import SecretNotFoundError, SecretStore
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
-Kind = Literal["airflow", "postgres"]
+Kind = Literal["airflow", "postgres", "s3"]
 Health = Literal["unknown", "ok", "error"]
 SYSTEM = Actor(type="system")
 # Chevauchement de lecture : un run terminé pendant la scrutation précédente n'est pas perdu.
@@ -77,6 +84,8 @@ async def create_connector(
         config = AirflowConfig.model_validate(config).model_dump()
     elif kind == "postgres":
         config = PostgresConfig.model_validate(config).model_dump()
+    elif kind == "s3":
+        config = S3FilesConfig.model_validate(config).model_dump()
     connector_id = uuid4()
     if secret:
         await secrets.put(tenant_id, actor, secret_name(connector_id), secret)
@@ -153,6 +162,7 @@ async def attach_pipeline(
 
 
 AirflowFactory = Callable[[AirflowConfig, str | None], AirflowClient]
+FileSourceFactory = Callable[[S3FilesConfig, str | None], S3FileSource]
 
 
 def default_airflow_factory(config: AirflowConfig, secret: str | None) -> AirflowClient:
@@ -212,6 +222,7 @@ async def _set_health(
 async def check_connector(
     db: Database, secrets: SecretStore, tenant_id: UUID, connector_id: UUID,
     airflow: AirflowFactory = default_airflow_factory,
+    files: FileSourceFactory = S3FileSource,
 ) -> Health:  # fmt: skip
     """Sonde de santé (chapitre 11) : jeton expiré, orchestrateur injoignable…"""
     row, secret = await _load(db, secrets, tenant_id, connector_id)
@@ -230,6 +241,11 @@ async def check_connector(
                 postgres.check, PostgresConfig.model_validate(row["config"]), secret
             )
         except SourceError as exc:
+            error = str(exc)
+    elif row["kind"] == "s3":
+        try:
+            await files(S3FilesConfig.model_validate(row["config"]), secret).check()
+        except FileSourceError as exc:
             error = str(exc)
     async with db.tenant(tenant_id) as conn:
         await _set_health(conn, connector_id, error)
@@ -388,6 +404,43 @@ async def fetch_sample(
     async with db.tenant(tenant_id) as conn:
         await _set_health(conn, source["id"], None)
     return sample
+
+
+async def fetch_files(
+    db: Database, secrets: SecretStore, tenant_id: UUID, pipeline_id: UUID, text: str,
+    files: FileSourceFactory = S3FileSource,
+) -> dict[str, bytes]:  # fmt: skip
+    """Premiers octets des fichiers cités par l'échec, lus dans la source de fichiers rattachée
+    au pipeline ; vide s'il n'y en a pas ou si aucun fichier cité n'y figure."""
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            "select c.id from app.pipelines p "
+            "join app.connectors c on c.id = p.source_connector_id "
+            "where p.id = %s and c.kind = 's3'",
+            (pipeline_id,),
+        )
+        source = await cur.fetchone()
+    if source is None:
+        return {}
+    row, secret = await _load(db, secrets, tenant_id, source["id"])
+    config = S3FilesConfig.model_validate(row["config"])
+    keys = file_references(text, config)
+    if not keys:
+        return {}
+    try:
+        found = await files(config, secret).read(keys)
+    except FileSourceError as exc:
+        async with db.tenant(tenant_id) as conn:
+            await _set_health(conn, source["id"], str(exc))
+        return {}
+    async with db.tenant(tenant_id) as conn:
+        await _set_health(conn, source["id"], None)
+        if found:
+            await audit.record(
+                conn, SYSTEM, "connector.files_read", "connector", source["id"],
+                {"pipeline_id": str(pipeline_id), "files": sorted(found)},
+            )  # fmt: skip
+    return found
 
 
 async def attach_source(

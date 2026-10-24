@@ -1280,7 +1280,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "airflow" | "postgres";
+            kind: "airflow" | "postgres" | "s3";
             /** Name */
             name: string;
             /** Config */
@@ -1310,7 +1310,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "airflow" | "postgres";
+            kind: "airflow" | "postgres" | "s3";
             /** Name */
             name: string;
             /** Config */

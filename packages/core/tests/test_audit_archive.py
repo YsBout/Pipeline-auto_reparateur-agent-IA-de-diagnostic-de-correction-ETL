@@ -11,17 +11,18 @@ import psycopg
 import pytest
 from core_factories import make_tenant
 
+from autorepair_core import aws
 from autorepair_core.db import Database
 from autorepair_core.tenancy import archive, audit
 from autorepair_core.tenancy.archive import ArchiveError, LocalArchive, S3ObjectLockArchive
 from autorepair_core.tenancy.models import Actor
 
-EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+EMPTY_SHA256 = aws.EMPTY_SHA256
 
 
 def test_sigv4_matches_the_aws_reference_example() -> None:
     # Exemple « GET Object » de la documentation AWS Signature V4 pour S3.
-    authorization = archive.sigv4_authorization(
+    authorization = aws.sigv4_authorization(
         method="GET",
         host="examplebucket.s3.amazonaws.com",
         path="/test.txt",

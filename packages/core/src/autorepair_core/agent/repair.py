@@ -24,6 +24,7 @@ from autorepair_core.sandbox.job import SampleTable
 from autorepair_core.sandbox.samples import (
     incident_files,
     incident_samples,
+    store_incident_files,
     store_incident_samples,
 )
 from autorepair_core.tenancy import audit
@@ -44,6 +45,8 @@ MAX_ATTEMPTS = 3
 
 # Lecture d'un échantillon dans la source du pipeline : (pipeline, tables) -> échantillon.
 Sampler = Callable[[UUID, list[str]], Awaitable[dict[str, SampleTable]]]
+# Pipeline et texte de l'erreur -> fichiers cités, lus dans la source de fichiers (F-07).
+FileReader = Callable[[UUID, str], Awaitable[dict[str, bytes]]]
 
 
 class RecallResult(BaseModel):
@@ -112,6 +115,7 @@ async def fix_step(
     gateway: Gateway | None = None,
     attempt: int = 1,
     sampler: Sampler | None = None,
+    file_reader: FileReader | None = None,
 ) -> FixResult:
     """Propose un correctif : catalogue d'abord, LLM sinon. Les tentatives 2 et 3 reprennent
     l'échec de la précédente en sandbox (chapitre 4). Rejouable sans effet."""
@@ -154,6 +158,22 @@ async def fix_step(
             if tables:
                 async with db.tenant(tenant_id) as conn:
                     await store_incident_samples(conn, incident_id, tables)
+    if not files and file_reader is not None:
+        # Pas de fichier reçu : lecture des fichiers cités par l'échec dans la source (F-07).
+        async with db.tenant(tenant_id) as conn:
+            cur = await conn.execute(
+                "select logs from app.runs where incident_id = %s "
+                "order by received_at desc limit 1",
+                (incident_id,),
+            )
+            run = await cur.fetchone()
+        text = "\n".join(
+            filter(None, [row["error_message"], row["traceback"], run["logs"] if run else None])
+        )
+        files = await file_reader(pipeline.id, text)
+        if files:
+            async with db.tenant(tenant_id) as conn:
+                await store_incident_files(conn, incident_id, files)
     if context is None:
         context = context_from_samples(tables, files=files)
     problem = catalogue.Problem(

@@ -74,9 +74,17 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
                     resources.db, secrets, tenant_id, pipeline_id, tables
                 )
 
+            async def file_reader(pipeline_id: UUID, text: str) -> dict[str, bytes]:
+                if secrets is None:
+                    return {}
+                return await connectors.fetch_files(
+                    resources.db, secrets, tenant_id, pipeline_id, text
+                )
+
             result = await repair.fix_step(
                 resources.db, tenant_id, incident_id, resources.workspaces,
                 gateway=resources.gateway, attempt=attempt, sampler=sampler,
+                file_reader=file_reader,
             )  # fmt: skip
             return result.model_dump(mode="json", exclude={"fix": {"diff"}})
 
