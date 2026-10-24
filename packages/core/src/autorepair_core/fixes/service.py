@@ -46,13 +46,15 @@ async def record_proposal(
     attempt: int = 1,
     base_branch: str | None = None,
     base_revision: str | None = None,
+    impact: dict[str, Any] | None = None,
 ) -> Fix:
     cur = await conn.execute(
         """
         insert into app.fixes
           (tenant_id, incident_id, diagnosis_id, attempt, origin, rule_id, form, summary, diff,
-           changes, confidence, notes, parameters, base_branch, base_revision)
-        values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+           changes, confidence, notes, parameters, base_branch, base_revision, impact)
+        values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s)
         returning id, incident_id, attempt, origin, rule_id, form, summary, diff, confidence::float,
           notes, parameters, status, risk, branch, pr_number, pr_url, revert_pr_url, created_at
         """,
@@ -73,6 +75,7 @@ async def record_proposal(
             Jsonb(proposal.parameters),
             base_branch,
             base_revision,
+            None if impact is None else Jsonb(impact),
         ),
     )
     return Fix.model_validate(await fetch_one(cur))

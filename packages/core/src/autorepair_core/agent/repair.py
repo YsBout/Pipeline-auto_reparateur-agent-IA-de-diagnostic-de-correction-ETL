@@ -14,7 +14,7 @@ from autorepair_core.agent.assist import llm_fix
 from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.connectors.service import relations_read_by
 from autorepair_core.db import Connection, Database
-from autorepair_core.fixes import catalogue
+from autorepair_core.fixes import catalogue, lineage
 from autorepair_core.fixes.models import FixContext, FixForm, FixProposal, context_from_samples
 from autorepair_core.fixes.repository import WorkspaceProvider
 from autorepair_core.fixes.service import Fix, Origin, record_proposal
@@ -332,6 +332,7 @@ async def _record(
     workspace: Workspace,
     attempt: int = 1,
 ) -> FixResult:
+    impact = lineage.downstream(workspace, [c.path for c in proposal.changes]) if proposal else None
     async with db.tenant(tenant_id) as conn:
         if proposal is None:
             await audit.record(
@@ -352,6 +353,7 @@ async def _record(
             attempt=attempt,
             base_branch=workspace.branch,
             base_revision=workspace.revision,
+            impact=impact.model_dump() if impact else None,
         )
         await audit.record(
             conn,

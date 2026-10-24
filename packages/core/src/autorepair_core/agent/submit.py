@@ -50,6 +50,25 @@ class Risk(BaseModel):
     files: list[str]
     new_files: list[str]
     reasons: list[str]
+    # Rayon d'impact en aval (F-17) : modèles dépendants, exposures dbt, lignes de
+    # l'échantillon dont la sortie change (écartées ou en quarantaine).
+    downstream_models: list[str] = []
+    exposures: list[dict[str, Any]] = []
+    sample_rows: dict[str, int] | None = None
+
+
+# Au-delà, le rayon d'impact suffit à classer le correctif à risque élevé.
+HIGH_IMPACT_EXPOSURES = 3
+HIGH_IMPACT_MODELS = 10
+
+
+def _sample_rows(outputs: dict[str, Any] | None) -> dict[str, int] | None:
+    counts = {
+        name: int(result["row_count"])
+        for name, result in (outputs or {}).items()
+        if isinstance(result, dict) and result.get("ok") and "row_count" in result
+    }
+    return counts if "before" in counts and "after" in counts else None
 
 
 def assess_risk(
@@ -58,9 +77,12 @@ def assess_risk(
     fix_confidence: float,
     checks: list[dict[str, Any]],
     changes: list[dict[str, Any]],
+    impact: dict[str, Any] | None = None,
+    outputs: dict[str, Any] | None = None,
 ) -> Risk:
-    """Étape 6. Rayon d'impact limité aux fichiers modifiés tant que la lignée (F-17, F-31)
-    n'est pas disponible."""
+    """Étape 6 : confiance, fichiers touchés et rayon d'impact en aval lu dans le projet dbt
+    (F-17). Un tableau de bord en aval rend le correctif au moins « moyen » ; beaucoup de
+    dépendants le rendent « élevé », ce qui déclenche la double validation par défaut (F-24)."""
     confidence = min(diagnosis_confidence, fix_confidence)
     reasons = []
     unknown = [c["name"] for c in checks if c["passed"] is None and c["name"] != "reproduction"]
@@ -71,11 +93,25 @@ def assess_risk(
     new_files = [c["path"] for c in changes if c.get("before") is None]
     if len(files) > 3:
         reasons.append(f"{len(files)} fichiers modifiés")
+    downstream = list((impact or {}).get("downstream_models") or [])
+    exposures = list((impact or {}).get("exposures") or [])
+    if downstream:
+        reasons.append(f"{len(downstream)} modèle(s) en aval : {', '.join(downstream[:5])}")
+    if exposures:
+        names = ", ".join(str(e.get("name")) for e in exposures[:5])
+        reasons.append(f"{len(exposures)} tableau(x) de bord ou usage(s) en aval : {names}")
+    rows = _sample_rows(outputs)
+    if rows and rows["before"] != rows["after"]:
+        reasons.append(
+            f"{rows['before'] - rows['after']} ligne(s) de l'échantillon sur {rows['before']} "
+            "ne sortent plus du modèle corrigé"
+        )
+    wide = len(exposures) >= HIGH_IMPACT_EXPOSURES or len(downstream) >= HIGH_IMPACT_MODELS
     level: RiskLevel = (
         "high"
-        if confidence < 0.5 or len(files) > 3
+        if confidence < 0.5 or len(files) > 3 or wide
         else "medium"
-        if confidence < 0.75 or unknown
+        if confidence < 0.75 or unknown or exposures
         else "low"
     )
     return Risk(
@@ -84,6 +120,9 @@ def assess_risk(
         files=files,
         new_files=new_files,
         reasons=reasons,
+        downstream_models=downstream,
+        exposures=exposures,
+        sample_rows=rows,
     )
 
 
@@ -213,8 +252,11 @@ async def submit_step(
                    d.confidence::float as diagnosis_confidence,
                    i.error_message, i.pipeline_id, p.name as pipeline_name, p.repository,
                    p.git_provider,
+                   f.impact,
                    (select t.checks from app.test_reports t where t.fix_id = f.id
-                    order by t.created_at desc limit 1) as checks
+                    order by t.created_at desc limit 1) as checks,
+                   (select t.outputs from app.test_reports t where t.fix_id = f.id
+                    order by t.created_at desc limit 1) as outputs
             from app.fixes f
             join app.incidents i on i.id = f.incident_id
             join app.pipelines p on p.id = i.pipeline_id
@@ -240,6 +282,8 @@ async def submit_step(
         fix_confidence=fix["fix_confidence"],
         checks=checks,
         changes=fix["changes"],
+        impact=fix["impact"],
+        outputs=fix["outputs"],
     )
     held = [
         reason
