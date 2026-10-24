@@ -216,6 +216,10 @@ const fr = {
   healthError: "en erreur",
   healthUnknown: "non vérifié",
   invitationEmailed: "Invitation envoyée par e-mail à",
+  customRoles: "Rôles personnalisés",
+  newRole: "Nouveau rôle",
+  roleKey: "Identifiant (minuscules, chiffres, _)",
+  permissions: "Permissions (dans la limite des vôtres)",
 } as const;
 
 export type Messages = { readonly [K in keyof typeof fr]: string };
@@ -430,6 +434,10 @@ const en: Messages = {
   healthError: "failing",
   healthUnknown: "not checked",
   invitationEmailed: "Invitation emailed to",
+  customRoles: "Custom roles",
+  newRole: "New role",
+  roleKey: "Identifier (lowercase, digits, _)",
+  permissions: "Permissions (within your own)",
 };
 
 export const LOCALES = { fr, en } as const;

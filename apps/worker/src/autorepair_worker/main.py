@@ -18,6 +18,7 @@ from autorepair_core.logging import configure_logging
 from autorepair_core.notifications.senders import HttpSender
 from autorepair_core.sandbox.runners import runner_from_settings
 from autorepair_core.secrets import SecretStore, key_provider_from_settings
+from autorepair_core.tenancy.archive import archive_from_settings
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
 from autorepair_worker.functions import functions
@@ -55,6 +56,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             secrets=secrets,
             sender=sender,
             app_url=settings.app_url,
+            archive=archive_from_settings(settings),
             workspaces=workspaces,
             sandbox=runner_from_settings(settings),
             submitter=GitHubSubmitter(db, github) if github is not None else None,

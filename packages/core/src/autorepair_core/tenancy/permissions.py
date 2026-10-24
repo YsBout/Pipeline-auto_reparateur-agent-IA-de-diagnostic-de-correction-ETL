@@ -20,14 +20,15 @@ class Permission(StrEnum):
 
 
 _READ = {Permission.INCIDENTS_READ, Permission.METRICS_READ}
-_OWNER_ONLY = {Permission.TENANT_DELETE, Permission.DATA_EXPORT}
+# Permissions du seul propriétaire : jamais dans un rôle personnalisé.
+OWNER_ONLY = frozenset({Permission.TENANT_DELETE, Permission.DATA_EXPORT})
 
 OWNER_ROLE = "owner"
 
 # Clé -> (libellé, permissions). Créés à la création de chaque tenant.
 BUILTIN_ROLES: dict[str, tuple[str, frozenset[Permission]]] = {
     OWNER_ROLE: ("Propriétaire", frozenset(Permission)),
-    "admin": ("Administrateur", frozenset(set(Permission) - _OWNER_ONLY)),
+    "admin": ("Administrateur", frozenset(set(Permission) - OWNER_ONLY)),
     "validator": (
         "Validateur",
         frozenset({Permission.FIXES_APPROVE, Permission.DIAGNOSTICS_RUN, *_READ}),

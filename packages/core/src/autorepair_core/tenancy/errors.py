@@ -32,3 +32,15 @@ class ServiceAccountNotFoundError(TenancyError):
 
 class NameTakenError(TenancyError):
     pass
+
+
+class BuiltinRoleError(TenancyError):
+    """Les rôles intégrés ne se modifient ni ne se suppriment."""
+
+
+class RoleInUseError(TenancyError):
+    """Rôle encore attribué à un membre ou à une invitation en attente."""
+
+
+class RoleKeyTakenError(TenancyError):
+    pass

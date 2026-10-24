@@ -15,7 +15,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 20 / 28 |
+| Exigences MVP terminées | 22 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
@@ -38,7 +38,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | ID | Module | Exigence | État | PR / notes |
 | --- | --- | --- | --- | --- |
-| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | 🟨 | API `/v1` et interface : connexion, création du premier tenant, membres (rôle, retrait), invitation envoyée par e-mail (Resend) avec son lien, ou lien à transmettre si l'e-mail n'est pas configuré (jeton dans le fragment de l'URL, conservé le temps de la connexion). Reste : rôles personnalisés |
+| F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | ✅ | API `/v1` et interface : connexion, création du premier tenant, membres (rôle, retrait), invitation envoyée par e-mail (Resend) avec son lien, ou lien à transmettre si l'e-mail n'est pas configuré (jeton dans le fragment de l'URL, conservé le temps de la connexion). rôles personnalisés (jamais plus que les permissions de leur auteur, ni celles du seul propriétaire ; rôles intégrés immuables ; rôle attribué non supprimable) |
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
 | F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive. Reste : GitLab, Bitbucket, essai réel |
@@ -62,7 +62,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-27 | Autonomie | Arrêt d'urgence par tenant et par pipeline | ✅ | Deux interrupteurs, vérifiés par l'agent avant chaque étape |
 | F-28 | Mémoire | Stockage des incidents résolus (pgvector, par tenant) | 🟨 | Alimentée à chaque clôture (réparé, rejeté, échoué), résumé nettoyé sans données. Reste : embeddings (couche LLM) |
 | F-32 | Notifications | E-mail et Slack par gravité et pipeline | ✅ | Tirées du journal d'audit (aucun doublon, pas d'historique à la création) ; e-mail (Resend) et Slack (webhook au coffre) ; gravité, pipelines suivis, lien vers la PR ou l'incident |
-| F-33 | Audit | Journal immuable chaîné, export CSV/JSON | 🟨 | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé). Reste : copie WORM |
+| F-33 | Audit | Journal immuable chaîné, export CSV/JSON | ✅ | Ajout seul, chaîné, vérifiable ; export CSV/JSON avec empreintes (audit:export, authentification récente, export journalisé) ; copie horaire par lots vers un stockage S3 en Object Lock COMPLIANCE pour 5 ans (signature SigV4 vérifiée sur le vecteur officiel AWS), reprise de la chaîne vérifiée à chaque lot, registre des copies conservé même après effacement du tenant |
 | F-34 | Tableau de bord | Incidents, taux de réparation, MTTR, fausses corrections, coût LLM | ✅ | `GET …/dashboard` : incidents par état, réparation, temps jusqu'à la validation et jusqu'à la résolution, fausses corrections (approuvées puis annulées), origines, escalades, coût LLM. écran d'accueil |
 | F-35 | API | API REST versionnée, clés de service, webhooks sortants | ✅ | `/v1`, OpenAPI, client TypeScript ; comptes de service et clés à durée limitée ; webhooks sortants tirés du journal d'audit (signature HMAC, SSRF bloquée, délai croissant puis suspension après un jour d'échecs, historique des livraisons) ; limites de débit par utilisateur, par clé et par tenant (429 et `Retry-After`) |
 | F-38 | Administration | Config LLM, politiques, rétention, export/suppression | ✅ | Configuration LLM ; politique du tenant (seuil de confiance et rayon d'impact au-delà desquels le correctif est retenu, colonnes sensibles masquées avant le LLM, conservation des échantillons, durées raccourcies) ; export complet en JSON par lignes sans secrets (propriétaire, authentification récente) ; suppression programmée à 7 jours, annulable, qui efface tout sauf le journal d'audit et détruit les clés du tenant |
@@ -225,3 +225,4 @@ Reste, sans urgence :
 | 24/10/2026 | Interface d'administration (F-26, F-27, F-38, F-01) : agent et pipelines, politique, membres et invitations par lien, export et suppression du tenant, création du premier tenant. Parcours propriétaire, invité et jeton ancien vérifiés dans Chromium. |
 | 24/10/2026 | Fusion de l'interface dans `main` (PR #16). Écran des intégrations : GitHub, connecteurs et affectation, profils LLM et routage, notifications, webhooks. API : pipelines avec leurs connecteurs, lecture du routage LLM (`GET …/llm/assignments`). |
 | 24/10/2026 | Intégrations fusionnées (PR #17). E-mail : invitations envoyées avec leur lien (F-01) ; l'e-mail « correctif prêt à valider » mène à l'écran de décision, canal « email » tracé (F-23). |
+| 24/10/2026 | Rôles personnalisés (F-01) dans l'API et l'interface ; copie WORM du journal d'audit vers S3 Object Lock (F-33), tâche horaire `archive-audit-log`. Permission `billing:manage` retirée des rôles existants. |

@@ -15,6 +15,7 @@ from autorepair_core.events import FIX_APPLIED, FIX_ROLLBACK, INCIDENT_OPENED
 from autorepair_core.notifications import service as notifications
 from autorepair_core.notifications import webhooks
 from autorepair_core.sandbox.job import SampleTable
+from autorepair_core.tenancy import archive
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
 
@@ -297,6 +298,23 @@ async def erase_deleted_tenants(ctx: inngest.Context) -> dict[str, int]:
 
 
 @inngest_client.create_function(
+    fn_id="archive-audit-log",
+    trigger=inngest.TriggerCron(cron="23 * * * *"),
+    concurrency=[inngest.Concurrency(limit=1)],
+)
+async def archive_audit_log(ctx: inngest.Context) -> dict[str, int]:
+    """Copie horaire du journal d'audit vers le stockage verrouillé en écriture (F-33)."""
+
+    async def copy() -> dict[str, int]:
+        resources = state.get()
+        if resources.archive is None:
+            return {"lots": 0, "echecs": 0}
+        return await archive.archive_all(resources.db, resources.archive)
+
+    return await ctx.step.run("copier", copy)
+
+
+@inngest_client.create_function(
     fn_id="resume-stalled-incidents",
     trigger=inngest.TriggerCron(cron="*/5 * * * *"),
 )
@@ -331,5 +349,6 @@ functions = [
     dispatch_webhooks,
     purge_expired_data,
     erase_deleted_tenants,
+    archive_audit_log,
     resume_stalled_incidents,
 ]

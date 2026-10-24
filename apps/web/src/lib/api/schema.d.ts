@@ -105,11 +105,57 @@ export interface paths {
         /** List Roles */
         get: operations["list_roles_v1_tenants__tenant_id__roles_get"];
         put?: never;
+        /**
+         * Create Role
+         * @description Rôle personnalisé (F-01) : jamais plus de permissions que celles de son auteur.
+         */
+        post: operations["create_role_v1_tenants__tenant_id__roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Permissions
+         * @description Permissions de base, pour composer un rôle personnalisé. Celles du seul propriétaire ne
+         *     peuvent pas y figurer.
+         */
+        get: operations["list_permissions_v1_tenants__tenant_id__permissions_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/roles/{role_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Role
+         * @description Seul un rôle personnalisé que plus personne n'a peut être supprimé.
+         */
+        delete: operations["delete_role_v1_tenants__tenant_id__roles__role_key__delete"];
+        options?: never;
+        head?: never;
+        /** Update Role */
+        patch: operations["update_role_v1_tenants__tenant_id__roles__role_key__patch"];
         trace?: never;
     };
     "/v1/tenants/{tenant_id}/members": {
@@ -194,6 +240,27 @@ export interface paths {
         };
         /** Verify Audit Chain */
         get: operations["verify_audit_chain_v1_tenants__tenant_id__audit_events_verify_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/audit-events/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Archives
+         * @description Lots du journal copiés vers le stockage verrouillé en écriture (F-33) : séquences,
+         *     objet, empreinte SHA-256 du lot, date de fin de rétention.
+         */
+        get: operations["list_audit_archives_v1_tenants__tenant_id__audit_events_archives_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1075,6 +1142,29 @@ export interface components {
              */
             key: string;
         };
+        /** ArchiveBatch */
+        ArchiveBatch: {
+            /** From Seq */
+            from_seq: number;
+            /** To Seq */
+            to_seq: number;
+            /** Object Key */
+            object_key: string;
+            /** Sha256 */
+            sha256: string;
+            /** Archive */
+            archive: string;
+            /**
+             * Retain Until
+             * Format: date-time
+             */
+            retain_until: string;
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+        };
         /** Assignment */
         Assignment: {
             /** Profile Ids */
@@ -1754,6 +1844,12 @@ export interface components {
          * @enum {string}
          */
         Permission: "tenant:delete" | "data:export" | "users:manage" | "connectors:manage" | "llm:manage" | "policies:manage" | "fixes:approve" | "diagnostics:run" | "incidents:read" | "metrics:read" | "audit:read" | "audit:export" | "events:ingest";
+        /** PermissionInfo */
+        PermissionInfo: {
+            key: components["schemas"]["Permission"];
+            /** Owner Only */
+            owner_only: boolean;
+        };
         /** Pipeline */
         Pipeline: {
             /**
@@ -2021,6 +2117,22 @@ export interface components {
             permissions: components["schemas"]["Permission"][];
             /** Builtin */
             builtin: boolean;
+        };
+        /** RoleCreate */
+        RoleCreate: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Permissions */
+            permissions?: components["schemas"]["Permission"][];
+        };
+        /** RoleUpdate */
+        RoleUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Permissions */
+            permissions?: components["schemas"]["Permission"][] | null;
         };
         /**
          * RunEvent
@@ -2423,6 +2535,138 @@ export interface operations {
             };
         };
     };
+    create_role_v1_tenants__tenant_id__roles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_permissions_v1_tenants__tenant_id__permissions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_role_v1_tenants__tenant_id__roles__role_key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                role_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_role_v1_tenants__tenant_id__roles__role_key__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                role_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_members_v1_tenants__tenant_id__members_get: {
         parameters: {
             query?: never;
@@ -2605,6 +2849,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditChainStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audit_archives_v1_tenants__tenant_id__audit_events_archives_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveBatch"][];
                 };
             };
             /** @description Validation Error */

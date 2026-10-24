@@ -118,3 +118,35 @@ def test_business_errors_are_translated(client: TestClient, make_token: TokenFac
         "/v1/tenants", json={"name": "x", "slug": "Pas Valide"}, headers=_auth(owner)
     )
     assert invalid_slug.status_code == 422
+
+
+def test_custom_roles_api(client: TestClient, make_token: TokenFactory) -> None:
+    from api_testing import auth, create_tenant
+
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    base = f"/v1/tenants/{tenant_id}"
+
+    permissions = client.get(f"{base}/permissions", headers=auth(owner)).json()
+    assert {"key": "tenant:delete", "owner_only": True} in permissions
+    created = client.post(
+        f"{base}/roles",
+        json={"key": "astreinte", "name": "Astreinte", "permissions": ["incidents:read"]},
+        headers=auth(owner),
+    )
+    assert created.status_code == 201, created.text
+    refused = client.post(
+        f"{base}/roles",
+        json={"key": "proprio", "name": "Proprio", "permissions": ["data:export"]},
+        headers=auth(owner),
+    )
+    assert refused.status_code == 403
+    renamed = client.patch(
+        f"{base}/roles/astreinte", json={"name": "Astreinte nuit"}, headers=auth(owner)
+    )
+    assert renamed.json()["name"] == "Astreinte nuit"
+    assert (
+        client.patch(f"{base}/roles/reader", json={"name": "x"}, headers=auth(owner)).status_code
+        == 409
+    )
+    assert client.delete(f"{base}/roles/astreinte", headers=auth(owner)).status_code == 204
