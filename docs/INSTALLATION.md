@@ -188,7 +188,31 @@ Puis `SANDBOX_PROVIDER=e2b`, `E2B_API_KEY` et `E2B_TEMPLATE=autorepair-sandbox`.
 5. **Supabase Auth** : URL du site = `APP_URL`, et URL de redirection `{APP_URL}/auth/callback`.
 6. **Hébergeurs Git** : URL de webhook définitives (`{API}/v1/webhooks/github`, `{API}/v1/webhooks/gitlab`).
 
-**Production** : `APP_ENV=production` refuse volontairement deux choses. D'abord la clé maître locale : il faut un fournisseur KMS du cloud, qui n'est pas encore branché (voir `AVANCEMENT.md`). Ensuite la sandbox locale : E2B est obligatoire. La production attend donc ce fournisseur KMS.
+### Clé maître des secrets : AWS KMS
+
+En production, la clé maître ne peut venir que d'AWS KMS. Elle le peut aussi en préproduction. La clé de données de chaque tenant est chiffrée par KMS avec un contexte qui la lie à son tenant, et chaque appel figure dans CloudTrail.
+
+1. Dans la console AWS, région Paris (`eu-west-3`) : **KMS › Créer une clé**, de type symétrique, usage « Chiffrer et déchiffrer ». Lui donner un alias, par exemple `alias/autorepair-prod`.
+2. Créer un utilisateur IAM réservé à l'application, avec cette seule politique (remplacer l'ARN) :
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Action": ["kms:Encrypt", "kms:Decrypt"],
+       "Resource": "arn:aws:kms:eu-west-3:<compte>:key/<identifiant>"
+     }]
+   }
+   ```
+3. Variables de l'API et du worker : `KMS_PROVIDER=aws`, `AWS_KMS_KEY_ID=alias/autorepair-prod`, `AWS_REGION=eu-west-3`, `AWS_ACCESS_KEY_ID` et `AWS_SECRET_ACCESS_KEY` (plus `AWS_SESSION_TOKEN` pour des identifiants temporaires). `SECRETS_MASTER_KEY` ne sert plus.
+
+Les clés de données déchiffrées restent 5 minutes en mémoire du processus, pour éviter un appel KMS par secret lu.
+
+Choisissez le fournisseur avant d'enregistrer les premiers secrets. Une clé chiffrée par un autre fournisseur, ou par une autre clé KMS, est refusée avec un message explicite. Il n'existe pas encore d'outil pour rechiffrer d'un fournisseur à l'autre : une base de production part donc directement sur KMS.
+
+**Production** : `APP_ENV=production` exige deux choses :
+- `KMS_PROVIDER=aws` : la clé maître locale y est refusée ;
+- E2B : la sandbox locale y est refusée.
 
 ## 8. Contrôles et tests
 

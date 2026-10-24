@@ -4,7 +4,10 @@ Les valeurs ne sortent jamais par l'API : seuls les workers les lisent, au momen
 d'appeler un fournisseur LLM ou un connecteur.
 """
 
+import asyncio
+import hashlib
 import os
+import time
 from datetime import datetime
 from uuid import UUID
 
@@ -17,6 +20,9 @@ from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
 _NONCE_SIZE = 12
+# Clés de données déchiffrées gardées en mémoire : évite un appel KMS par secret lu.
+KEY_CACHE_SECONDS = 300
+KEY_CACHE_SIZE = 1000
 
 
 class SecretNotFoundError(Exception):
@@ -38,10 +44,41 @@ def _secret_context(tenant_id: UUID, name: str, version: int) -> bytes:
     return f"secret:{tenant_id}:{name}:{version}".encode()
 
 
+class KeyProviderMismatchError(RuntimeError):
+    """La clé du tenant a été chiffrée par un autre fournisseur que celui configuré."""
+
+
 class SecretStore:
     def __init__(self, db: Database, provider: KeyProvider) -> None:
         self._db = db
         self._provider = provider
+        self._keys: dict[tuple[UUID, int, bytes], tuple[float, bytes]] = {}
+
+    async def _unwrap(
+        self, tenant_id: UUID, version: int, wrapped: bytes, provider: str, key_ref: str
+    ) -> bytes:
+        if (provider, key_ref) != (self._provider.name, self._provider.key_ref):
+            raise KeyProviderMismatchError(
+                f"clé du tenant chiffrée par {provider} ({key_ref}), fournisseur configuré : "
+                f"{self._provider.name} ({self._provider.key_ref})"
+            )
+        cached = self._keys.get((tenant_id, version, hashlib.sha256(wrapped).digest()))
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+        # Appel réseau possible (KMS) : hors de la boucle d'événements.
+        data_key = await asyncio.to_thread(
+            self._provider.unwrap, wrapped, _key_context(tenant_id, version)
+        )
+        self._remember(tenant_id, version, wrapped, data_key)
+        return data_key
+
+    def _remember(self, tenant_id: UUID, version: int, wrapped: bytes, data_key: bytes) -> None:
+        if len(self._keys) >= KEY_CACHE_SIZE:
+            self._keys.clear()
+        self._keys[(tenant_id, version, hashlib.sha256(wrapped).digest())] = (
+            time.monotonic() + KEY_CACHE_SECONDS,
+            data_key,
+        )
 
     async def put(self, tenant_id: UUID, actor: Actor, name: str, value: str) -> None:
         async with self._db.tenant(tenant_id, actor.id) as conn:
@@ -63,7 +100,8 @@ class SecretStore:
         async with self._db.tenant(tenant_id) as conn:
             cur = await conn.execute(
                 """
-                select s.key_version, s.nonce, s.ciphertext, k.wrapped_key
+                select s.key_version, s.nonce, s.ciphertext, k.wrapped_key, k.provider,
+                       k.key_ref
                 from app.secrets s
                 join app.tenant_keys k
                   on k.tenant_id = s.tenant_id and k.version = s.key_version
@@ -75,7 +113,9 @@ class SecretStore:
         if row is None:
             raise SecretNotFoundError(name)
         version = row["key_version"]
-        data_key = self._provider.unwrap(row["wrapped_key"], _key_context(tenant_id, version))
+        data_key = await self._unwrap(
+            tenant_id, version, row["wrapped_key"], row["provider"], row["key_ref"]
+        )
         return _decrypt(
             data_key, row["nonce"], row["ciphertext"], _secret_context(tenant_id, name, version)
         )
@@ -140,19 +180,25 @@ class SecretStore:
             (tenant_id,),
         )
         cur = await conn.execute(
-            "select version, wrapped_key from app.tenant_keys where retired_at is null"
+            "select version, wrapped_key, provider, key_ref from app.tenant_keys "
+            "where retired_at is null"
         )
         row = await cur.fetchone()
         if row is None:
             return await self._create_key(conn, tenant_id, 1)
         version: int = row["version"]
-        return version, self._provider.unwrap(row["wrapped_key"], _key_context(tenant_id, version))
+        return version, await self._unwrap(
+            tenant_id, version, row["wrapped_key"], row["provider"], row["key_ref"]
+        )
 
     async def _create_key(
         self, conn: Connection, tenant_id: UUID, version: int
     ) -> tuple[int, bytes]:
         data_key = AESGCM.generate_key(bit_length=256)
-        wrapped = self._provider.wrap(data_key, _key_context(tenant_id, version))
+        wrapped = await asyncio.to_thread(
+            self._provider.wrap, data_key, _key_context(tenant_id, version)
+        )
+        self._remember(tenant_id, version, wrapped, data_key)
         await conn.execute(
             """
             insert into app.tenant_keys (tenant_id, version, provider, key_ref, wrapped_key)

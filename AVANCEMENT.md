@@ -90,7 +90,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Projet Supabase dev / préprod / prod | 🟨 | Dev local configuré (`supabase/`, pgvector) ; préprod et prod à créer |
 | Schéma de base + RLS sur toutes les tables | ✅ | Schéma `app`, rôle `autorepair_app` sans BYPASSRLS, contexte par transaction |
 | Tests d'isolation entre tenants (bloquants) | ✅ | `test_tenant_isolation.py` + garde-fou sur toute nouvelle table ; PostgreSQL obligatoire en CI (`REQUIRE_DB=1`) |
-| Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Fournisseur local en dev ; fournisseur KMS du cloud à brancher (dépend de l'hébergeur) |
+| Chiffrement des secrets par tenant (KMS) | 🟨 | Enveloppe AES-256-GCM, une clé par tenant, rotation. Clé maître AWS KMS (`kms:Encrypt`/`kms:Decrypt` seulement, contexte de chiffrement par tenant et version, reprises sur limitation de débit, cache de 5 min des clés de données, appels hors de la boucle asynchrone), obligatoire en production ; clé locale en dev. Fournisseur ou clé KMS différents détectés avec un message clair. Reste : essai sur un vrai compte AWS, outil de rechiffrement d'un fournisseur à l'autre |
 | Workflows Inngest (attente de validation, reprises) | 🟨 | `handle-incident` (étapes 2 à 4, un déroulé à la fois par incident) et reprise planifiée des incidents bloqués. Reste : attente de validation |
 | Graphe d'états de l'agent (7 étapes, 3 tentatives, budgets) | 🟨 | 7 étapes, boucle corriger-tester de 3 tentatives, escalade avec ce qui a été appris, budgets LLM par profil. Reste : plafond de jetons et durée par incident |
 | Intégration LiteLLM + profils + chaîne de repli | ✅ | Profils du client, vérification avant activation, chaîne de repli, budgets (alerte 80 %, coupure 100 %), limite de débit, mesure des appels |
@@ -130,7 +130,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Sujet | Options | Échéance |
 | --- | --- | --- |
 | ~~Sandbox~~ | E2B retenu | Décidé le 23/10/2026 |
-| Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction ; décide aussi du KMS |
+| Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction (KMS décidé : AWS KMS, le 24/10/2026) |
 | E-mail transactionnel | Resend / Postmark | Avant phase 3 |
 | Moteur de workflows dans les tests | Inngest (ch. 6) vs Temporal (cité ch. 12) — incohérence à corriger | Phase 1 |
 
@@ -248,3 +248,4 @@ Reste, sans urgence :
 | 24/10/2026 | Rayon d'impact en aval (F-17) : graphe des `ref()` et exposures dbt, lignes de l'échantillon touchées, niveau de risque relevé en conséquence. Dépendance PyYAML déclarée (déjà présente via LiteLLM). |
 | 24/10/2026 | Fusion dans `main` (PR #25). Script `scripts/install.sh` (prérequis, dépendances, `.env`, Supabase local, `apps/web/.env.local`, relançable sans risque) et guide `docs/INSTALLATION.md` (premier parcours, intégrations, préproduction, dépannage). Redirections de Supabase Auth locales vers `/auth/callback`. |
 | 24/10/2026 | Fusion dans `main` (PR #26). Installation sous Windows sans `make` ni bash : `install.cmd` / `dev.cmd`, `scripts\\autorepair.ps1` (prérequis par winget, toutes les cibles du Makefile), configuration et lancement des services en Python multiplateforme (`scripts/configure.py`, `scripts/dev.py`), `.gitattributes`, export OpenAPI en UTF-8. Job de CI sur Windows réel. |
+| 24/10/2026 | Fusion dans `main` (PR #27). Clé maître des secrets sur AWS KMS (décision du 24/10/2026), obligatoire en production : la production n'est plus bloquée par le chiffrement. |
