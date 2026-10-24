@@ -137,3 +137,31 @@ async def test_duplicates_assertion() -> None:
     report = await LocalRunner(timeout=60).run(job)
     [check] = [c for c in report["checks"] if c["name"] == "no_duplicate_rows"]
     assert check == {"name": "no_duplicate_rows", "passed": False, "detail": "1 ligne(s) en double"}
+
+
+@pytest.mark.parametrize(("kept_filter", "passed"), [("amount < 100", True), ("true", False)])
+async def test_outliers_are_checked_against_the_type_bounds(kept_filter: str, passed: bool) -> None:
+    before = "select order_id, amount from {{ ref('orders') }}"
+    bounds = {"kind": "numeric", "exponent": 2, "scale": 0}
+    job = jobs.build_job(
+        form=FixForm.QUARANTINE,
+        changes=[
+            {"path": "models/o.sql", "before": before, "after": f"{before}\nwhere {kept_filter}"},
+            {
+                "path": "models/o__quarantine.sql",
+                "before": None,
+                "after": f"{before}\nwhere not ({kept_filter})",
+            },
+        ],
+        parameters={"quarantine_model": "models/o__quarantine.sql"},
+        tables={"orders": SampleTable(columns=["order_id", "amount"], rows=[[1, 10.0], [2, 5e3]])},
+        assertions=jobs.assertions_for(
+            "values", "outlier", {}, {"column": "amount", "bounds": bounds}
+        ),
+    )
+
+    report = await LocalRunner(timeout=60).run(job)
+
+    checks = {c["name"]: c for c in report["checks"]}
+    assert checks["within_bounds"]["passed"] is passed
+    assert report["passed"] is passed

@@ -393,6 +393,42 @@ def deduplicate(problem: Problem, workspace: Workspace, context: FixContext) -> 
 # 5. Mise en quarantaine des valeurs nulles -----------------------------------------------
 
 
+def _quarantine(
+    problem: Problem,
+    workspace: Workspace,
+    context: FixContext,
+    keep: str,
+    reject: str,
+    reason: str,
+) -> tuple[str, str, tuple[FileChange, ...]] | None:
+    """Modèle filtré par `keep` et modèle de quarantaine voisin qui reçoit les lignes `reject` :
+    (modèle, modèle de quarantaine, modifications). None si le modèle est introuvable."""
+    path = workspace.find_model(problem.evidence.get("dataset") or problem.evidence.get("table"))
+    if path is None:
+        return None
+    text = workspace.read(path)
+    kept = sql.filter_edits(text, context.dialect, keep)
+    rejected = sql.filter_edits(text, context.dialect, reject)
+    if kept is None or rejected is None:
+        return None
+    model = PurePosixPath(path)
+    quarantine_path = str(model.with_name(f"{model.stem}__quarantine.sql"))
+    if quarantine_path in workspace:
+        return None
+    header = (
+        f"-- Lignes de {model.stem} écartées par le pipeline auto-réparateur : {reason}.\n"
+        "-- À examiner puis corriger à la source.\n"
+    )
+    return (
+        path,
+        quarantine_path,
+        (
+            FileChange(path, text, sql.apply(text, kept)),
+            FileChange(quarantine_path, None, header + sql.apply(text, rejected)),
+        ),
+    )
+
+
 def quarantine_nulls(
     problem: Problem, workspace: Workspace, context: FixContext
 ) -> FixProposal | None:
@@ -402,35 +438,118 @@ def quarantine_nulls(
     if not column or not re.fullmatch(r"[A-Za-z_]\w*", _bare(str(column))):
         return None
     column = _bare(str(column))
-    path = workspace.find_model(problem.evidence.get("dataset") or problem.evidence.get("table"))
-    if path is None:
-        return None
-
-    text = workspace.read(path)
-    keep = sql.filter_edits(text, context.dialect, f"{column} is not null")
-    reject = sql.filter_edits(text, context.dialect, f"{column} is null")
-    if keep is None or reject is None:
-        return None
-    model = PurePosixPath(path)
-    quarantine_path = str(model.with_name(f"{model.stem}__quarantine.sql"))
-    if quarantine_path in workspace:
-        return None
-    header = (
-        f"-- Lignes de {model.stem} écartées par le pipeline auto-réparateur : "
-        f"{column} est nul.\n-- À examiner puis corriger à la source.\n"
+    built = _quarantine(
+        problem,
+        workspace,
+        context,
+        f"{column} is not null",
+        f"{column} is null",
+        f"{column} est nul",
     )
-    changes = (
-        FileChange(path, text, sql.apply(text, keep)),
-        FileChange(quarantine_path, None, header + sql.apply(text, reject)),
-    )
+    if built is None:
+        return None
+    path, quarantine_path, changes = built
     return FixProposal(
         rule_id="fix.quarantine_nulls",
         form=FixForm.QUARANTINE,
-        summary=f"Mettre en quarantaine les lignes de {model.stem} dont {column} est nul.",
+        summary=f"Mettre en quarantaine les lignes de {PurePosixPath(path).stem} dont {column} "
+        "est nul.",
         changes=changes,
         confidence=round(problem.confidence * 0.8, 3),
         notes=("Aucune ligne perdue : les lignes écartées restent dans le modèle de quarantaine.",),
         parameters={"column": column, "model": path, "quarantine_model": quarantine_path},
+    )
+
+
+# 5 bis. Mise en quarantaine des valeurs aberrantes --------------------------------------
+
+INTEGER_BOUNDS = {
+    "smallint": (-(2**15), 2**15 - 1),
+    "integer": (-(2**31), 2**31 - 1),
+    "bigint": (-(2**63), 2**63 - 1),
+}
+
+
+def outlier_bounds(evidence: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Limites du type cible lues dans l'erreur : `numeric(p, s)` ou entier. None si l'erreur
+    ne les donne pas : sans limite certaine, rien ne permet de dire qu'une valeur est aberrante."""
+    if str(evidence.get("exponent") or "").isdigit() and str(evidence.get("scale") or "").isdigit():
+        exponent, scale = int(evidence["exponent"]), int(evidence["scale"])
+        if exponent <= 38 and scale <= 38:
+            return {"kind": "numeric", "exponent": exponent, "scale": scale}
+    if (kind := evidence.get("type")) in INTEGER_BOUNDS:
+        low, high = INTEGER_BOUNDS[kind]
+        return {"kind": "integer", "type": kind, "low": low, "high": high}
+    return None
+
+
+def outside_bounds(bounds: Mapping[str, Any], value: float) -> bool:
+    if bounds["kind"] == "numeric":
+        return bool(abs(round(value, bounds["scale"])) >= 10 ** bounds["exponent"])
+    return not bounds["low"] <= value <= bounds["high"]
+
+
+def _within(column: str, bounds: Mapping[str, Any]) -> str:
+    if bounds["kind"] == "numeric":
+        return f"abs(round({column}, {bounds['scale']})) < {10 ** bounds['exponent']}"
+    return f"{column} between {bounds['low']} and {bounds['high']}"
+
+
+def quarantine_outliers(
+    problem: Problem, workspace: Workspace, context: FixContext
+) -> FixProposal | None:
+    """Écarte les seules lignes que le type cible ne peut pas contenir. La limite vient de
+    l'erreur et la colonne de l'échantillon : une seule colonne doit la dépasser."""
+    if (problem.category, problem.subcategory) != ("values", "outlier") or not workspace.is_dbt:
+        return None
+    bounds = outlier_bounds(problem.evidence)
+    if bounds is None:
+        return None
+    columns = [
+        name
+        for name, (low, high) in context.observed_ranges.items()
+        if outside_bounds(bounds, low) or outside_bounds(bounds, high)
+    ]
+    if len(columns) != 1 or not re.fullmatch(r"[A-Za-z_]\w*", columns[0]):
+        return None
+    [column] = columns
+    within = _within(column, bounds)
+    limit = (
+        f"valeur absolue < 10^{bounds['exponent']} après arrondi à {bounds['scale']} décimale(s)"
+        if bounds["kind"] == "numeric"
+        else f"{bounds['type']}, de {bounds['low']} à {bounds['high']}"
+    )
+    built = _quarantine(
+        problem,
+        workspace,
+        context,
+        f"({column} is null or {within})",
+        f"{column} is not null and not ({within})",
+        f"{column} hors de la limite du type ({limit})",
+    )
+    if built is None:
+        return None
+    path, quarantine_path, changes = built
+    return FixProposal(
+        rule_id="fix.quarantine_outliers",
+        form=FixForm.QUARANTINE,
+        summary=f"Mettre en quarantaine les lignes de {PurePosixPath(path).stem} dont {column} "
+        "dépasse les limites du type cible.",
+        changes=changes,
+        confidence=round(problem.confidence * 0.7, 3),
+        notes=(
+            "Seules les lignes que la table ne peut pas contenir sont écartées "
+            f"(limite : {limit}).",
+            "Aucune ligne perdue : elles restent dans le modèle de quarantaine. Une valeur "
+            "aberrante relève souvent d'un changement d'unité à la source : à confirmer avec "
+            "son producteur.",
+        ),
+        parameters={
+            "column": column,
+            "bounds": bounds,
+            "model": path,
+            "quarantine_model": quarantine_path,
+        },
     )
 
 
@@ -517,6 +636,7 @@ CATALOGUE: tuple[Rule, ...] = (
     cast_column_type,
     deduplicate,
     quarantine_nulls,
+    quarantine_outliers,
     declare_file_encoding,
 )
 

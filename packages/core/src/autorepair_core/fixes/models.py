@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
@@ -20,6 +21,9 @@ class FixContext:
     observed_columns: tuple[str, ...] = ()
     # Valeurs textuelles observées par colonne (échantillon borné), pour lever les ambiguïtés.
     observed_values: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Plus petite et plus grande valeur numérique par colonne, sur tout l'échantillon : une
+    # valeur aberrante isolée ne doit pas échapper au repérage (F-14).
+    observed_ranges: dict[str, tuple[float, float]] = field(default_factory=dict)
     # Premiers octets des fichiers lus par le run (nom -> contenu brut), pour l'encodage.
     files: dict[str, bytes] = field(default_factory=dict)
 
@@ -49,6 +53,7 @@ def context_from_samples(
     """Colonnes et valeurs (texte, bornées) des échantillons du run en échec."""
     columns: list[str] = []
     values: dict[str, tuple[str, ...]] = {}
+    ranges: dict[str, tuple[float, float]] = {}
     for table in tables.values():
         names, rows = list(table.columns), table.rows
         columns.extend(names)
@@ -58,9 +63,21 @@ def context_from_samples(
             ]
             if texts:
                 values[name] = tuple(texts)
+            figures = [
+                float(value)
+                for row in rows
+                if isinstance(value := row[index], int | float | Decimal)
+                and not isinstance(value, bool)
+            ]
+            if figures:
+                low, high = min(figures), max(figures)
+                if name in ranges:
+                    low, high = min(low, ranges[name][0]), max(high, ranges[name][1])
+                ranges[name] = (low, high)
     return FixContext(
         dialect=dialect,
         observed_columns=tuple(columns),
         observed_values=values,
+        observed_ranges=ranges,
         files=dict(files or {}),
     )

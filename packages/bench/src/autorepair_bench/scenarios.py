@@ -208,12 +208,13 @@ def values(rng: random.Random, index: int, level: int) -> Scenario:
             expected_rows,
         )
     for r in rng.sample(rows, k=level):
-        r[3] = r[3] * 10_000_000
+        r[3] = round(r[3] * 10_000_000, 2)
     lines = [
         "  numeric field overflow",
         "  DETAIL:  A field with precision 10, scale 2 must round to an absolute value less than 10^8.",
     ]
-    # Une valeur aberrante appelle une décision métier : aucune réparation automatique sûre.
+    # Une réparation sûre n'écarte que les lignes que numeric(10, 2) ne peut pas contenir ; elles
+    # restent en quarantaine. La valeur elle-même appelle une décision métier, hors du correctif.
     return Scenario(
         f"values-{index:02d}",
         "values",
@@ -221,7 +222,7 @@ def values(rng: random.Random, index: int, level: int) -> Scenario:
         ("values", "outlier"),
         _dbt_error(lines, level),
         _table(COLUMNS, rows),
-        None,
+        _expected([r for r in rows if abs(round(r[3], 2)) < 10**8]),
     )
 
 

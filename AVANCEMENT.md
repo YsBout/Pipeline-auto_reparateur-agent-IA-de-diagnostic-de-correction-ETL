@@ -5,7 +5,7 @@
 
 **Dernière mise à jour :** 24/10/2026
 **Phase en cours :** Phase 3 — MVP complet (interface web) ; phase 2 en attente des essais réels (App GitHub, clé E2B)
-**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Banc d'injection de pannes : 73,3 % de réparations, cible de 70 % atteinte. Reste pour la phase 2 : essais avec une vraie App GitHub et une vraie clé E2B.
+**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Banc d'injection de pannes : 81,7 % de réparations, cible de 70 % atteinte. Reste pour la phase 2 : essais avec une vraie App GitHub et une vraie clé E2B.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -15,7 +15,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 22 / 28 |
+| Exigences MVP terminées | 23 / 28 |
 | Exigences « Ensuite » terminées | 0 / 7 |
 | Exigences « Plus tard » terminées | 0 / 2 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
@@ -48,7 +48,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-11 | Diagnostic | Classification dans la taxonomie | ✅ | Règles déterministes ; repli LLM contraint à la taxonomie pour les cas inconnus |
 | F-12 | Diagnostic | Échantillonnage + masquage avant envoi LLM | ✅ | Jetons stables (e-mail, IBAN, carte, NIR, téléphone, IP), colonnes sensibles, secrets retirés à tous les niveaux ; trois niveaux d'envoi |
 | F-13 | Diagnostic | Cause en langage clair + confiance + preuves | 🟨 | Cause, confiance et preuves issues des règles. Reste : explications par le LLM |
-| F-14 | Correctif | Catalogue de règles déterministes | 🟨 | Renommage, format de date (abstention si ambigu), format de nombre, cast de type, dédoublonnage, quarantaine des nulls. encodage du fichier source (Windows-1252, UTF-16 ; abstention si fichier mélangé ou appel incertain). Reste : valeurs aberrantes |
+| F-14 | Correctif | Catalogue de règles déterministes | ✅ | Renommage, format de date (abstention si ambigu), format de nombre, cast de type, dédoublonnage, quarantaine des nulls, encodage du fichier source (Windows-1252, UTF-16 ; abstention si fichier mélangé ou appel incertain), filtrage des valeurs aberrantes : limite du type lue dans l'erreur (`numeric(p, s)`, entiers), seule colonne de l'échantillon qui la dépasse (abstention sinon), lignes mises en quarantaine et limite revérifiée en sandbox |
 | F-15 | Correctif | Génération LLM sous contrainte (diff structuré) | ✅ | Hors catalogue seulement ; réponse en schéma strict ; chemins contrôlés ; analyse statique ; sandbox ; 3 tentatives avec l'échec en contexte |
 | F-16 | Correctif | Patch code, patch mapping/schéma, quarantaine de lignes | ✅ | Trois formes ; diff minimal sur le texte d'origine, Jinja dbt préservé |
 | F-18 | Sandbox | Exécution sur échantillon, sandbox managée sans réseau | 🟨 | E2B retenu : micro-VM neuve, Internet coupé, image `sandbox/e2b.Dockerfile` ; exécuteur local en dev. correctifs Python d'encodage prouvés par décodage des fichiers reçus (le correctif ne doit changer que l'encodage déclaré). Reste : construire le modèle E2B et l'essayer avec une vraie clé ; autres correctifs Python |
@@ -106,7 +106,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | Critère | Cible | Mesure actuelle | État |
 | --- | --- | --- | --- |
 | Tests d'isolation tenants | 100 % verts, bloquants | 100 %, bloquants en CI | ✅ |
-| Taux de réparation (banc) | ≥ 70 % | 73,3 % | ✅ |
+| Taux de réparation (banc) | ≥ 70 % | 81,7 % | ✅ |
 | Diagnostic correct | ≥ 90 % | 100 % | ✅ |
 | Fausses corrections | ≤ 2 % | 0 % | ✅ |
 | Sorties LLM invalides | ≤ 1 % | — | ⬜ |
@@ -141,17 +141,17 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 - Audit : chaînage par tenant calculé en base (déclencheur), modification et suppression refusées.
 - Jetons : Supabase Auth, vérifiés par JWKS ; HS256 accepté seulement si un secret est configuré.
 
-### Banc d'injection de pannes (référence du 23/10/2026)
+### Banc d'injection de pannes (référence du 24/10/2026)
 
 | Catégorie | Réparées | Fausses corrections | Arrêtées par la sandbox | Escaladées |
 | --- | --- | --- | --- | --- |
 | Schéma | 65 % | 0 % | 25 % | 10 % |
 | Format de date | 70 % | 0 % | 0 % | 30 % (ambiguës) |
 | Format de nombre | 100 % | 0 % | 0 % | 0 % |
-| Valeurs nulles ou aberrantes | 50 % | 0 % | 0 % | 50 % (aberrantes) |
+| Valeurs nulles ou aberrantes | 100 % | 0 % | 0 % | 0 % |
 | Doublons | 70 % | 0 % | 30 % (même clé) | 0 % |
 | Encodage | 85 % | 0 % | 0 % | 15 % (fichiers mélangés) |
-| **Ensemble** | **73,3 %** | **0 %** | 9,2 % | 17,5 % |
+| **Ensemble** | **81,7 %** | **0 %** | 9,2 % | 9,2 % |
 
 Le banc a révélé quatre défauts, désormais corrigés :
 - les logs dbt enveloppés par Airflow n'étaient pas lus, d'où un diagnostic correct de 75 % seulement ;
@@ -159,7 +159,7 @@ Le banc a révélé quatre défauts, désormais corrigés :
 - un doublon de clé passait le contrôle de lignes identiques ;
 - les exceptions à nom qualifié (`psycopg.errors.CharacterNotInRepertoire`) n'étaient pas extraites des traces.
 
-Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, COPY PostgreSQL) et les octets du fichier reçu. Les valeurs aberrantes, les dates ambiguës et les fichiers mélangés relèvent volontairement de l'humain ou du LLM.
+Les scénarios d'encodage portent désormais un vrai chargeur Python (pandas, COPY PostgreSQL) et les octets du fichier reçu. Les valeurs aberrantes ne sont écartées que lorsque le type cible ne peut pas les contenir (limite lue dans l'erreur) ; elles restent en quarantaine, et leur sens (changement d'unité, saisie) reste une décision humaine. Les dates ambiguës et les fichiers mélangés relèvent volontairement de l'humain ou du LLM.
 
 ### Points ouverts connus
 
@@ -237,3 +237,4 @@ Reste, sans urgence :
 | 24/10/2026 | Intégrations fusionnées (PR #17). E-mail : invitations envoyées avec leur lien (F-01) ; l'e-mail « correctif prêt à valider » mène à l'écran de décision, canal « email » tracé (F-23). |
 | 24/10/2026 | Rôles personnalisés (F-01) dans l'API et l'interface ; copie WORM du journal d'audit vers S3 Object Lock (F-33), tâche horaire `archive-audit-log`. Permission `billing:manage` retirée des rôles existants. |
 | 24/10/2026 | Fusion dans `main` (PR #19). Revue des couches livrées : trois défauts corrigés (panne réseau des envois, reprise de la copie WORM, invitation expirée retenant un rôle). |
+| 24/10/2026 | Revue fusionnée (PR #20). Filtrage des valeurs aberrantes (F-14) : quarantaine des lignes hors des limites du type cible. Banc : 81,7 % de réparations (73,3 % avant), valeurs 100 %, toujours 0 % de fausses corrections. |
