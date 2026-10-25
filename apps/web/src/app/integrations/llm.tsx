@@ -3,8 +3,9 @@
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, ensureOk, Field, input, primary, useAction } from "@/components/forms";
+import { button, Card, DataTable, ensureOk, Field, input, primary, td, th, thead, tr, useAction } from "@/components/forms";
 import { ActionError, ErrorBox } from "@/components/shell";
+import { CardSkeleton } from "@/components/ui";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate } from "@/lib/i18n";
 
@@ -33,7 +34,7 @@ export function LlmProfiles({ tenantId }: { tenantId: string }) {
   );
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
+  if (!data) return <CardSkeleton />;
   const [profiles, chains, usage] = data;
   const usageOf = new Map(usage.map((u) => [u.profile_id, u]));
   const enabled = profiles.filter((p) => p.enabled);
@@ -45,17 +46,17 @@ export function LlmProfiles({ tenantId }: { tenantId: string }) {
 
   return (
     <Card title={t.llmProfiles}>
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">{t.llmHelp}</p>
+      <p className="text-sm text-muted">{t.llmHelp}</p>
       {profiles.length > 0 && (
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs text-zinc-500">
+        <DataTable>
+          <thead className={thead}>
             <tr>
-              <th className="py-1 pr-3">{t.tenantName}</th>
-              <th className="py-1 pr-3">{t.model}</th>
-              <th className="py-1 pr-3">{t.privacyLevel}</th>
-              <th className="py-1 pr-3">{t.status}</th>
-              <th className="py-1 pr-3">{t.monthUsage}</th>
-              <th />
+              <th className={th}>{t.tenantName}</th>
+              <th className={th}>{t.model}</th>
+              <th className={th}>{t.privacyLevel}</th>
+              <th className={th}>{t.status}</th>
+              <th className={th}>{t.monthUsage}</th>
+              <th className={th} />
             </tr>
           </thead>
           <tbody>
@@ -63,26 +64,26 @@ export function LlmProfiles({ tenantId }: { tenantId: string }) {
               const used = usageOf.get(profile.id);
               const profilePath = { tenant_id: tenantId, profile_id: profile.id };
               return (
-                <tr key={profile.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                  <td className="py-2 pr-3">{profile.name}</td>
-                  <td className="py-2 pr-3 font-mono text-xs">
+                <tr key={profile.id} className={tr}>
+                  <td className={td}>{profile.name}</td>
+                  <td className={`${td} font-mono text-xs`}>
                     {profile.provider}/{profile.model}
                   </td>
-                  <td className="py-2 pr-3">{profile.privacy_level}</td>
-                  <td className="py-2 pr-3">
+                  <td className={td}>{profile.privacy_level}</td>
+                  <td className={td}>
                     {profile.enabled ? (
-                      <span className="text-emerald-700">
+                      <span className="text-emerald-700 dark:text-emerald-300">
                         ✓ {t.verified}
                         {profile.verified_at ? ` (${formatDate(locale, profile.verified_at)})` : ""}
                       </span>
                     ) : (
-                      <span className="text-zinc-500">{t.notVerified}</span>
+                      <span className="text-muted">{t.notVerified}</span>
                     )}
                   </td>
-                  <td className="py-2 pr-3 tabular-nums">
+                  <td className={`${td} tabular-nums`}>
                     {used ? `${used.calls} · ${used.cost.toFixed(2)} $` : "—"}
                   </td>
-                  <td className="space-x-2 py-2 text-right whitespace-nowrap">
+                  <td className={`${td} space-x-2 whitespace-nowrap text-right`}>
                     <button
                       type="button"
                       className={button}
@@ -120,12 +121,12 @@ export function LlmProfiles({ tenantId }: { tenantId: string }) {
               );
             })}
           </tbody>
-        </table>
+        </DataTable>
       )}
       {enabled.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">{t.routing}</h3>
-          <p className="text-xs text-zinc-500">{t.routingHelp}</p>
+          <p className="text-xs text-muted">{t.routingHelp}</p>
           <div className="grid gap-2 md:grid-cols-2">
             {TASKS.map((task) => (
               <Routing
@@ -187,14 +188,14 @@ function Routing({
         </option>
       ));
   return (
-    <div className="space-y-1 rounded border border-zinc-100 p-2 text-sm dark:border-zinc-800">
+    <div className="space-y-1 rounded-lg border p-3 text-sm">
       <div className="font-medium">{label}</div>
       <div className="flex flex-wrap items-center gap-2">
         <select className={input} value={first} onChange={(e) => setFirst(e.target.value)}>
           <option value="">{t.deterministicOnly}</option>
           {options()}
         </select>
-        <span className="text-zinc-500">{t.thenFallback}</span>
+        <span className="text-muted">{t.thenFallback}</span>
         <select
           className={input}
           value={fallback}
@@ -234,7 +235,7 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
   const set = (key: keyof typeof empty, value: string) => setForm({ ...form, [key]: value });
   return (
     <form
-      className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800"
+      className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
       onSubmit={(event) => {
         event.preventDefault();
         action.run(async () => {
@@ -318,7 +319,7 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
           </select>
         </Field>
       </div>
-      <p className="text-xs text-zinc-500">{t.secretHelp}</p>
+      <p className="text-xs text-muted">{t.secretHelp}</p>
       <button type="submit" className={primary} disabled={action.busy}>
         {t.create}
       </button>

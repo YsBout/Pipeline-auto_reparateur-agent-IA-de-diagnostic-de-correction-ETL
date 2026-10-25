@@ -114,8 +114,8 @@ Lancer les services, tous ensemble (`make dev`, ou `uv run python scripts/dev.py
 ## 5. Premier parcours
 
 1. Ouvrir http://localhost:3000 et demander un lien de connexion. Le lien arrive dans la boîte mail de test (http://127.0.0.1:54324).
-2. Créer le premier tenant : vous en devenez propriétaire.
-3. Dans **Administration**, inviter les validateurs. Dans **Intégrations**, brancher le dépôt Git (section 6), puis choisir l'hébergeur et le dépôt de chaque pipeline.
+2. Créer le premier tenant : vous en devenez propriétaire. Le **Tableau de bord** propose alors trois premiers pas : brancher le dépôt, relier l'orchestrateur, inviter les validateurs.
+3. Dans **Administration › Équipe et rôles**, inviter les validateurs. Dans **Intégrations › Dépôts Git**, brancher le dépôt (section 6), puis, dans **Intégrations › Orchestrateurs et sources**, choisir l'hébergeur et le dépôt de chaque pipeline.
 4. Créer un compte de service portant `events:ingest` et sa clé (affichée une seule fois) :
    `POST /v1/tenants/{id}/service-accounts`, puis `POST /v1/tenants/{id}/service-accounts/{sa}/keys`.
 5. Envoyer un échec de test :
@@ -128,7 +128,14 @@ curl -X POST http://127.0.0.1:8000/v1/events/runs \
        "logs": "Database Error in model fct_orders\n  column \"amount_eur\" does not exist"}'
 ```
 
-L'incident apparaît dans **Incidents**, avec sa catégorie, sa cause et sa confiance. Une fois le dépôt branché, un correctif testé en sandbox arrive dans **Validation** et en Pull Request.
+L'incident apparaît dans **Incidents** et sur le **Tableau de bord**, avec sa catégorie, sa cause et sa confiance. Une fois le dépôt branché, un correctif testé en sandbox arrive dans la **File de validation** et en Pull Request : la cause, le diff, la preuve de test et le rayon d'impact s'y lisent avant d'approuver ou de rejeter.
+
+**Repères de l'interface.**
+
+- Navigation à gauche : *Pilotage* (tableau de bord, file de validation, incidents) et *Configuration* (intégrations, administration, selon vos permissions). Sur mobile, le menu s'ouvre par le bouton en haut à gauche.
+- Intégrations et Administration sont organisées en onglets, chacun avec sa propre adresse : un lien comme `http://localhost:3000/integrations#llm` ou `/admin#team` ouvre directement le bon onglet.
+- Le tableau de bord se rafraîchit seul chaque minute, sur 7, 30 ou 90 jours, et compare les indicateurs aux objectifs du cahier des charges (réparation ≥ 70 %, fausses corrections ≤ 2 %).
+- Le thème (clair, sombre ou celui du système) et la langue (FR, EN) se choisissent en haut à droite ; ils sont retenus par le navigateur.
 
 Sans hébergeur Git, en développement, `DEV_WORKSPACES_DIR` désigne un dossier de dépôts locaux, et le champ `repository` du pipeline en désigne un sous-dossier. L'agent ne modifie jamais ces fichiers : il ne fait que proposer.
 
@@ -141,30 +148,30 @@ Toutes sont facultatives en développement. Les secrets des clients (jetons, cl�
 1. Créer une App GitHub avec les permissions **Contents** et **Pull requests** en écriture. Cocher *Request user authorization (OAuth) during installation*. URL de retour : `{APP_URL}/git/github/callback`.
 2. Abonner l'App aux événements **Pull request** et **Installation**, avec l'URL `{API}/v1/webhooks/github` et un secret.
 3. Renseigner dans `.env` : `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` et `GITHUB_WEBHOOK_SECRET`.
-4. Dans **Intégrations**, cliquer sur « Connecter GitHub » et installer l'App sur le seul dépôt du pipeline.
+4. Dans **Intégrations › Dépôts Git**, cliquer sur « Connecter GitHub » et installer l'App sur le seul dépôt du pipeline.
 
 ### GitLab (jeton de projet ou de groupe)
 
 1. Dans GitLab, créer un jeton d'accès **de projet ou de groupe** : rôle Developer, portée `api`. Un jeton personnel est refusé.
-2. Dans **Intégrations › GitLab**, saisir l'adresse (gitlab.com ou instance https) et le jeton.
+2. Dans **Intégrations › Dépôts Git**, carte GitLab, saisir l'adresse (gitlab.com ou instance https) et le jeton.
 3. Ajouter au projet ou au groupe le webhook affiché une seule fois : URL `{API}/v1/webhooks/gitlab`, secret fourni, événements **Merge request**.
 
 ### Orchestrateur et sources
 
-- **Airflow** : connecteur dans **Intégrations** (URL, API v1 ou v2, mot de passe ou jeton). Les runs sont scrutés toutes les 2 minutes.
+- **Airflow** : connecteur dans **Intégrations › Orchestrateurs et sources** (URL, API v1 ou v2, mot de passe ou jeton). Les runs sont scrutés toutes les 2 minutes.
 - **Webhook générique** : clé `events:ingest`, comme en section 5.
 - **PostgreSQL en lecture seule** : connecteur, puis affectation comme source du pipeline. Utilisez un rôle sans droit d'écriture ; l'agent impose de toute façon la lecture seule.
 - **Fichiers S3** : connecteur S3 (point d'accès https, compartiment, préfixe), puis affectation comme source. Donnez une clé limitée à la lecture de ce préfixe.
 
 ### Modèles de langage (BYOK)
 
-Dans **Intégrations › Profils LLM** : fournisseur, modèle, clé du client, niveau d'envoi des données (métadonnées, masqué ou brut), budgets. Puis routage par tâche : qualification, génération de correctif, explication, embeddings. Sans profil, l'agent reste déterministe (catalogue de règles).
+Dans **Intégrations › Modèles de langage** : fournisseur, modèle, clé du client, niveau d'envoi des données (métadonnées, masqué ou brut), budgets. Puis routage par tâche : qualification, génération de correctif, explication, embeddings. Sans profil, l'agent reste déterministe (catalogue de règles).
 
 ### Notifications
 
 - **E-mail** : `EMAIL_API_KEY` (Resend) et `EMAIL_FROM` dans `.env`. Sans eux, les liens d'invitation sont seulement affichés.
 - **Slack** : URL de webhook entrant dans **Intégrations › Notifications**.
-- **Webhooks sortants** : URL https dans **Intégrations › Webhooks**. Le secret de signature HMAC est affiché une seule fois.
+- **Webhooks sortants** : URL https dans **Intégrations › Notifications**, carte Webhooks. Le secret de signature HMAC est affiché une seule fois.
 
 ### Sandbox E2B
 

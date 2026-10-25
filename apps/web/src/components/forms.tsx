@@ -10,13 +10,47 @@ export const primary =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:pointer-events-none disabled:opacity-50 dark:text-zinc-950 dark:hover:bg-indigo-300";
 export const danger =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-700 disabled:pointer-events-none disabled:opacity-50";
+export const dangerOutline =
+  "inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-surface px-3 py-1.5 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-50 disabled:pointer-events-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950";
+export const approve =
+  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-50";
 export const input =
   "rounded-lg border bg-surface px-2.5 py-1.5 text-sm shadow-sm outline-none transition-shadow placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20";
 
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+// Tableaux des pages de réglages : en-tête discret, lignes séparées, survol.
+export const thead = "bg-surface-muted/60 text-xs font-medium text-muted";
+export const th = "px-3 py-2.5 font-medium";
+export const tr = "border-t transition-colors hover:bg-surface-muted/40";
+export const td = "px-3 py-2.5 align-middle";
+
+export function DataTable({ dense = false, children }: { dense?: boolean; children: ReactNode }) {
   return (
-    <section className="space-y-4 rounded-xl border bg-surface p-5 shadow-sm">
-      <h2 className="text-base font-semibold">{title}</h2>
+    <div className="-mx-5 overflow-x-auto border-y sm:mx-0 sm:rounded-lg sm:border">
+      <table className={`w-full text-left ${dense ? "text-xs" : "text-sm"}`}>{children}</table>
+    </div>
+  );
+}
+
+export function Card({
+  title,
+  description,
+  actions,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="min-w-0 space-y-4 rounded-xl border bg-surface p-5 shadow-sm">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h2 className="text-base font-semibold">{title}</h2>
+          {description && <p className="text-sm text-muted">{description}</p>}
+        </div>
+        {actions}
+      </header>
       {children}
     </section>
   );

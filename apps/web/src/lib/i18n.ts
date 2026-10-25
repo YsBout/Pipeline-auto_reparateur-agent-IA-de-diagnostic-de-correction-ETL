@@ -125,6 +125,27 @@ const fr = {
   confirmReject: "Confirmer le rejet",
   cancel: "Annuler",
   readOnly: "Lecture seule : la décision revient aux validateurs.",
+  validationsIntro: "Chaque correctif a été testé en sandbox : relisez la cause, le diff et la preuve, puis décidez.",
+  queueEmptyHelp: "Les correctifs proposés par l'agent apparaîtront ici, avec leur preuve de test.",
+  seeIncident: "Voir l'incident",
+  integrationsIntro: "Branchez vos dépôts, orchestrateurs, sources, modèles de langage et notifications. Les secrets sont rangés chiffrés.",
+  tabGit: "Dépôts Git",
+  tabConnectors: "Orchestrateurs et sources",
+  tabLlm: "Modèles de langage",
+  tabNotifications: "Notifications",
+  administrationIntro: "Pilotez l'agent, sa politique, l'équipe et les données du tenant.",
+  tabAgent: "Agent et pipelines",
+  tabPolicy: "Politique",
+  tabTeam: "Équipe et rôles",
+  tabData: "Données du tenant",
+  emergencyStopHelp: "Arrêt d'urgence : en pause, l'agent ne diagnostique ni ne propose plus rien.",
+  updatedAt: "Mis à jour le",
+  errorType: "Type d'erreur",
+  task: "Tâche",
+  dataset: "Jeu de données",
+  details: "Détails",
+  showTraceback: "Afficher la trace complète",
+  fixesCount: "{n} tentative(s)",
   checkPassed: "réussi",
   checkFailed: "échoué",
   checkSkipped: "non évalué",
@@ -444,6 +465,27 @@ const en: Messages = {
   confirmReject: "Confirm rejection",
   cancel: "Cancel",
   readOnly: "Read only: validators make the decision.",
+  validationsIntro: "Every fix was tested in a sandbox: review the cause, the diff and the proof, then decide.",
+  queueEmptyHelp: "Fixes proposed by the agent will show up here, with their test proof.",
+  seeIncident: "See incident",
+  integrationsIntro: "Connect your repositories, orchestrators, sources, language models and notifications. Secrets are stored encrypted.",
+  tabGit: "Git repositories",
+  tabConnectors: "Orchestrators and sources",
+  tabLlm: "Language models",
+  tabNotifications: "Notifications",
+  administrationIntro: "Control the agent, its policy, the team and the tenant's data.",
+  tabAgent: "Agent and pipelines",
+  tabPolicy: "Policy",
+  tabTeam: "Team and roles",
+  tabData: "Tenant data",
+  emergencyStopHelp: "Emergency stop: while paused, the agent neither diagnoses nor proposes anything.",
+  updatedAt: "Updated on",
+  errorType: "Error type",
+  task: "Task",
+  dataset: "Dataset",
+  details: "Details",
+  showTraceback: "Show full traceback",
+  fixesCount: "{n} attempt(s)",
   checkPassed: "passed",
   checkFailed: "failed",
   checkSkipped: "not assessed",
@@ -681,6 +723,13 @@ const FIX_STATUS_KEYS = {
 export function fixStatusLabel(messages: Messages, status: string): string {
   const key = FIX_STATUS_KEYS[status as keyof typeof FIX_STATUS_KEYS];
   return key ? messages[key] : status;
+}
+
+const ORIGIN_KEYS = { rule: "originRule", memory: "originMemory", llm: "originLlm" } as const;
+
+export function originLabel(messages: Messages, origin: string): string {
+  const key = ORIGIN_KEYS[origin as keyof typeof ORIGIN_KEYS];
+  return key ? messages[key] : origin;
 }
 
 export function methodLabel(messages: Messages, method: string): string {

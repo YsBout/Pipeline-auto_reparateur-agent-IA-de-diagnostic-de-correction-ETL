@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import { useSyncExternalStore, type ComponentType, type ReactNode, type SVGProps } from "react";
 
 import { statusLabel } from "@/lib/i18n";
 
@@ -154,5 +154,70 @@ export function TextLink({ href, children }: { href: string; children: ReactNode
     >
       {children}
     </Link>
+  );
+}
+
+export type TabItem = {
+  id: string;
+  label: string;
+  icon?: ComponentType<SVGProps<SVGSVGElement>>;
+  content: ReactNode;
+};
+
+function subscribeHash(onChange: () => void): () => void {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+// Onglets d'une page de réglages. L'onglet ouvert suit l'ancre de l'URL (#llm…) : un lien
+// peut y mener directement, et le retour arrière du navigateur fonctionne.
+export function Tabs({ items, label }: { items: TabItem[]; label: string }) {
+  const hash = useSyncExternalStore(
+    subscribeHash,
+    () => window.location.hash.slice(1),
+    () => "",
+  );
+  const current = items.find((item) => item.id === hash) ?? items[0];
+  if (!current) return null;
+  return (
+    <div className="space-y-6">
+      <div className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+        <nav aria-label={label} className="flex w-max gap-1 border-b">
+          {items.map(({ id, label: text, icon: Icon }) => {
+            const active = id === current.id;
+            return (
+              <a
+                key={id}
+                href={`#${id}`}
+                aria-current={active ? "page" : undefined}
+                className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
+                  active
+                    ? "border-brand text-foreground"
+                    : "border-transparent text-muted hover:border-line hover:text-foreground"
+                }`}
+              >
+                {Icon && <Icon className={`size-4 ${active ? "text-brand" : ""}`} />}
+                {text}
+              </a>
+            );
+          })}
+        </nav>
+      </div>
+      <div key={current.id} className="space-y-6">
+        {current.content}
+      </div>
+    </div>
+  );
+}
+
+export function CardSkeleton() {
+  const { t } = useApp();
+  return (
+    <div className="space-y-3 rounded-xl border bg-surface p-5 shadow-sm" role="status" aria-label={t.loading}>
+      <Skeleton className="h-5 w-48" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-5/6" />
+      <Skeleton className="h-4 w-2/3" />
+    </div>
   );
 }

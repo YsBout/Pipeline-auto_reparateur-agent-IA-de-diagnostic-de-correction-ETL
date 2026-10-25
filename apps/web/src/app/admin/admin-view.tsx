@@ -3,8 +3,10 @@
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, danger, ensureOk, input, primary, useAction } from "@/components/forms";
+import { button, Card, danger, DataTable, ensureOk, input, primary, td, th, thead, tr, useAction } from "@/components/forms";
+import { DatabaseIcon, PauseIcon, SlidersIcon, UsersIcon } from "@/components/icons";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
+import { Badge, CardSkeleton, PageHeader, type TabItem, Tabs } from "@/components/ui";
 import { accessToken } from "@/lib/auth";
 import { api, API_URL, ApiError, errorMessage, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate, formatPercent } from "@/lib/i18n";
@@ -19,16 +21,42 @@ function Admin() {
   const { t, membership } = useApp();
   if (!membership) return null;
   const can = (permission: string) => membership.permissions.includes(permission as never);
-  return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">{t.administration}</h1>
-      {can("policies:manage") && <AgentAndPipelines membership={membership} />}
-      {can("policies:manage") && <PolicyForm tenantId={membership.tenant.id} />}
-      {can("users:manage") && <Members tenantId={membership.tenant.id} />}
-      {can("users:manage") && <CustomRoles membership={membership} />}
-      {(can("data:export") || can("tenant:delete")) && (
+  const tenantId = membership.tenant.id;
+  // Un onglet par domaine, selon les permissions de l'utilisateur.
+  const tabs: TabItem[] = [];
+  if (can("policies:manage")) {
+    tabs.push(
+      { id: "agent", label: t.tabAgent, icon: PauseIcon, content: <AgentAndPipelines membership={membership} /> },
+      { id: "policy", label: t.tabPolicy, icon: SlidersIcon, content: <PolicyForm tenantId={tenantId} /> },
+    );
+  }
+  if (can("users:manage")) {
+    tabs.push({
+      id: "team",
+      label: t.tabTeam,
+      icon: UsersIcon,
+      content: (
+        <>
+          <Members tenantId={tenantId} />
+          <CustomRoles membership={membership} />
+        </>
+      ),
+    });
+  }
+  if (can("data:export") || can("tenant:delete")) {
+    tabs.push({
+      id: "data",
+      label: t.tabData,
+      icon: DatabaseIcon,
+      content: (
         <TenantData membership={membership} canExport={can("data:export")} canDelete={can("tenant:delete")} />
-      )}
+      ),
+    });
+  }
+  return (
+    <div className="space-y-6">
+      <PageHeader title={t.administration} description={t.administrationIntro} />
+      <Tabs items={tabs} label={t.administration} />
     </div>
   );
 }
@@ -58,9 +86,19 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
 
   return (
     <Card title={t.agentAndPipelines}>
-      <div className="flex items-center gap-3 text-sm">
-        <span>
-          {t.tenantAgent} : <strong>{paused ? t.paused : t.active}</strong>
+      <div
+        className={`flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm ${
+          paused
+            ? "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950"
+            : "bg-surface-muted/40"
+        }`}
+      >
+        <span className="flex-1">
+          {t.tenantAgent} :{" "}
+          <Badge tone={paused ? "warning" : "good"} dot>
+            {paused ? t.paused : t.active}
+          </Badge>
+          <span className="mt-1 block text-xs text-muted">{t.emergencyStopHelp}</span>
         </span>
         <button
           type="button"
@@ -82,25 +120,25 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
         </button>
       </div>
       {error && <ErrorBox message={error} onRetry={reload} />}
-      {data && data.length === 0 && <p className="text-sm text-zinc-500">{t.noPipelines}</p>}
+      {data && data.length === 0 && <p className="text-sm text-muted">{t.noPipelines}</p>}
       {data && data.length > 0 && (
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs text-zinc-500">
+        <DataTable>
+          <thead className={thead}>
             <tr>
-              <th className="py-2 pr-3">{t.pipeline}</th>
-              <th className="py-2 pr-3">{t.autonomy}</th>
-              <th className="py-2 pr-3">{t.status}</th>
-              <th />
+              <th className={th}>{t.pipeline}</th>
+              <th className={th}>{t.autonomy}</th>
+              <th className={th}>{t.status}</th>
+              <th className={th} />
             </tr>
           </thead>
           <tbody>
             {data.map((pipeline) => (
-              <tr key={pipeline.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 pr-3">
+              <tr key={pipeline.id} className={tr}>
+                <td className={td}>
                   {pipeline.name}{" "}
-                  <span className="ml-2 text-xs text-zinc-500">{pipeline.orchestrator}</span>
+                  <span className="ml-2 text-xs text-muted">{pipeline.orchestrator}</span>
                 </td>
-                <td className="py-2 pr-3">
+                <td className={td}>
                   <select
                     className={input}
                     value={pipeline.autonomy_level}
@@ -111,8 +149,12 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
                     <option value={1}>{t.autonomy1}</option>
                   </select>
                 </td>
-                <td className="py-2 pr-3">{pipeline.agent_paused ? t.paused : t.active}</td>
-                <td className="py-2 text-right">
+                <td className={td}>
+                  <Badge tone={pipeline.agent_paused ? "warning" : "good"} dot>
+                    {pipeline.agent_paused ? t.paused : t.active}
+                  </Badge>
+                </td>
+                <td className={`${td} text-right`}>
                   <button
                     type="button"
                     className={button}
@@ -125,7 +167,7 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       )}
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
@@ -133,14 +175,13 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
 }
 
 function PolicyForm({ tenantId }: { tenantId: string }) {
-  const { t } = useApp();
   const path = { tenant_id: tenantId };
   const { data, error, reload } = useResource(
     () => api.GET("/v1/tenants/{tenant_id}/policy", { params: { path } }).then(unwrap),
     [tenantId],
   );
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
+  if (!data) return <CardSkeleton />;
   return <PolicyFields key={tenantId} tenantId={tenantId} policy={data} />;
 }
 
@@ -257,7 +298,7 @@ function PolicyFields({ tenantId, policy }: { tenantId: string; policy: Schemas[
           <button type="submit" className={primary} disabled={action.busy}>
             {t.save}
           </button>
-          {action.done && <span className="text-sm text-emerald-700">{t.saved}</span>}
+          {action.done && <span className="text-sm text-emerald-700 dark:text-emerald-300">{t.saved}</span>}
         </div>
         {action.error !== null && <ActionError error={action.error} />}
       </form>
@@ -282,7 +323,7 @@ function Members({ tenantId }: { tenantId: string }) {
   const [emailed, setEmailed] = useState<string | null>(null);
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
+  if (!data) return <CardSkeleton />;
   const [members, roles] = data;
 
   const changeRole = (userId: string, value: string) =>
@@ -298,22 +339,22 @@ function Members({ tenantId }: { tenantId: string }) {
 
   return (
     <Card title={t.members}>
-      <table className="w-full text-left text-sm">
-        <thead className="text-xs text-zinc-500">
+      <DataTable>
+        <thead className={thead}>
           <tr>
-            <th className="py-2 pr-3">{t.email}</th>
-            <th className="py-2 pr-3">{t.role}</th>
-            <th className="py-2 pr-3">{t.joinedAt}</th>
-            <th />
+            <th className={th}>{t.email}</th>
+            <th className={th}>{t.role}</th>
+            <th className={th}>{t.joinedAt}</th>
+            <th className={th} />
           </tr>
         </thead>
         <tbody>
           {members.map((member) => {
             const self = member.user.id === me?.user.id;
             return (
-              <tr key={member.user.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 pr-3">{member.user.email}</td>
-                <td className="py-2 pr-3">
+              <tr key={member.user.id} className={tr}>
+                <td className={td}>{member.user.email}</td>
+                <td className={td}>
                   <select
                     className={input}
                     value={member.role_key}
@@ -327,8 +368,8 @@ function Members({ tenantId }: { tenantId: string }) {
                     ))}
                   </select>
                 </td>
-                <td className="py-2 pr-3">{formatDate(locale, member.joined_at)}</td>
-                <td className="py-2 text-right">
+                <td className={td}>{formatDate(locale, member.joined_at)}</td>
+                <td className={`${td} text-right`}>
                   {!self && (
                     <button
                       type="button"
@@ -353,7 +394,7 @@ function Members({ tenantId }: { tenantId: string }) {
             );
           })}
         </tbody>
-      </table>
+      </DataTable>
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
@@ -398,7 +439,7 @@ function Members({ tenantId }: { tenantId: string }) {
           {t.invite}
         </button>
       </form>
-      {emailed && <p className="text-sm text-emerald-700">{t.invitationEmailed} {emailed}</p>}
+      {emailed && <p className="text-sm text-emerald-700 dark:text-emerald-300">{t.invitationEmailed} {emailed}</p>}
       {link && (
         <div className="space-y-1 text-sm">
           <p>{t.inviteLink}</p>
@@ -452,13 +493,13 @@ function TenantData({
           <button type="button" className={button} disabled={action.busy} onClick={exportData}>
             {t.exportData}
           </button>
-          <p className="text-xs text-zinc-500">{t.exportHelp}</p>
+          <p className="text-xs text-muted">{t.exportHelp}</p>
         </div>
       )}
       {canDelete &&
         (tenant.deletion_scheduled_for ? (
           <div className="space-y-2 text-sm">
-            <p className="text-red-800">
+            <p className="text-red-700 dark:text-red-300">
               {t.deletionScheduled} {formatDate(locale, tenant.deletion_scheduled_for)}
             </p>
             <button
@@ -530,7 +571,7 @@ function CustomRoles({ membership }: { membership: Membership }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
+  if (!data) return <CardSkeleton />;
   const [roles, permissions] = data;
   const own = new Set<string>(membership.permissions);
   const grantable = permissions.filter((p) => !p.owner_only && own.has(p.key));
@@ -541,10 +582,10 @@ function CustomRoles({ membership }: { membership: Membership }) {
         {roles
           .filter((role) => !role.builtin)
           .map((role) => (
-            <li key={role.key} className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-2 dark:border-zinc-800">
+            <li key={role.key} className="flex flex-wrap items-center gap-2 border-t pt-2">
               <span className="font-medium">{role.name}</span>
-              <span className="font-mono text-xs text-zinc-500">{role.key}</span>
-              <span className="text-xs text-zinc-600 dark:text-zinc-400">{role.permissions.join(", ")}</span>
+              <span className="font-mono text-xs text-muted">{role.key}</span>
+              <span className="text-xs text-muted">{role.permissions.join(", ")}</span>
               <button
                 type="button"
                 className={`${button} ml-auto`}
@@ -566,7 +607,7 @@ function CustomRoles({ membership }: { membership: Membership }) {
           ))}
       </ul>
       <form
-        className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800"
+        className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
         onSubmit={(event) => {
           event.preventDefault();
           action.run(async () => {
@@ -601,7 +642,7 @@ function CustomRoles({ membership }: { membership: Membership }) {
           </label>
         </div>
         <fieldset className="flex flex-wrap gap-3 text-sm">
-          <legend className="mb-1 text-zinc-600 dark:text-zinc-400">{t.permissions}</legend>
+          <legend className="mb-1 text-muted">{t.permissions}</legend>
           {grantable.map((p) => (
             <label key={p.key} className="flex items-center gap-1 font-mono text-xs">
               <input

@@ -3,8 +3,9 @@
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, ensureOk, Field, input, primary, useAction } from "@/components/forms";
+import { button, Card, DataTable, ensureOk, Field, input, primary, td, tr, useAction } from "@/components/forms";
 import { ActionError, ErrorBox } from "@/components/shell";
+import { CardSkeleton } from "@/components/ui";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate } from "@/lib/i18n";
 
@@ -29,7 +30,7 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
   const [pipelineIds, setPipelineIds] = useState<string[]>([]);
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
+  if (!data) return <CardSkeleton />;
   const [channels, pipelines] = data;
   const names = new Map(pipelines.map((p) => [p.id, p.name]));
   const severityLabel = { info: t.severityInfo, warning: t.severityWarning, critical: t.severityCritical };
@@ -37,24 +38,24 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
   return (
     <Card title={t.notifications}>
       {channels.length > 0 && (
-        <table className="w-full text-left text-sm">
+        <DataTable>
           <tbody>
             {channels.map((channel) => (
-              <tr key={channel.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 pr-3">
+              <tr key={channel.id} className={tr}>
+                <td className={td}>
                   {channel.name}{" "}
-                  <span className="ml-2 text-xs text-zinc-500">{channel.kind}</span>
+                  <span className="ml-2 text-xs text-muted">{channel.kind}</span>
                 </td>
-                <td className="py-2 pr-3 text-xs">{channel.recipients.join(", ")}</td>
-                <td className="py-2 pr-3">
+                <td className={`${td} text-xs`}>{channel.recipients.join(", ")}</td>
+                <td className={td}>
                   {t.minSeverity} : {severityLabel[channel.min_severity]}
                 </td>
-                <td className="py-2 pr-3 text-xs text-zinc-500">
+                <td className={`${td} text-xs text-muted`}>
                   {channel.pipeline_ids.length === 0
                     ? t.allPipelines
                     : channel.pipeline_ids.map((id) => names.get(id) ?? id).join(", ")}
                 </td>
-                <td className="py-2 text-right">
+                <td className={`${td} text-right`}>
                   <button
                     type="button"
                     className={button}
@@ -76,10 +77,10 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       )}
       <form
-        className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800"
+        className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
         onSubmit={(event) => {
           event.preventDefault();
           action.run(async () => {
@@ -137,7 +138,7 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
         </div>
         {pipelines.length > 0 && (
           <fieldset className="flex flex-wrap gap-3 text-sm">
-            <legend className="mb-1 text-zinc-600 dark:text-zinc-400">{t.followedPipelines}</legend>
+            <legend className="mb-1 text-muted">{t.followedPipelines}</legend>
             {pipelines.map((p) => (
               <label key={p.id} className="flex items-center gap-1">
                 <input
@@ -182,23 +183,23 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
   const [opened, setOpened] = useState<string | null>(null);
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
+  if (!data) return <CardSkeleton />;
   const [endpoints, available] = data;
 
   return (
     <Card title={t.webhooks}>
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">{t.webhooksHelp}</p>
+      <p className="text-sm text-muted">{t.webhooksHelp}</p>
       {endpoints.map((endpoint) => {
         const endpointPath = { tenant_id: tenantId, endpoint_id: endpoint.id };
         return (
-          <div key={endpoint.id} className="space-y-2 border-t border-zinc-100 pt-2 text-sm dark:border-zinc-800">
+          <div key={endpoint.id} className="space-y-2 border-t pt-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{endpoint.name}</span>
-              <span className="font-mono text-xs text-zinc-500">{endpoint.url}</span>
-              <span className={endpoint.enabled ? "text-emerald-700" : "text-red-800"}>
+              <span className="font-mono text-xs text-muted">{endpoint.url}</span>
+              <span className={endpoint.enabled ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}>
                 {endpoint.enabled ? t.active : t.paused}
               </span>
-              {endpoint.disabled_reason && <span className="text-xs text-red-800">{endpoint.disabled_reason}</span>}
+              {endpoint.disabled_reason && <span className="text-xs text-red-700 dark:text-red-300">{endpoint.disabled_reason}</span>}
               <div className="ml-auto space-x-2">
                 <button type="button" className={button} onClick={() => setOpened(opened === endpoint.id ? null : endpoint.id)}>
                   {t.deliveries}
@@ -240,7 +241,7 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
                 </button>
               </div>
             </div>
-            <div className="text-xs text-zinc-500">
+            <div className="text-xs text-muted">
               {endpoint.events.length === 0 ? t.allEvents : endpoint.events.join(", ")}
             </div>
             {opened === endpoint.id && <Deliveries tenantId={tenantId} endpointId={endpoint.id} />}
@@ -248,7 +249,7 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
         );
       })}
       <form
-        className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800"
+        className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
         onSubmit={(event) => {
           event.preventDefault();
           action.run(async () => {
@@ -283,7 +284,7 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
           </Field>
         </div>
         <fieldset className="flex flex-wrap gap-3 text-sm">
-          <legend className="mb-1 text-zinc-600 dark:text-zinc-400">{t.followedEvents}</legend>
+          <legend className="mb-1 text-muted">{t.followedEvents}</legend>
           {available.map((name) => (
             <label key={name} className="flex items-center gap-1 font-mono text-xs">
               <input
@@ -302,7 +303,7 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
         </button>
       </form>
       {secret && (
-        <div className="space-y-1 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
           <p>{t.signingSecretOnce}</p>
           <input readOnly className={`${input} w-full font-mono text-xs`} value={secret} onFocus={(e) => e.target.select()} />
         </div>
@@ -324,22 +325,22 @@ function Deliveries({ tenantId, endpointId }: { tenantId: string; endpointId: st
     [tenantId, endpointId],
   );
   if (error) return <ErrorBox message={error} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
-  if (data.length === 0) return <p className="text-xs text-zinc-500">{t.noDeliveries}</p>;
+  if (!data) return <CardSkeleton />;
+  if (data.length === 0) return <p className="text-xs text-muted">{t.noDeliveries}</p>;
   return (
-    <table className="w-full text-left text-xs">
+    <DataTable dense>
       <tbody>
         {data.map((d) => (
-          <tr key={d.id} className="border-t border-zinc-100 dark:border-zinc-800">
-            <td className="py-1 pr-3">{formatDate(locale, d.created_at)}</td>
-            <td className="py-1 pr-3 font-mono">{d.event}</td>
-            <td className={`py-1 pr-3 ${d.status === "delivered" ? "text-emerald-700" : "text-red-800"}`}>
+          <tr key={d.id} className={tr}>
+            <td className={td}>{formatDate(locale, d.created_at)}</td>
+            <td className={`${td} font-mono`}>{d.event}</td>
+            <td className={`${td} ${d.status === "delivered" ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}`}>
               {d.status} {d.response_status ?? ""}
             </td>
-            <td className="py-1">{d.error}</td>
+            <td className={td}>{d.error}</td>
           </tr>
         ))}
       </tbody>
-    </table>
+    </DataTable>
   );
 }
