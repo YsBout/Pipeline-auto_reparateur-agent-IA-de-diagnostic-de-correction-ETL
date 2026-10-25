@@ -1869,6 +1869,10 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Escalated At */
+            escalated_at?: string | null;
+            /** Escalation Reason */
+            escalation_reason?: ("attempts" | "tokens" | "duration") | null;
         };
         /** IncidentDetail */
         IncidentDetail: {
@@ -2216,6 +2220,21 @@ export interface components {
              * @default 0.9
              */
             reuse_min_similarity: number | null;
+            /**
+             * Incident Token Budget
+             * @default 200000
+             */
+            incident_token_budget: number | null;
+            /**
+             * Incident Max Minutes
+             * @default 30
+             */
+            incident_max_minutes: number;
+            /**
+             * Validation Reminder Hours
+             * @default 24
+             */
+            validation_reminder_hours: number | null;
         };
         /** Profile */
         Profile: {

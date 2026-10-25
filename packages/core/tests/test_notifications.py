@@ -228,6 +228,18 @@ def test_submitted_fix_links_to_the_decision_screen() -> None:
         "fix.submitted", {}, context, "https://app.exemple.fr", channel="slack"
     )
     assert slack.link == "https://app.exemple.fr/validations?fix=f1"
+    reminder = notifications.render(
+        "fix.validation_reminder", {"hours": 48, "reminder": 2}, context, "https://app.exemple.fr"
+    )
+    assert reminder.link == "https://app.exemple.fr/validations?fix=f1"
+    assert "Pull Request ouverte depuis 48 h, sans décision (rappel 2)." in reminder.lines
+
+
+def test_escalation_says_why_the_agent_stopped() -> None:
+    message = notifications.render(
+        "agent.escalated", {"attempts": 1, "reason": "tokens"}, {"incident_id": "i1"}, None
+    )
+    assert "Motif : plafond de jetons de l'incident atteint" in message.lines
 
 
 def test_invitation_message_carries_the_token_in_the_fragment() -> None:

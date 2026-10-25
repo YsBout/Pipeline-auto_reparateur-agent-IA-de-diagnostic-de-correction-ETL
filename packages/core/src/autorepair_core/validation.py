@@ -7,7 +7,7 @@ tranche : réussi, l'incident est résolu ; même échec, le correctif est annul
 Request de retour arrière.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -512,3 +512,36 @@ async def pending_fixes(
         by_risk = {row["level"]: row["n"] for row in await cur.fetchall()}
     total = by_risk.get(risk, 0) if risk else sum(by_risk.values())
     return ValidationQueue(items=items, total=total, by_risk=by_risk, can_decide=can_decide)
+
+
+async def reminder_delay_hours(db: Database, tenant_id: UUID) -> int | None:
+    """Délai avant de relancer les validateurs d'un correctif soumis ; None : pas de rappel."""
+    async with db.tenant(tenant_id) as conn:
+        return (await policy_for(conn)).validation_reminder_hours
+
+
+async def remind_pending(db: Database, tenant_id: UUID, incident_id: UUID, reminder: int) -> bool:
+    """Relance les validateurs si le correctif soumis de l'incident attend toujours une
+    décision. Renvoie False quand il n'y a plus rien à attendre : l'attente s'arrête."""
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            """
+            select id, pr_url, updated_at from app.fixes
+            where incident_id = %s and status = 'submitted'
+            order by attempt desc limit 1
+            """,
+            (incident_id,),
+        )
+        fix = await cur.fetchone()
+        if fix is None:
+            return False
+        elapsed = int((datetime.now(UTC) - fix["updated_at"]).total_seconds() // 3600)
+        await audit.record(
+            conn,
+            AGENT,
+            "fix.validation_reminder",
+            "fix",
+            fix["id"],
+            {"reminder": reminder, "hours": elapsed, "pr_url": fix["pr_url"]},
+        )
+    return True

@@ -245,6 +245,12 @@ function RepairProgress({
           </li>
         ))}
       </ol>
+      {incident.escalated_at && incident.status !== "resolved" && (
+        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm dark:border-red-900 dark:bg-red-950/40">
+          <p className="font-medium text-red-800 dark:text-red-200">{t.escalatedTitle}</p>
+          <p className="text-red-700 dark:text-red-300">{t[ESCALATION_LABELS[incident.escalation_reason ?? "attempts"]]}</p>
+        </div>
+      )}
       {(demo || testedLocally) && (
         <p className="mt-4 rounded-lg bg-surface-muted/60 px-3 py-2 text-sm text-muted">
           {testedLocally ? t.testedLocallyHelp : t.demoWatchHelp}
@@ -253,6 +259,12 @@ function RepairProgress({
     </Panel>
   );
 }
+
+const ESCALATION_LABELS = {
+  attempts: "escalationAttempts",
+  tokens: "escalationTokens",
+  duration: "escalationDuration",
+} as const;
 
 function StepDot({ state, index }: { state: Step["state"]; index: number }) {
   if (state === "done")

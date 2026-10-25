@@ -120,6 +120,7 @@ Pour voir l'agent réparer une vraie panne sans aucun compte externe : bouton **
 1. Ouvrir http://localhost:3000 et demander un lien de connexion. Le lien arrive dans la boîte mail de test (http://127.0.0.1:54324).
 2. Créer le premier tenant : vous en devenez propriétaire. Le **Tableau de bord** propose alors trois premiers pas : brancher le dépôt, relier l'orchestrateur, inviter les validateurs.
 3. Dans **Administration › Équipe et rôles**, inviter les validateurs. Dans **Intégrations › Dépôts Git**, brancher le dépôt (section 6), puis, dans **Intégrations › Orchestrateurs et sources**, choisir l'hébergeur et le dépôt de chaque pipeline.
+   Les limites de l'agent se règlent dans **Administration › Politique** : plafond de jetons LLM par incident (200 000 par défaut, vide pour aucun), durée maximale de travail par incident (30 minutes) et délai de rappel des validateurs quand un correctif soumis attend une décision (24 heures, trois rappels au plus, vide pour aucun). Au-delà d'une limite, l'agent s'arrête et confie l'incident à un humain, avec le motif.
 4. Créer un compte de service portant `events:ingest` et sa clé (affichée une seule fois) :
    `POST /v1/tenants/{id}/service-accounts`, puis `POST /v1/tenants/{id}/service-accounts/{sa}/keys`.
 5. Envoyer un échec de test :

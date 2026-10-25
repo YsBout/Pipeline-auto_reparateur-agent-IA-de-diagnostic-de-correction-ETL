@@ -117,3 +117,6 @@ class Incident(BaseModel):
     occurrences: int
     created_at: datetime
     updated_at: datetime
+    # L'agent a passé la main à un humain : tentatives épuisées, ou budget de l'incident.
+    escalated_at: datetime | None = None
+    escalation_reason: Literal["attempts", "tokens", "duration"] | None = None

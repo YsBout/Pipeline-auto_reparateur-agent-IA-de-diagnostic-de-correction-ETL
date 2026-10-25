@@ -145,8 +145,8 @@ async def list_incidents(
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
             "select id, pipeline_id, status, error_type, error_message, traceback, task_id, "
-            "dataset, category, occurrences, created_at, updated_at from app.incidents "
-            "order by created_at desc limit %s",
+            "dataset, category, occurrences, created_at, updated_at, escalated_at, "
+            "escalation_reason from app.incidents order by created_at desc limit %s",
             (limit,),
         )
         return [Incident.model_validate(row) for row in await cur.fetchall()]
@@ -155,7 +155,8 @@ async def list_incidents(
 async def get_incident(conn: Connection, incident_id: UUID) -> Incident | None:
     cur = await conn.execute(
         "select id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, "
-        "category, occurrences, created_at, updated_at from app.incidents where id = %s",
+        "category, occurrences, created_at, updated_at, escalated_at, escalation_reason "
+        "from app.incidents where id = %s",
         (incident_id,),
     )
     row = await cur.fetchone()

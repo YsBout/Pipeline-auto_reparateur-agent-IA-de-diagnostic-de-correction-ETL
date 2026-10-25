@@ -339,3 +339,28 @@ async def test_decision_from_the_email_link_is_recorded_as_email(
     assert row == ("email", owner)
     events = await audit.list_events(db, tid, owner)
     assert any(e.action == "fix.approved" and e.data["channel"] == "email" for e in events)
+
+
+async def test_reminders_run_until_the_fix_is_decided(
+    db: Database, github: GitHubApp, admin_url: str
+) -> None:
+    created, incident_id = await submitted_fix(db, github)
+    tid, owner = created.tenant.id, created.owner.id
+    fix = await fix_of(db, tid, owner, incident_id)
+    assert await validation.reminder_delay_hours(db, tid) == 24
+    with psycopg.connect(admin_url) as conn:
+        conn.execute(
+            "update app.fixes set updated_at = now() - interval '25 hours' where id = %s",
+            (fix.id,),
+        )
+
+    assert await validation.remind_pending(db, tid, incident_id, 1)
+    event = (await audit.list_events(db, tid, owner))[-1]
+    assert (event.action, event.object_id, event.data["hours"]) == (
+        "fix.validation_reminder",
+        str(fix.id),
+        25,
+    )
+
+    await decisions.approve(db, GitHosting(db, github, None), tid, owner, fix.id)
+    assert not await validation.remind_pending(db, tid, incident_id, 2)

@@ -5,7 +5,7 @@ export type StepKey = "received" | "diagnosed" | "fixed" | "tested" | "review";
 export type StepState = "done" | "current" | "pending" | "failed";
 export type Step = { key: StepKey; state: StepState };
 
-type IncidentLike = { status: string };
+type IncidentLike = { status: string; escalated_at?: string | null };
 type FixLike = { attempt: number; status: string; pr_url?: string | null };
 
 const TESTED = new Set(["tested", "submitted", "approved", "applied", "rolled_back"]);
@@ -39,13 +39,18 @@ export function repairProgress(
   if (latest && REVIEWED.has(latest.status)) review = "done";
   else if (tested === "done") review = "current";
   if (incident.status === "resolved") review = "done";
-  return [
+  const steps: Step[] = [
     { key: "received", state: "done" },
     { key: "diagnosed", state: diagnosed },
     { key: "fixed", state: fixed },
     { key: "tested", state: tested },
     { key: "review", state: review },
   ];
+  // Escaladé (tentatives ou budget épuisés) : l'étape en cours ne se fera pas par l'agent.
+  if (incident.escalated_at && !closed) {
+    return steps.map((s) => (s.state === "current" ? { ...s, state: "failed" } : s));
+  }
+  return steps;
 }
 
 // L'agent travaille encore : la page se rafraîchit vite tant que c'est le cas.

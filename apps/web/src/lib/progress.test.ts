@@ -28,6 +28,13 @@ describe("avancement de la réparation", () => {
     expect(agentWorking({ status: "diagnosed" }, steps)).toBe(false);
   });
 
+  it("marque l'étape en cours en échec quand le budget de l'incident est épuisé", () => {
+    const escalated = { status: "diagnosed", escalated_at: "2026-10-25T10:00:00Z" };
+    const steps = repairProgress(escalated, {}, []);
+    expect(states(steps)).toEqual(["done", "done", "failed", "pending", "pending"]);
+    expect(agentWorking(escalated, steps)).toBe(false);
+  });
+
   it("rafraîchit tant que l'agent travaille", () => {
     const open = { status: "open" };
     expect(agentWorking(open, repairProgress(open, null, []))).toBe(true);

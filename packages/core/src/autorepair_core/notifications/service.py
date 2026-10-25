@@ -32,11 +32,20 @@ RULES: dict[str, tuple[Severity, str]] = {
     "webhook.suspended": ("warning", "Webhook sortant suspendu après un jour d'échecs"),
     "fix.held_by_policy": ("warning", "Correctif retenu par la politique du tenant"),
     "fix.approval_recorded": ("info", "Second validateur attendu"),
+    "fix.validation_reminder": ("warning", "Correctif toujours en attente de décision"),
     "fix.approval_policy_bypassed": (
         "critical",
         "Correctif fusionné sans la double validation exigée",
     ),
     "tenant.deletion_requested": ("critical", "Suppression du tenant programmée"),
+}
+
+# Notifications qui appellent une décision : leur lien mène à la file de validation.
+_DECISION_ACTIONS = {"fix.submitted", "fix.approval_recorded", "fix.validation_reminder"}
+ESCALATION_REASONS = {
+    "attempts": "tentatives de correction épuisées",
+    "tokens": "plafond de jetons de l'incident atteint",
+    "duration": "durée maximale de l'incident atteinte",
 }
 
 
@@ -183,6 +192,13 @@ def render(
         lines.append(str(context["cause"])[:500])
     if action == "agent.escalated":
         lines.append(f"Tentatives : {data.get('attempts', '?')}")
+        if data.get("reason") in ESCALATION_REASONS:
+            lines.append(f"Motif : {ESCALATION_REASONS[data['reason']]}")
+    if action == "fix.validation_reminder":
+        lines.append(
+            f"Pull Request ouverte depuis {data.get('hours', '?')} h, sans décision "
+            f"(rappel {data.get('reminder', '?')})."
+        )
     if action.startswith("connector."):
         lines.append(
             f"Connecteur : {data.get('name')}"
@@ -211,7 +227,7 @@ def render(
         lines.append(
             f"Consommation du mois : {float(data.get('usage', 0)):.0%} du budget du profil."
         )
-    if action in {"fix.submitted", "fix.approval_recorded"} and context.get("fix_id") and app_url:
+    if action in _DECISION_ACTIONS and context.get("fix_id") and app_url:
         # Décision dans l'interface, après connexion : un lien qui déciderait seul serait
         # déclenché par les antivirus de messagerie qui ouvrent les liens (F-23).
         via = "&via=email" if channel == "email" else ""

@@ -40,6 +40,11 @@ class Policy(BaseModel):
     dual_approval_risk: Literal["low", "medium", "high"] | None = "high"
     # F-29 : similarité minimale pour réappliquer un correctif déjà validé ; None : jamais.
     reuse_min_similarity: float | None = Field(default=0.9, ge=0.5, le=1)
+    # Chapitre 4 : budgets de l'agent par incident ; jetons LLM (None : sans plafond) et durée.
+    incident_token_budget: int | None = Field(default=200_000, ge=1000, le=10_000_000)
+    incident_max_minutes: int = Field(default=30, ge=1, le=1440)
+    # Rappel d'un correctif soumis resté sans décision ; None : aucun rappel.
+    validation_reminder_hours: int | None = Field(default=24, ge=1, le=168)
 
 
 class AdministrationError(Exception):
@@ -54,7 +59,8 @@ async def policy_for(conn: Connection) -> Policy:
     cur = await conn.execute(
         "select min_fix_confidence::float, max_changed_files, sensitive_columns, keep_samples, "
         "runs_retention_days, samples_retention_days, incidents_retention_days, four_eyes, "
-        "dual_approval_risk, reuse_min_similarity::float from app.tenant_policies"
+        "dual_approval_risk, reuse_min_similarity::float, incident_token_budget, "
+        "incident_max_minutes, validation_reminder_hours from app.tenant_policies"
     )
     row = await cur.fetchone()
     return Policy() if row is None else Policy.model_validate(row)
@@ -75,11 +81,13 @@ async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Pol
             insert into app.tenant_policies
               (tenant_id, min_fix_confidence, max_changed_files, sensitive_columns, keep_samples,
                runs_retention_days, samples_retention_days, incidents_retention_days, four_eyes,
-               dual_approval_risk, reuse_min_similarity)
+               dual_approval_risk, reuse_min_similarity, incident_token_budget,
+               incident_max_minutes, validation_reminder_hours)
             values (app.current_tenant_id(), %(min_fix_confidence)s, %(max_changed_files)s,
                     %(sensitive_columns)s, %(keep_samples)s, %(runs_retention_days)s,
                     %(samples_retention_days)s, %(incidents_retention_days)s, %(four_eyes)s,
-                    %(dual_approval_risk)s, %(reuse_min_similarity)s)
+                    %(dual_approval_risk)s, %(reuse_min_similarity)s, %(incident_token_budget)s,
+                    %(incident_max_minutes)s, %(validation_reminder_hours)s)
             on conflict (tenant_id) do update set
               min_fix_confidence = excluded.min_fix_confidence,
               max_changed_files = excluded.max_changed_files,
@@ -91,6 +99,9 @@ async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Pol
               four_eyes = excluded.four_eyes,
               dual_approval_risk = excluded.dual_approval_risk,
               reuse_min_similarity = excluded.reuse_min_similarity,
+              incident_token_budget = excluded.incident_token_budget,
+              incident_max_minutes = excluded.incident_max_minutes,
+              validation_reminder_hours = excluded.validation_reminder_hours,
               updated_at = now()
             """,
             values,

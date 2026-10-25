@@ -204,6 +204,21 @@ function PolicyFields({ tenantId, policy }: { tenantId: string; policy: Schemas[
       />
     </label>
   );
+  // Limite facultative : un champ vide la retire (null).
+  const optional = (key: "incident_token_budget" | "validation_reminder_hours", label: string, min: number, max: number) => (
+    <label className="flex items-center justify-between gap-3 text-sm">
+      <span>{label}</span>
+      <input
+        className={`${input} w-28 text-right`}
+        type="number"
+        min={min}
+        max={max}
+        placeholder={t.noLimit}
+        value={draft[key] ?? ""}
+        onChange={(e) => setDraft({ ...draft, [key]: e.target.value === "" ? null : Number(e.target.value) })}
+      />
+    </label>
+  );
   return (
     <Card title={t.policy}>
       <form
@@ -231,6 +246,9 @@ function PolicyFields({ tenantId, policy }: { tenantId: string; policy: Schemas[
         {number("runs_retention_days", t.runsRetention, "1", 1, 90)}
         {number("samples_retention_days", t.samplesRetention, "1", 1, 30)}
         {number("incidents_retention_days", t.incidentsRetention, "1", 30, 730)}
+        {optional("incident_token_budget", t.incidentTokenBudget, 1000, 10_000_000)}
+        {number("incident_max_minutes", t.incidentMaxMinutes, "1", 1, 1440)}
+        {optional("validation_reminder_hours", t.validationReminderHours, 1, 168)}
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

@@ -1,12 +1,14 @@
 """Fonctions Inngest : les étapes durables de l'agent (chapitre 4)."""
 
+import functools
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 import inngest
 
-from autorepair_core import administration, metrics
+from autorepair_core import administration, metrics, validation
 from autorepair_core.agent import diagnosis, memory, repair, submit, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.airflow import AirflowError
@@ -21,6 +23,8 @@ from autorepair_worker.client import inngest_client
 
 # Un incident encore ouvert après ce délai n'a pas été pris en charge : on le relance.
 STALLED_AFTER_SECONDS = 120
+# Rappels aux validateurs tant qu'un correctif soumis n'est pas décidé, au plus.
+MAX_VALIDATION_REMINDERS = 3
 
 
 @inngest_client.create_function(
@@ -103,8 +107,28 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         return result.model_dump(mode="json")
 
     async def escalate(attempts: int) -> dict[str, Any]:
-        await repair.escalate(state.get().db, tenant_id, incident_id, attempts)
-        return {"escalated": True, "attempts": attempts}
+        reason = await repair.escalate(state.get().db, tenant_id, incident_id, attempts)
+        return {"escalated": True, "attempts": attempts, "reason": reason}
+
+    async def reminder_delay() -> int | None:
+        return await validation.reminder_delay_hours(state.get().db, tenant_id)
+
+    def remind(reminder: int) -> Callable[[], Awaitable[bool]]:
+        async def run() -> bool:
+            return await validation.remind_pending(state.get().db, tenant_id, incident_id, reminder)
+
+        return run
+
+    async def await_decision() -> None:
+        """Attente durable de la décision humaine : Inngest endort la fonction, sans tenir de
+        ressource, et relance les validateurs à intervalle régulier (étape 7)."""
+        for reminder in range(1, MAX_VALIDATION_REMINDERS + 1):
+            hours = await ctx.step.run(f"delai-de-rappel-{reminder}", reminder_delay)
+            if hours is None:
+                return
+            await ctx.step.sleep(f"attendre-la-decision-{reminder}", timedelta(hours=hours))
+            if not await ctx.step.run(f"rappeler-{reminder}", remind(reminder)):
+                return
 
     qualified = await ctx.step.run("qualifier", qualify)
     if qualified["outcome"] not in {"diagnosed", "already_handled"}:
@@ -117,12 +141,19 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
     for attempt in range(1, repair.MAX_ATTEMPTS + 1):
         fixed = await ctx.step.run(f"corriger-{attempt}", fix(attempt))
         steps[f"correctif-{attempt}"] = fixed
+        if fixed["outcome"] == "budget_exhausted":
+            steps["escalade"] = await ctx.step.run(
+                "escalader", functools.partial(escalate, attempt - 1)
+            )
+            return steps
         if fixed["outcome"] not in {"proposed", "already_handled"}:
             break
         tested = await ctx.step.run(f"tester-{attempt}", test)
         steps[f"test-{attempt}"] = tested
         if tested["outcome"] in {"passed", "already_handled"}:
             steps["soumission"] = await ctx.step.run("soumettre", send)
+            if steps["soumission"]["outcome"] == "submitted":
+                await await_decision()
             return steps
         if tested["outcome"] != "failed":
             return steps

@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from autorepair_core.administration import policy_for
 from autorepair_core.agent.assist import llm_explain, llm_qualify
+from autorepair_core.agent.budget import start_clock
 from autorepair_core.agent.qualify import Category, Qualification, qualify, signature_for
 from autorepair_core.db import Database, fetch_one
 from autorepair_core.llm.gateway import Gateway
@@ -56,6 +57,8 @@ async def qualify_incident(
             return QualifyResult(outcome="already_handled")
         if not await agent_is_active(conn, incident["pipeline_id"]):
             return QualifyResult(outcome="agent_paused")
+        # Le budget de durée de l'incident court à partir d'ici.
+        await start_clock(conn, incident_id)
         tables = await incident_samples(conn, incident_id)
         policy = await policy_for(conn)
 

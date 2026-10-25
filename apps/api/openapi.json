@@ -5898,6 +5898,34 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "escalated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalated At"
+          },
+          "escalation_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "attempts",
+                  "tokens",
+                  "duration"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalation Reason"
           }
         },
         "type": "object",
@@ -6817,6 +6845,41 @@
             ],
             "title": "Reuse Min Similarity",
             "default": 0.9
+          },
+          "incident_token_budget": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 1000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Token Budget",
+            "default": 200000
+          },
+          "incident_max_minutes": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 1.0,
+            "title": "Incident Max Minutes",
+            "default": 30
+          },
+          "validation_reminder_hours": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 168.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Reminder Hours",
+            "default": 24
           }
         },
         "type": "object",

@@ -16,6 +16,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ValidationError
 
+from autorepair_core.agent.budget import incident_budget
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.llm.profiles import Profile, Task, chain_for, secret_name
 from autorepair_core.privacy.masking import PrivacyLevel
@@ -192,6 +193,8 @@ class Gateway:
     ) -> LLMResult[T] | None:
         """Réponse validée du premier profil de la chaîne qui aboutit, ou None."""
         async with self._db.tenant(tenant_id) as conn:
+            if incident_id is not None and (await incident_budget(conn, incident_id)).exhausted:
+                return None  # budget de l'incident épuisé : plus aucun appel (chapitre 4)
             chain = await chain_for(conn, task)
         for profile in chain:
             async with self._db.tenant(tenant_id) as conn:

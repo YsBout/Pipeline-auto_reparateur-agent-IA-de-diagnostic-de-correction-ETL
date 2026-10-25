@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from autorepair_core.administration import policy_for
 from autorepair_core.agent import memory
 from autorepair_core.agent.assist import llm_fix
+from autorepair_core.agent.budget import incident_budget
 from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.connectors.service import relations_read_by
 from autorepair_core.db import Connection, Database
@@ -41,7 +42,10 @@ FixOutcome = Literal[
     "no_catalogue_fix",
     "no_llm",
     "no_llm_fix",
+    # Plafond de jetons ou durée maximale de l'incident atteint : un humain reprend la main.
+    "budget_exhausted",
 ]
+EscalationReason = Literal["attempts", "tokens", "duration"]
 
 MAX_ATTEMPTS = 3
 
@@ -144,6 +148,8 @@ async def fix_step(
             return FixResult(outcome="agent_paused")
         if row["autonomy_level"] == AutonomyLevel.OBSERVATION:
             return FixResult(outcome="observation_only")
+        if (await incident_budget(conn, incident_id)).exhausted:
+            return FixResult(outcome="budget_exhausted")
         pipeline = Pipeline.model_validate({**row, "id": row["pipeline_id"]})
         tables = await incident_samples(conn, incident_id)
         files = await incident_files(conn, incident_id)
@@ -386,9 +392,23 @@ async def stalled_incidents(
         return [(row["tenant_id"], row["incident_id"]) for row in await cur.fetchall()]
 
 
-async def escalate(db: Database, tenant_id: UUID, incident_id: UUID, attempts: int) -> None:
-    """Arrêt de l'agent : l'incident passe à un humain avec tout ce qui a été appris."""
+async def escalate(
+    db: Database,
+    tenant_id: UUID,
+    incident_id: UUID,
+    attempts: int,
+    reason: EscalationReason | None = None,
+) -> EscalationReason:
+    """Arrêt de l'agent : l'incident passe à un humain avec tout ce qui a été appris.
+    Sans motif donné, c'est le budget de l'incident s'il est épuisé, sinon les tentatives."""
     async with db.tenant(tenant_id) as conn:
+        if reason is None:
+            reason = (await incident_budget(conn, incident_id)).exhausted or "attempts"
+        await conn.execute(
+            "update app.incidents set escalated_at = coalesce(escalated_at, now()), "
+            "escalation_reason = %s, updated_at = now() where id = %s",
+            (reason, incident_id),
+        )
         cur = await conn.execute(
             """
             select f.attempt, f.origin, f.summary,
@@ -414,5 +434,6 @@ async def escalate(db: Database, tenant_id: UUID, incident_id: UUID, attempts: i
             "agent.escalated",
             "incident",
             incident_id,
-            {"attempts": attempts, "tried": tried},
+            {"attempts": attempts, "reason": reason, "tried": tried},
         )
+    return reason
