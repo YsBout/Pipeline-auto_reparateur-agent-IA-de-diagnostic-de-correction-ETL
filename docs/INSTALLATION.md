@@ -83,6 +83,7 @@ Rien à installer à la main : ni `make`, ni bash, ni `openssl`. Le script insta
 | `scripts\autorepair.ps1 test`, `lint`, `typecheck`, `format` | `make test`, `make lint`… |
 | `scripts\autorepair.ps1 gen-api` | `make gen-api` |
 | `scripts\autorepair.ps1 bench` | `make bench` |
+| `scripts\autorepair.ps1 simulate -Email vous@exemple.fr` | `make simulate EMAIL=vous@exemple.fr` |
 | `scripts\autorepair.ps1 db-start`, `db-stop`, `db-reset` | `make db-start`… |
 
 Si PowerShell refuse d'exécuter le script (« l'exécution de scripts est désactivée »), passer par `install.cmd` et `dev.cmd`, qui le lancent sans changer la politique du poste. Ou bien, une fois pour toutes : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
@@ -112,6 +113,8 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
 Lancer les services, tous ensemble (`make dev`, ou `uv run python scripts/dev.py` sans `make`) ou un par terminal : `make dev-api`, `make dev-worker`, `make dev-inngest`, `make dev-web`. Pour reporter les clés de Supabase local sans le script : `uv run python scripts/configure.py --from-supabase`.
 
 ## 5. Premier parcours
+
+Pour voir l'agent réparer une vraie panne sans aucun compte externe, suivre [SIMULATION.md](SIMULATION.md) : une commande prépare une base « client » locale, un dépôt dbt et envoie l'échec (`make simulate EMAIL=vous@exemple.fr`).
 
 1. Ouvrir http://localhost:3000 et demander un lien de connexion. Le lien arrive dans la boîte mail de test (http://127.0.0.1:54324).
 2. Créer le premier tenant : vous en devenez propriétaire. Le **Tableau de bord** propose alors trois premiers pas : brancher le dépôt, relier l'orchestrateur, inviter les validateurs.
@@ -246,6 +249,8 @@ Les tests de base de données créent une base jetable et y appliquent les migra
 | Windows : erreurs « nom de fichier trop long » pendant `pnpm install` | Chemin du dépôt trop long | cloner dans `C:\dev\autorepair`, `git config --global core.longpaths true` |
 | `uv`, `node` ou `pnpm` introuvables dans un nouveau terminal | `~/.local/bin` absent du `PATH` de ce shell (fish, profil personnalisé) | `export PATH="$HOME/.local/bin:$PATH"` dans le profil, ou `fish_add_path ~/.local/bin` |
 | Le téléchargement de uv ou de Node.js échoue | Proxy d'entreprise | renseigner `HTTPS_PROXY` ; uv est aussi cherché sur GitHub, sinon l'installer à la main puis relancer |
+| Windows : `ports are not available … 54322 … access permissions` au démarrage de Supabase | Windows réserve une plage de ports à son réseau virtuel (WinNAT, Hyper-V, WSL), et 54320-54329 y tombe | `install.cmd` le détecte et, lancé en administrateur, redémarre WinNAT lui-même. Sinon, dans un PowerShell administrateur : `net stop winnat` puis `net start winnat`, et relancer. Plages réservées : `netsh interface ipv4 show excludedportrange protocol=tcp`. Si cela revient à chaque redémarrage, déplacer la plage dynamique au-dessus des ports de Supabase (administrateur, puis redémarrer) : `netsh int ipv4 set dynamic tcp start=55000 num=10536` |
+| Windows : port de Supabase « déjà utilisé par un autre programme » | Un PostgreSQL installé localement ou une autre instance écoute sur 5432x | arrêter ce programme, ou `scripts\autorepair.ps1 db-stop` pour une ancienne instance de Supabase |
 | Windows : `docker` introuvable juste après l'installation | Session ouverte avant l'installation | fermer la session, ouvrir Docker Desktop, relancer `install.cmd` |
 | Les écrans de l'interface restent en erreur (« Failed to fetch ») | API arrêtée, ou `NEXT_PUBLIC_API_URL` absente de `apps/web/.env.local` | `make dev-api`, vérifier `apps/web/.env.local`, relancer `make dev-web` |
 | Erreur CORS dans le navigateur | Origine de l'interface absente de `CORS_ORIGINS` | ajouter l'origine exacte (schéma, hôte, port) |

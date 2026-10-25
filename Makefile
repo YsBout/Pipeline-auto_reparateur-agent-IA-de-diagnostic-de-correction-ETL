@@ -64,6 +64,9 @@ test: ## pytest et Vitest
 
 check: lint typecheck test ## Tous les contrôles, comme la CI
 
+simulate: ## Simulation locale d'une panne réparée par l'agent (EMAIL=vous@exemple.fr)
+	uv run python scripts/simulate.py --email $(EMAIL)
+
 bench: ## Banc d'injection de pannes, comparé à la référence
 	uv run autorepair-bench --baseline bench/baseline.json
 
