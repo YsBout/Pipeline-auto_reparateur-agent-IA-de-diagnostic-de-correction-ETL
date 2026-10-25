@@ -61,7 +61,7 @@ Si vous avez plusieurs tenants, ajoutez `--tenant <identifiant>` (Windows : `-Te
 
 Le correctif de la simulation vient du catalogue de règles : aucun modèle de langage n'est nécessaire. Pour voir aussi l'explication rédigée par un modèle, sans clé ni service externe, branchez Ollama ou LM Studio (section « Serveur de modèles local » d'[INSTALLATION.md](INSTALLATION.md)) et affectez le profil à la tâche « explication ».
 
-Sans hébergeur Git (GitHub ou GitLab), le parcours s'arrête au correctif **testé**. L'agent ne modifie jamais les fichiers locaux, et la soumission en Pull Request, qui alimente la **File de validation**, demande un dépôt hébergé (section 6 d'[INSTALLATION.md](INSTALLATION.md)).
+Sans hébergeur Git (GitHub ou GitLab), le parcours s'arrête au correctif **testé**. L'agent ne modifie jamais les fichiers locaux, et la soumission en Pull Request, qui alimente la **File de validation**, demande un dépôt hébergé : voir la section 6 ci-dessous.
 
 ## 4. Se connecter soi-même à la base locale
 
@@ -99,7 +99,82 @@ La même démarche vaut pour une base à vous, locale ou distante.
 
 L'agent lit au plus 1 000 lignes par table citée par le modèle (`ref()` et `source()`), dans une transaction en lecture seule limitée à 15 secondes.
 
-## 6. Dépannage
+## 6. Aller jusqu'à la Pull Request : essai avec GitHub
+
+Avec une App GitHub, le correctif testé devient une vraie Pull Request sur un dépôt à vous, qui arrive dans la **File de validation**. Approuver depuis l'interface fusionne la Pull Request. Comptez 15 minutes.
+
+### 6.1 Mettre le dépôt de démonstration sur GitHub
+
+1. Lancer une première fois la démonstration (section 2) : elle crée le dossier `.simulation/workspaces/shop`.
+2. Sur GitHub, créer un dépôt **privé et vide**, par exemple `autorepair-demo-shop` (sans README).
+3. Le remplir avec ce dossier (Linux, macOS ou PowerShell) :
+   ```bash
+   cd .simulation/workspaces/shop
+   git init -b main
+   git add .
+   git commit -m "Dépôt de démonstration"
+   git remote add origin https://github.com/<votre-compte>/autorepair-demo-shop.git
+   git push -u origin main
+   ```
+
+### 6.2 Créer l'App GitHub
+
+Sur GitHub : **Settings › Developer settings › GitHub Apps › New GitHub App**.
+
+| Champ | Valeur |
+| --- | --- |
+| GitHub App name | un nom libre et unique, par exemple `autorepair-<votre-compte>` |
+| Homepage URL | `http://localhost:3000` |
+| Callback URL | `http://localhost:3000/git/github/callback` |
+| Request user authorization (OAuth) during installation | **coché** |
+| Webhook › Active | **décoché** pour un essai local (voir 6.5) |
+| Repository permissions › Contents | **Read and write** |
+| Repository permissions › Pull requests | **Read and write** |
+| Where can this GitHub App be installed? | Only on this account |
+
+Puis **Create GitHub App**, et sur la page de l'App :
+
+1. noter l'**App ID** et le **Client ID** ; le nom court (*slug*) est la fin de l'adresse publique de l'App, `https://github.com/apps/<slug>` ;
+2. **Generate a new client secret**, et le copier tout de suite : il n'est affiché qu'une fois ;
+3. **Generate a private key** : un fichier `.pem` est téléchargé.
+
+### 6.3 Renseigner `.env`
+
+Ouvrir le fichier `.pem` dans un éditeur de texte et copier tout son contenu, lignes `BEGIN` et `END` comprises, **entre guillemets** :
+
+```bash
+GITHUB_APP_ID=123456
+GITHUB_APP_SLUG=autorepair-votre-compte
+GITHUB_CLIENT_ID=Iv23li...
+GITHUB_CLIENT_SECRET=...
+GITHUB_APP_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----
+MIIEow...
+...
+-----END RSA PRIVATE KEY-----"
+```
+
+Ces valeurs restent dans `.env`, qui n'est jamais versionné : ne les collez ni dans un ticket, ni dans une conversation. Redémarrer ensuite les services (`make dev`, Windows : `dev.cmd`).
+
+### 6.4 Connecter et relier le pipeline
+
+1. **Intégrations › Dépôts Git** : **Connecter GitHub**, puis installer l'App en choisissant **Only select repositories** et le seul dépôt `autorepair-demo-shop`. GitHub vous renvoie vers l'interface, qui affiche la connexion.
+2. **Intégrations › Orchestrateurs et sources**, tableau « Affectation aux pipelines » : pour **Commandes (démo)**, choisir l'hébergeur **GitHub** et saisir le dépôt `<votre-compte>/autorepair-demo-shop`.
+3. **Tableau de bord › Lancer une démo**. La démonstration garde désormais ce dépôt : l'agent lit le modèle sur GitHub, teste le correctif en sandbox, puis ouvre la Pull Request.
+4. **File de validation** : le correctif y apparaît avec son diff, sa preuve et sa confiance. **Approuver** fusionne la Pull Request sur GitHub ; **Rejeter** la ferme.
+
+Avec l'App configurée, le worker lit **tous** les dépôts sur GitHub : un pipeline encore relié à un dossier local ne trouve plus son modèle. Pour revenir à la démonstration purement locale, videz `GITHUB_APP_ID` et redémarrez.
+
+### 6.5 Recevoir les décisions prises sur GitHub (facultatif)
+
+Les décisions prises dans l'interface n'ont pas besoin de webhook. Pour que la fusion ou la fermeture faite **directement sur GitHub** remonte aussi, GitHub doit pouvoir joindre votre API locale, par un tunnel :
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8000     # ou : ngrok http 8000
+```
+
+Dans l'App, cocher **Webhook › Active**, avec l'URL `https://<adresse-du-tunnel>/v1/webhooks/github` et un secret, puis s'abonner à l'événement **Pull request**. Les événements d'installation sont envoyés d'office. Mettre le même secret dans `GITHUB_WEBHOOK_SECRET` et redémarrer.
+
+## 7. Dépannage
 
 | Symptôme | Cause probable | Solution |
 | --- | --- | --- |
@@ -109,7 +184,10 @@ L'agent lit au plus 1 000 lignes par table citée par le modèle (`ref()` et `so
 | « PostgreSQL local injoignable » | Supabase arrêté | `make db-start` (Windows : `scripts\autorepair.ps1 db-start`) |
 | Pas de bouton « Lancer une démo » | Hors développement, ou sans la permission de gérer les intégrations | Vérifier `APP_ENV=development` ; se connecter avec un compte administrateur ou propriétaire |
 | L'incident reste « ouvert », rien dans Inngest | Serveur Inngest ou worker arrêté | Vérifier http://127.0.0.1:8288 ; relancer `make dev` |
-| Diagnostic présent, mais pas de correctif | `GITHUB_APP_ID` renseigné : le worker lit alors les dépôts sur GitHub, pas le dossier local | Vider `GITHUB_APP_ID` dans `.env` pour la démonstration, puis redémarrer |
+| Diagnostic présent, mais pas de correctif | `GITHUB_APP_ID` renseigné : le worker lit alors les dépôts sur GitHub, pas le dossier local | Relier le pipeline au dépôt GitHub (section 6.4), ou vider `GITHUB_APP_ID` dans `.env` et redémarrer |
+| « Connecter GitHub » ne ramène pas à l'interface | Callback URL de l'App différente de `http://localhost:3000/git/github/callback`, ou case OAuth décochée | Corriger les réglages de l'App (section 6.2) |
+| `401` ou « clé privée invalide » dans les logs du worker | Clé collée sans guillemets ou tronquée | Recopier tout le `.pem` entre guillemets (section 6.3) |
+| Correctif testé, mais pas de Pull Request | App installée sur un autre dépôt, ou permissions en lecture seule | Réinstaller sur le bon dépôt ; Contents et Pull requests en écriture |
 | Pas de correctif, pipeline en « observation » | Niveau d'autonomie 0 | Le script remet le niveau 1 ; sinon Administration › Agent et pipelines |
 | Source « en erreur » | Base arrêtée ou mot de passe changé à la main | `make db-start`, puis relancer la simulation (le connecteur est recréé) |
 

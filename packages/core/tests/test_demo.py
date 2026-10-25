@@ -5,13 +5,14 @@ from pathlib import Path
 
 from core_factories import make_tenant
 
-from autorepair_core import demo
+from autorepair_core import demo, pipelines
 from autorepair_core.agent import diagnosis, repair, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.db import Database
 from autorepair_core.fixes.repository import LocalDirectories
 from autorepair_core.sandbox.runners import LocalRunner
 from autorepair_core.secrets import LocalKeyProvider, SecretStore
+from autorepair_core.tenancy.models import Actor
 
 
 async def test_demo_repairs_the_renamed_column(
@@ -47,3 +48,20 @@ async def test_demo_repairs_the_renamed_column(
     assert fixed.fix is not None and "amount" in fixed.fix.diff
     tested = await verify.test_step(db, tid, incident, LocalRunner(timeout=60))
     assert tested.outcome == "passed", tested
+
+
+async def test_demo_keeps_a_hosted_repository(db: Database, admin_url: str, tmp_path: Path) -> None:
+    created = await make_tenant(db)
+    tid, owner = created.tenant.id, created.owner.id
+    store = SecretStore(db, LocalKeyProvider(os.urandom(32)))
+    first = await demo.run_demo(db, store, tid, owner, admin_url=admin_url, workspaces=tmp_path)
+
+    # Essai GitHub : le pipeline de démonstration pointe vers un vrai dépôt.
+    await pipelines.update_pipeline(
+        db, tid, Actor(type="user", id=owner), first.pipeline_id,
+        repository="acme/shop", git_provider="github",
+    )  # fmt: skip
+    await demo.run_demo(db, store, tid, owner, admin_url=admin_url, workspaces=tmp_path)
+
+    [pipeline] = await pipelines.list_pipelines(db, tid, owner)
+    assert (pipeline.repository, pipeline.git_provider) == ("acme/shop", "github")
