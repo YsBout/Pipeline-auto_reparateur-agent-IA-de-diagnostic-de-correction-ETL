@@ -9,6 +9,8 @@
   scripts\autorepair.ps1 install -NoInstall  n'installe aucun prérequis manquant (échoue à la place)
   scripts\autorepair.ps1 dev                 lance API, worker, Inngest et web (Ctrl+C arrête tout)
   scripts\autorepair.ps1 check               lint, types et tests, comme la CI
+  scripts\autorepair.ps1 simulate -Email vous@exemple.fr [-Tenant slug]
+                                             simulation locale d'une panne (docs\SIMULATION.md)
   scripts\autorepair.ps1 test | lint | gen-api | bench | db-start | db-stop | db-reset
 
   Les prérequis absents (uv, Node.js 22, pnpm, Git, Docker Desktop) sont installés par winget ;
@@ -20,12 +22,15 @@
 param(
   [Parameter(Position = 0)]
   [ValidateSet("install", "dev", "check", "test", "lint", "typecheck", "format", "gen-api",
-    "bench", "db-start", "db-stop", "db-reset", "help")]
+    "bench", "simulate", "db-start", "db-stop", "db-reset", "help")]
   [string]$Command = "install",
   [switch]$InstallPrereqs,  # accepté pour compatibilité : l'installation est désormais le défaut
   [switch]$NoInstall,
   [switch]$DryRun,
   [switch]$NoDb,
+  # Simulation locale : adresse de connexion à l'interface, et tenant s'il y en a plusieurs.
+  [string]$Email,
+  [string]$Tenant,
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Rest = @()
 )
@@ -387,6 +392,12 @@ switch ($Command) {
   "gen-api" {
     Run "uv" @("run", "python", "-m", "autorepair_api.openapi", "apps/api/openapi.json")
     Run "pnpm" @("--filter", "@autorepair/web", "gen:api")
+  }
+  "simulate" {
+    if (-not $Email) { throw "Indiquez votre adresse de connexion : scripts\autorepair.ps1 simulate -Email vous@exemple.fr" }
+    $simulation = @("run", "python", "scripts/simulate.py", "--email", $Email)
+    if ($Tenant) { $simulation += @("--tenant", $Tenant) }
+    Run "uv" $simulation
   }
   "bench" { Run "uv" @("run", "autorepair-bench", "--baseline", "bench/baseline.json") }
   "db-start" { Start-Supabase }

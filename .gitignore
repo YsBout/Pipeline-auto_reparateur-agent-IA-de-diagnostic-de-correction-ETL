@@ -27,3 +27,6 @@ supabase/.temp/
 .vscode/*
 !.vscode/extensions.json
 .audit-archive/
+
+# Simulation locale (scripts/simulate.py)
+.simulation/

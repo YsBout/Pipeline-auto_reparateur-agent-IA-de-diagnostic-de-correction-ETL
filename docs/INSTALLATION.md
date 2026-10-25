@@ -83,6 +83,7 @@ Rien à installer à la main : ni `make`, ni bash, ni `openssl`. Le script insta
 | `scripts\autorepair.ps1 test`, `lint`, `typecheck`, `format` | `make test`, `make lint`… |
 | `scripts\autorepair.ps1 gen-api` | `make gen-api` |
 | `scripts\autorepair.ps1 bench` | `make bench` |
+| `scripts\autorepair.ps1 simulate -Email vous@exemple.fr` | `make simulate EMAIL=vous@exemple.fr` |
 | `scripts\autorepair.ps1 db-start`, `db-stop`, `db-reset` | `make db-start`… |
 
 Si PowerShell refuse d'exécuter le script (« l'exécution de scripts est désactivée »), passer par `install.cmd` et `dev.cmd`, qui le lancent sans changer la politique du poste. Ou bien, une fois pour toutes : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
@@ -112,6 +113,8 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
 Lancer les services, tous ensemble (`make dev`, ou `uv run python scripts/dev.py` sans `make`) ou un par terminal : `make dev-api`, `make dev-worker`, `make dev-inngest`, `make dev-web`. Pour reporter les clés de Supabase local sans le script : `uv run python scripts/configure.py --from-supabase`.
 
 ## 5. Premier parcours
+
+Pour voir l'agent réparer une vraie panne sans aucun compte externe, suivre [SIMULATION.md](SIMULATION.md) : une commande prépare une base « client » locale, un dépôt dbt et envoie l'échec (`make simulate EMAIL=vous@exemple.fr`).
 
 1. Ouvrir http://localhost:3000 et demander un lien de connexion. Le lien arrive dans la boîte mail de test (http://127.0.0.1:54324).
 2. Créer le premier tenant : vous en devenez propriétaire. Le **Tableau de bord** propose alors trois premiers pas : brancher le dépôt, relier l'orchestrateur, inviter les validateurs.
