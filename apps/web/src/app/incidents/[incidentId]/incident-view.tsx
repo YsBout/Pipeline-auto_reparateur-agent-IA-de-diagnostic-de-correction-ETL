@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { use, useState } from "react";
+import { use, useState, type ReactNode } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
 import { button, ensureOk, input, useAction } from "@/components/forms";
+import { ArrowLeftIcon, ClockIcon, ExternalIcon, WrenchIcon } from "@/components/icons";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
-import { DiffView, Explanation, RiskBadge, Section } from "@/components/widgets";
+import { Badge, EmptyState, Panel, Skeleton, StatusBadge, type Tone } from "@/components/ui";
+import { DiffView, Explanation, RiskBadge } from "@/components/widgets";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
-import { fixStatusLabel, formatDate, formatPercent, methodLabel, statusLabel } from "@/lib/i18n";
+import { fixStatusLabel, formatDate, formatPercent, methodLabel } from "@/lib/i18n";
 
 export function IncidentView({ params }: { params: Promise<{ incidentId: string }> }) {
   const { incidentId } = use(params);
@@ -19,95 +21,171 @@ export function IncidentView({ params }: { params: Promise<{ incidentId: string 
 
 function Incident({ tenantId, incidentId }: { tenantId: string; incidentId: string }) {
   const { t, locale } = useApp();
+  const path = { tenant_id: tenantId };
   const { data, error, reload } = useResource(
     () =>
-      api
-        .GET("/v1/tenants/{tenant_id}/incidents/{incident_id}", {
-          params: { path: { tenant_id: tenantId, incident_id: incidentId } },
-        })
-        .then(unwrap),
+      Promise.all([
+        api
+          .GET("/v1/tenants/{tenant_id}/incidents/{incident_id}", {
+            params: { path: { ...path, incident_id: incidentId } },
+          })
+          .then(unwrap),
+        // Le nom du pipeline est un plus : son absence (droits) n'empêche pas la page.
+        api
+          .GET("/v1/tenants/{tenant_id}/pipelines", { params: { path } })
+          .then(unwrap)
+          .catch(() => []),
+      ]),
     [tenantId, incidentId],
   );
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
-  const { incident, diagnosis, fixes } = data;
+  if (!data)
+    return (
+      <div className="space-y-6" role="status" aria-label={t.loading}>
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-10 w-3/4" />
+        <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
+          <Skeleton className="h-96 rounded-xl" />
+          <Skeleton className="h-64 rounded-xl" />
+        </div>
+      </div>
+    );
+  const [{ incident, diagnosis, fixes }, pipelines] = data;
+  const pipeline = pipelines.find((p) => p.id === incident.pipeline_id);
+  const facts: [string, ReactNode][] = [
+    [t.status, <StatusBadge key="s" status={incident.status} />],
+    [t.pipeline, pipeline?.name ?? t.notAvailable],
+    [t.openedAt, formatDate(locale, incident.created_at)],
+    [t.updatedAt, formatDate(locale, incident.updated_at)],
+    [t.occurrences, String(incident.occurrences)],
+    [t.category, incident.category ?? t.notAvailable],
+    [t.errorType, incident.error_type ?? t.notAvailable],
+    [t.task, incident.task_id ?? t.notAvailable],
+    [t.dataset, incident.dataset ?? t.notAvailable],
+  ];
 
   return (
     <div className="space-y-6">
-      <Link className="text-sm underline" href="/incidents">
-        ← {t.backToIncidents}
+      <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground" href="/incidents">
+        <ArrowLeftIcon className="size-4" />
+        {t.backToIncidents}
       </Link>
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold">{incident.error_message}</h1>
-        <p className="text-sm text-zinc-500">
-          {statusLabel(t, incident.status)} · {t.openedAt} {formatDate(locale, incident.created_at)}{" "}
-          · {t.occurrences} {incident.occurrences}
-        </p>
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={incident.status} />
+          {pipeline && <Badge>{pipeline.name}</Badge>}
+          {incident.category && <Badge>{incident.category}</Badge>}
+        </div>
+        <h1 className="break-words font-mono text-lg font-semibold leading-relaxed">{incident.error_message}</h1>
       </header>
 
-      <Section title={t.diagnosis}>
-        {diagnosis ? (
-          <div className="space-y-2 text-sm">
-            <p>{diagnosis.cause}</p>
-            <Explanation text={diagnosis.explanation} />
-            <p className="text-zinc-500">
-              {diagnosis.category}/{diagnosis.subcategory} · {t.confidence}{" "}
-              {formatPercent(locale, diagnosis.confidence)} · {methodLabel(t, diagnosis.method)}
-            </p>
-            {Object.keys(diagnosis.evidence).length > 0 && (
-              <details>
-                <summary className="cursor-pointer text-zinc-500">{t.evidence}</summary>
-                <pre className="mt-1 overflow-x-auto rounded bg-zinc-50 p-2 text-xs dark:bg-zinc-900">
-                  {JSON.stringify(diagnosis.evidence, null, 2)}
-                </pre>
-              </details>
-            )}
-          </div>
-        ) : (
-          <p className="text-sm text-zinc-500">{t.noDiagnosis}</p>
-        )}
-      </Section>
-
-      {incident.traceback && (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-zinc-500">{t.traceback}</summary>
-          <pre className="mt-1 overflow-x-auto rounded bg-zinc-50 p-2 text-xs dark:bg-zinc-900">
-            {incident.traceback}
-          </pre>
-        </details>
-      )}
-
-      <Section title={t.fixes}>
-        {fixes.length === 0 ? (
-          <p className="text-sm text-zinc-500">{t.noFixes}</p>
-        ) : (
-          fixes.map((fix) => (
-            <article
-              key={fix.id}
-              className="space-y-2 rounded border border-zinc-200 p-3 dark:border-zinc-800"
-            >
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-medium">
-                  {t.attempt} {fix.attempt}
-                </span>
-                <span>{fix.summary}</span>
-                <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">
-                  {fixStatusLabel(t, fix.status)}
-                </span>
-                {fix.risk && <RiskBadge level={(fix.risk as { level?: string }).level} />}
-                {fix.pr_url && (
-                  <a className="ml-auto underline" href={fix.pr_url} target="_blank" rel="noreferrer">
-                    {t.pullRequest}
-                  </a>
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_20rem]">
+        <div className="min-w-0 space-y-6">
+          <Panel title={t.diagnosis}>
+            {diagnosis ? (
+              <div className="space-y-4 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="brand">
+                    {diagnosis.category}
+                    {diagnosis.subcategory ? ` / ${diagnosis.subcategory}` : ""}
+                  </Badge>
+                  <Badge>{methodLabel(t, diagnosis.method)}</Badge>
+                  <span className="text-xs text-muted">
+                    {t.confidence} {formatPercent(locale, diagnosis.confidence)}
+                  </span>
+                </div>
+                <p className="text-base leading-relaxed">{diagnosis.cause}</p>
+                <Explanation text={diagnosis.explanation} />
+                {Object.keys(diagnosis.evidence).length > 0 && (
+                  <Disclosure title={t.evidence}>{JSON.stringify(diagnosis.evidence, null, 2)}</Disclosure>
                 )}
               </div>
-              <DiffView diff={fix.diff} />
-              <FixFeedback tenantId={tenantId} fix={fix} onSaved={reload} />
-            </article>
-          ))
-        )}
-      </Section>
+            ) : (
+              <EmptyState icon={ClockIcon} title={t.noDiagnosis} />
+            )}
+          </Panel>
+
+          <Panel title={t.fixes} description={fixes.length ? t.fixesCount.replace("{n}", String(fixes.length)) : undefined}>
+            {fixes.length === 0 ? (
+              <EmptyState icon={WrenchIcon} title={t.noFixes} />
+            ) : (
+              <ol className="relative space-y-6 border-l pl-6">
+                {fixes.map((fix) => (
+                  <li key={fix.id} className="relative space-y-3">
+                    <span className="absolute -left-[1.95rem] top-0.5 grid size-5 place-items-center rounded-full bg-surface text-[10px] font-semibold ring-2 ring-line">
+                      {fix.attempt}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-medium">{fix.summary}</span>
+                      <Badge tone={FIX_TONES[fix.status] ?? "neutral"} dot>
+                        {fixStatusLabel(t, fix.status)}
+                      </Badge>
+                      {fix.risk && <RiskBadge level={(fix.risk as { level?: string }).level} />}
+                      <span className="text-xs text-muted">{formatDate(locale, fix.created_at)}</span>
+                      {fix.pr_url && (
+                        <a
+                          className="ml-auto inline-flex items-center gap-1 font-medium text-brand hover:underline"
+                          href={fix.pr_url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {t.pullRequest}
+                          <ExternalIcon className="size-3.5" />
+                        </a>
+                      )}
+                    </div>
+                    <DiffView diff={fix.diff} />
+                    <FixFeedback tenantId={tenantId} fix={fix} onSaved={reload} />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Panel>
+
+          {incident.traceback && (
+            <Panel title={t.traceback}>
+              <Disclosure title={t.showTraceback}>{incident.traceback}</Disclosure>
+            </Panel>
+          )}
+        </div>
+
+        <aside className="xl:sticky xl:top-20">
+          <Panel title={t.details}>
+            <dl className="space-y-3 text-sm">
+              {facts.map(([label, value]) => (
+                <div key={label} className="flex items-start justify-between gap-3">
+                  <dt className="text-muted">{label}</dt>
+                  <dd className="min-w-0 break-words text-right font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
+        </aside>
+      </div>
     </div>
+  );
+}
+
+const FIX_TONES: Record<string, Tone> = {
+  proposed: "neutral",
+  tested: "info",
+  test_failed: "critical",
+  submitted: "brand",
+  approved: "good",
+  applied: "good",
+  rejected: "neutral",
+  rolled_back: "warning",
+};
+
+// Bloc repliable pour un contenu technique long (preuves, trace d'exécution).
+function Disclosure({ title, children }: { title: string; children: string }) {
+  return (
+    <details className="group rounded-lg border">
+      <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-muted hover:text-foreground">
+        {title}
+      </summary>
+      <pre className="max-h-96 overflow-auto border-t bg-surface-muted/50 p-3 font-mono text-xs leading-5">{children}</pre>
+    </details>
   );
 }
 
@@ -147,7 +225,7 @@ function FixFeedback({
   return (
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-zinc-500">
+        <span className="text-muted">
           {fix.feedback === "good"
             ? t.feedbackGood
             : fix.feedback === "bad"

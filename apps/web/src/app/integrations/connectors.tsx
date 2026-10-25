@@ -3,8 +3,9 @@
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, ensureOk, Field, input, primary, useAction } from "@/components/forms";
+import { button, Card, DataTable, ensureOk, Field, input, primary, td, th, thead, tr, useAction } from "@/components/forms";
 import { ActionError, ErrorBox } from "@/components/shell";
+import { Badge, CardSkeleton, type Tone } from "@/components/ui";
 import { API_URL, api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate } from "@/lib/i18n";
 
@@ -14,7 +15,7 @@ export function GitHub({ tenantId }: { tenantId: string }) {
   const action = useAction();
   return (
     <Card title="GitHub">
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">{t.githubHelp}</p>
+      <p className="text-sm text-muted">{t.githubHelp}</p>
       <button
         type="button"
         className={primary}
@@ -52,7 +53,7 @@ export function GitLab({ tenantId }: { tenantId: string }) {
   const connection = data?.find((c) => c.provider === "gitlab");
   return (
     <Card title="GitLab">
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">{t.gitlabHelp}</p>
+      <p className="text-sm text-muted">{t.gitlabHelp}</p>
       {error && <ErrorBox message={error} onRetry={reload} />}
       {connection && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -77,7 +78,7 @@ export function GitLab({ tenantId }: { tenantId: string }) {
         </div>
       )}
       {webhookToken && (
-        <div role="status" className="space-y-1 rounded bg-amber-50 p-3 text-sm text-amber-950">
+        <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
           <p>{t.gitlabWebhookOnce}</p>
           <p>
             {t.gitlabWebhookUrl} : <code>{`${API_URL}/v1/webhooks/gitlab`}</code>
@@ -128,11 +129,7 @@ export function GitLab({ tenantId }: { tenantId: string }) {
   );
 }
 
-const HEALTH_STYLE: Record<string, string> = {
-  ok: "bg-emerald-100 text-emerald-900",
-  error: "bg-red-100 text-red-900",
-  unknown: "bg-zinc-100 text-zinc-700",
-};
+const HEALTH_TONES: Record<string, Tone> = { ok: "good", error: "critical", unknown: "neutral" };
 
 // Connecteurs d'orchestrateur (F-03) et sources en lecture seule (F-07), puis leur affectation.
 export function Connectors({ tenantId }: { tenantId: string }) {
@@ -148,7 +145,7 @@ export function Connectors({ tenantId }: { tenantId: string }) {
   );
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
-  if (!data) return <p className="text-zinc-500">{t.loading}</p>;
+  if (!data) return <CardSkeleton />;
   const [connectors, pipelines] = data;
   const airflow = connectors.filter((c) => c.kind === "airflow");
   const sources = connectors.filter((c) => c.kind === "postgres" || c.kind === "s3");
@@ -179,26 +176,26 @@ export function Connectors({ tenantId }: { tenantId: string }) {
   return (
     <Card title={t.connectors}>
       {connectors.length > 0 && (
-        <table className="w-full text-left text-sm">
+        <DataTable>
           <tbody>
             {connectors.map((connector) => (
-              <tr key={connector.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                <td className="py-2 pr-3">
+              <tr key={connector.id} className={tr}>
+                <td className={td}>
                   {connector.name}{" "}
-                  <span className="ml-2 text-xs text-zinc-500">{connector.kind}</span>
+                  <span className="ml-2 text-xs text-muted">{connector.kind}</span>
                 </td>
-                <td className="py-2 pr-3">
-                  <span className={`rounded px-2 py-0.5 text-xs ${HEALTH_STYLE[connector.health]}`}>
+                <td className={td}>
+                  <Badge tone={HEALTH_TONES[connector.health] ?? "neutral"} dot>
                     {{ ok: t.healthOk, error: t.healthError, unknown: t.healthUnknown }[connector.health]}
-                  </span>
+                  </Badge>
                   {connector.last_error && (
-                    <span className="ml-2 text-xs text-red-800">{connector.last_error}</span>
+                    <span className="ml-2 text-xs text-red-700 dark:text-red-300">{connector.last_error}</span>
                   )}
                 </td>
-                <td className="py-2 pr-3 text-xs text-zinc-500">
+                <td className={`${td} text-xs text-muted`}>
                   {connector.last_checked_at ? formatDate(locale, connector.last_checked_at) : ""}
                 </td>
-                <td className="space-x-2 py-2 text-right whitespace-nowrap">
+                <td className={`${td} space-x-2 whitespace-nowrap text-right`}>
                   <button
                     type="button"
                     className={button}
@@ -237,26 +234,26 @@ export function Connectors({ tenantId }: { tenantId: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       )}
       <NewConnector tenantId={tenantId} onCreated={reload} />
       {pipelines.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">{t.assignment}</h3>
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs text-zinc-500">
+          <DataTable>
+            <thead className={thead}>
               <tr>
-                <th className="py-1 pr-3">{t.pipeline}</th>
-                <th className="py-1 pr-3">{t.repository}</th>
-                <th className="py-1 pr-3">{t.orchestratorConnector}</th>
-                <th className="py-1">{t.dataSource}</th>
+                <th className={th}>{t.pipeline}</th>
+                <th className={th}>{t.repository}</th>
+                <th className={th}>{t.orchestratorConnector}</th>
+                <th className={th}>{t.dataSource}</th>
               </tr>
             </thead>
             <tbody>
               {pipelines.map((pipeline) => (
-                <tr key={pipeline.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                  <td className="py-2 pr-3">{pipeline.name}</td>
-                  <td className="py-2 pr-3">
+                <tr key={pipeline.id} className={tr}>
+                  <td className={td}>{pipeline.name}</td>
+                  <td className={td}>
                     <div className="flex gap-1">
                       <select
                         className={input}
@@ -293,7 +290,7 @@ export function Connectors({ tenantId }: { tenantId: string }) {
                       ["source", sources, pipeline.source_connector_id],
                     ] as const
                   ).map(([slot, choices, current]) => (
-                    <td key={slot} className="py-2 pr-3">
+                    <td key={slot} className={td}>
                       <select
                         className={input}
                         defaultValue={current ?? ""}
@@ -312,7 +309,7 @@ export function Connectors({ tenantId }: { tenantId: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
       {action.error !== null && <ActionError error={action.error} />}
@@ -353,7 +350,7 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
           ];
   return (
     <form
-      className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800"
+      className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
       onSubmit={(event) => {
         event.preventDefault();
         action.run(async () => {
@@ -416,8 +413,8 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
           />
         </Field>
       </div>
-      <p className="text-xs text-zinc-500">{t.secretHelp}</p>
-      {kind === "s3" && <p className="text-xs text-zinc-500">{t.s3Help}</p>}
+      <p className="text-xs text-muted">{t.secretHelp}</p>
+      {kind === "s3" && <p className="text-xs text-muted">{t.s3Help}</p>}
       <button type="submit" className={primary} disabled={action.busy}>
         {t.create}
       </button>
