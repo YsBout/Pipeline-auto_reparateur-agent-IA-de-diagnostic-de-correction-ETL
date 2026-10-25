@@ -286,3 +286,75 @@ async def test_litellm_client_with_mocked_provider() -> None:
         litellm.acompletion = original  # type: ignore[assignment]
     assert json.loads(completion.text) == {"category": "schema"}
     assert completion.prompt_tokens > 0 and completion.cost > 0
+
+
+def local_profile(provider: str, model: str) -> Profile:
+    settings = ProfileSettings(name=provider, provider=provider, model=model)  # type: ignore[arg-type]
+    return Profile(
+        **settings.model_dump(), id=UUID(int=2), has_secret=False, enabled=True,
+        verified_at=None, verification=None, created_at="2026-10-25T00:00:00Z",  # type: ignore[arg-type]
+    )  # fmt: skip
+
+
+async def test_local_servers_get_their_default_address(db: Database, store: SecretStore) -> None:
+    assert local_profile("ollama", "llama3.1").base_url == "http://localhost:11434"
+    assert local_profile("lm_studio", "qwen2.5").base_url == "http://localhost:1234/v1"
+    custom = ProfileSettings(name="o", provider="ollama", model="m", base_url="http://gpu:11434")
+    assert custom.base_url == "http://gpu:11434"
+    # Sans clé : le profil s'enregistre, la base accepte les deux fournisseurs.
+    created = await make_tenant(db)
+    actor = Actor(type="user", id=created.owner.id)
+    for provider in ("ollama", "lm_studio"):
+        settings = ProfileSettings(name=provider, provider=provider, model="m")  # type: ignore[arg-type]
+        profile = await profiles.create_profile(db, store, created.tenant.id, actor, settings, None)
+        assert profile.provider == provider and not profile.has_secret
+
+
+def test_hosted_platform_refuses_internal_model_servers() -> None:
+    for url in (
+        "http://localhost:11434", "https://localhost:11434", "https://127.0.0.1:1234/v1",
+        "https://10.0.0.5:11434", "https://169.254.169.254", "https://ollama.internal",
+        "http://ollama.acme.com",
+    ):  # fmt: skip
+        with pytest.raises(ProfileError):
+            profiles.check_endpoint(url, hosted=True)
+    profiles.check_endpoint("https://ollama.acme.com", hosted=True)
+    profiles.check_endpoint(None, hosted=True)
+    # En développement, le serveur tourne sur le poste.
+    profiles.check_endpoint("http://localhost:11434", hosted=False)
+
+
+async def test_litellm_routes_local_servers() -> None:
+    import litellm
+
+    seen: dict[str, Any] = {}
+    original, original_embedding = litellm.acompletion, litellm.aembedding
+
+    async def mocked(**kwargs: Any) -> Any:
+        seen[kwargs["model"]] = kwargs
+        return await original(**kwargs, mock_response='{"category": "schema"}')
+
+    async def mocked_embedding(**kwargs: Any) -> Any:
+        seen[kwargs["model"]] = kwargs
+        return litellm.EmbeddingResponse(
+            data=[{"embedding": [0.1, 0.2], "index": 0, "object": "embedding"}]
+        )
+
+    litellm.acompletion, litellm.aembedding = mocked, mocked_embedding  # type: ignore[assignment]
+    try:
+        client = LiteLLMClient()
+        for provider, model in (("ollama", "llama3.1"), ("lm_studio", "qwen2.5")):
+            await client.complete(
+                local_profile(provider, model), None, [{"role": "user", "content": "x"}],
+                Verdict.model_json_schema(),
+            )  # fmt: skip
+        vectors = await client.embed(local_profile("ollama", "nomic-embed-text"), None, ["x"])
+    finally:
+        litellm.acompletion, litellm.aembedding = original, original_embedding  # type: ignore[assignment]
+
+    ollama = seen["ollama_chat/llama3.1"]
+    assert ollama["api_base"] == "http://localhost:11434" and ollama["api_key"] is None
+    lm_studio = seen["lm_studio/qwen2.5"]
+    # Le client OpenAI de LM Studio exige une clé, même factice.
+    assert lm_studio["api_base"] == "http://localhost:1234/v1" and lm_studio["api_key"]
+    assert "ollama/nomic-embed-text" in seen and vectors.vectors == [[0.1, 0.2]]

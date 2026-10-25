@@ -62,6 +62,8 @@ Si vous avez plusieurs tenants, ajoutez `--tenant <identifiant>` (Windows : `-Te
 | http://localhost:3000 (Tableau de bord) | L'incident dans l'activité du jour, la répartition par état, les incidents récents |
 | Intégrations › Orchestrateurs et sources | La source « Base locale de démonstration », **opérationnelle** après la lecture de l'échantillon |
 
+Le correctif de la simulation vient du catalogue de règles : aucun modèle de langage n'est nécessaire. Pour voir aussi l'explication rédigée par un modèle, sans clé ni service externe, branchez Ollama ou LM Studio (section « Serveur de modèles local » d'[INSTALLATION.md](INSTALLATION.md)) et affectez le profil à la tâche « explication ».
+
 Sans hébergeur Git (GitHub ou GitLab), le parcours s'arrête au correctif **testé**. L'agent ne modifie jamais les fichiers locaux, et la soumission en Pull Request, qui alimente la **File de validation**, demande un dépôt hébergé (section 6 d'[INSTALLATION.md](INSTALLATION.md)).
 
 ## 4. Se connecter soi-même à la base locale

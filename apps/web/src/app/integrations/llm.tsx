@@ -14,8 +14,18 @@ type Task = "qualification" | "fix_generation" | "explanation" | "embeddings";
 
 const PROVIDERS: Provider[] = [
   "openai", "anthropic", "gemini", "mistral", "cohere", "azure", "bedrock", "vertex_ai",
-  "openrouter", "openai_compatible",
+  "openrouter", "openai_compatible", "ollama", "lm_studio",
 ];  // prettier-ignore
+// Serveurs de modèles installés chez le client : adresse par défaut et modèle d'exemple.
+const LOCAL_SERVERS: Partial<Record<Provider, { url: string; model: string }>> = {
+  ollama: { url: "http://localhost:11434", model: "llama3.1" },
+  lm_studio: { url: "http://localhost:1234/v1", model: "qwen2.5-7b-instruct" },
+};
+const PROVIDER_LABELS: Partial<Record<Provider, string>> = {
+  ollama: "Ollama",
+  lm_studio: "LM Studio",
+  openai_compatible: "openai_compatible",
+};
 const TASKS: Task[] = ["qualification", "fix_generation", "explanation", "embeddings"];
 
 // Profils LLM du client (chapitre 5) : clé au coffre, vérification avant activation,
@@ -233,6 +243,16 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
   const [form, setForm] = useState(empty);
   const action = useAction();
   const set = (key: keyof typeof empty, value: string) => setForm({ ...form, [key]: value });
+  const local = LOCAL_SERVERS[form.provider];
+  // Un serveur local reçoit son adresse par défaut, sauf si une autre a été saisie.
+  const chooseProvider = (provider: Provider) => {
+    const defaults = Object.values(LOCAL_SERVERS).map((server) => server.url);
+    const baseUrl =
+      !form.base_url || defaults.includes(form.base_url)
+        ? (LOCAL_SERVERS[provider]?.url ?? "")
+        : form.base_url;
+    setForm({ ...form, provider, base_url: baseUrl });
+  };
   return (
     <form
       className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
@@ -272,21 +292,36 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
           <input className={`${input} w-full`} required value={form.name} onChange={(e) => set("name", e.target.value)} />
         </Field>
         <Field label={t.provider}>
-          <select className={`${input} w-full`} value={form.provider} onChange={(e) => set("provider", e.target.value)}>
+          <select
+            className={`${input} w-full`}
+            value={form.provider}
+            onChange={(e) => chooseProvider(e.target.value as Provider)}
+          >
             {PROVIDERS.map((p) => (
               <option key={p} value={p}>
-                {p}
+                {LOCAL_SERVERS[p] ? `${PROVIDER_LABELS[p]} (${t.localServer})` : (PROVIDER_LABELS[p] ?? p)}
               </option>
             ))}
           </select>
         </Field>
         <Field label={t.model}>
-          <input className={`${input} w-full`} required value={form.model} onChange={(e) => set("model", e.target.value)} />
+          <input
+            className={`${input} w-full`}
+            required
+            placeholder={local?.model}
+            value={form.model}
+            onChange={(e) => set("model", e.target.value)}
+          />
         </Field>
         <Field label={t.baseUrl}>
-          <input className={`${input} w-full`} value={form.base_url} onChange={(e) => set("base_url", e.target.value)} />
+          <input
+            className={`${input} w-full`}
+            placeholder={local?.url}
+            value={form.base_url}
+            onChange={(e) => set("base_url", e.target.value)}
+          />
         </Field>
-        <Field label={t.apiKey}>
+        <Field label={local ? t.apiKeyOptional : t.apiKey}>
           <input
             className={`${input} w-full`}
             type="password"
@@ -319,6 +354,11 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
           </select>
         </Field>
       </div>
+      {local && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-100">
+          {form.provider === "ollama" ? t.ollamaHelp : t.lmStudioHelp}
+        </div>
+      )}
       <p className="text-xs text-muted">{t.secretHelp}</p>
       <button type="submit" className={primary} disabled={action.busy}>
         {t.create}

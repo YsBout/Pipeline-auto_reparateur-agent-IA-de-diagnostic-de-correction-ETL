@@ -6755,7 +6755,9 @@
               "bedrock",
               "vertex_ai",
               "openrouter",
-              "openai_compatible"
+              "openai_compatible",
+              "ollama",
+              "lm_studio"
             ],
             "title": "Provider"
           },
@@ -6938,7 +6940,9 @@
               "bedrock",
               "vertex_ai",
               "openrouter",
-              "openai_compatible"
+              "openai_compatible",
+              "ollama",
+              "lm_studio"
             ],
             "title": "Provider"
           },

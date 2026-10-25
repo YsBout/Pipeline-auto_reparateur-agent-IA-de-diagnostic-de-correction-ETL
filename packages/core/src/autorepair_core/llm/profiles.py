@@ -1,7 +1,9 @@
 """Profils LLM du tenant et affectation par tâche (chapitre 5)."""
 
+import ipaddress
 from datetime import datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from psycopg import errors
@@ -15,8 +17,13 @@ from autorepair_core.tenancy.models import Actor
 
 Provider = Literal[
     "openai", "anthropic", "gemini", "mistral", "cohere", "azure", "bedrock", "vertex_ai",
-    "openrouter", "openai_compatible",
+    "openrouter", "openai_compatible", "ollama", "lm_studio",
 ]  # fmt: skip
+# Serveurs de modèles installés chez le client : adresse par défaut, aucune clé nécessaire.
+LOCAL_SERVERS: dict[str, str] = {
+    "ollama": "http://localhost:11434",
+    "lm_studio": "http://localhost:1234/v1",
+}
 Task = Literal["qualification", "fix_generation", "explanation", "embeddings"]
 Retention = Literal["30d", "zero"]
 
@@ -56,7 +63,35 @@ class ProfileSettings(BaseModel):
     def _compatible_endpoint(self) -> "ProfileSettings":
         if self.provider == "openai_compatible" and not self.base_url:
             raise ValueError("un endpoint compatible OpenAI exige une URL de base")
+        if self.provider in LOCAL_SERVERS and not self.base_url:
+            self.base_url = LOCAL_SERVERS[self.provider]
         return self
+
+
+def check_endpoint(base_url: str | None, *, hosted: bool) -> None:
+    """Plateforme hébergée (préproduction, production) : l'URL d'un modèle vise un service
+    joignable par Internet, en HTTPS. `localhost` ou une adresse privée y désigneraient les
+    serveurs de la plateforme elle-même. En développement, Ollama ou LM Studio tournent sur le
+    poste, en HTTP local."""
+    if base_url is None or not hosted:
+        return
+    parts = urlsplit(base_url)
+    host = parts.hostname or ""
+    if parts.scheme != "https":
+        raise ProfileError("plateforme hébergée : l'URL du modèle doit être en HTTPS")
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        raise ProfileError(
+            "adresse interne refusée : exposez le serveur de modèles par une adresse publique"
+        )
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    # `is_global` est une propriété d'ipaddress, pas une méthode.
+    if not address.is_global:  # nosemgrep: is-function-without-parentheses
+        raise ProfileError(
+            "adresse interne refusée : exposez le serveur de modèles par une adresse publique"
+        )
 
 
 class Profile(ProfileSettings):
