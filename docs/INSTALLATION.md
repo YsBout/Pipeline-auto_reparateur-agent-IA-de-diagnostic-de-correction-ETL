@@ -115,7 +115,7 @@ Lancer les services, tous ensemble (`make dev`, ou `uv run python scripts/dev.py
 
 ## 5. Premier parcours
 
-Pour voir l'agent réparer une vraie panne sans aucun compte externe, suivre [SIMULATION.md](SIMULATION.md) : une commande prépare une base « client » locale, un dépôt dbt et envoie l'échec (`make simulate EMAIL=vous@exemple.fr`).
+Pour voir l'agent réparer une vraie panne sans aucun compte externe : bouton **« Lancer une démo »** du tableau de bord. Il crée une base « client » locale, la relie au tenant comme source, fait échouer un pipeline dbt et ouvre l'incident pour suivre la réparation en direct. Détails et variante en ligne de commande : [SIMULATION.md](SIMULATION.md).
 
 1. Ouvrir http://localhost:3000 et demander un lien de connexion. Le lien arrive dans la boîte mail de test (http://127.0.0.1:54324).
 2. Créer le premier tenant : vous en devenez propriétaire. Le **Tableau de bord** propose alors trois premiers pas : brancher le dépôt, relier l'orchestrateur, inviter les validateurs.

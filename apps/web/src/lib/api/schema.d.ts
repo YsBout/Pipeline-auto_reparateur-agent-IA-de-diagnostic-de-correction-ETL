@@ -1170,6 +1170,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Demo
+         * @description Prépare la base de démonstration, le pipeline et sa source, puis fait échouer un run.
+         *
+         *     Développement uniquement : ailleurs, la route n'existe pas (404).
+         */
+        post: operations["run_demo_v1_tenants__tenant_id__demo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1544,6 +1566,23 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** DemoRun */
+        DemoRun: {
+            /**
+             * Pipeline Id
+             * Format: uuid
+             */
+            pipeline_id: string;
+            /**
+             * Connector Id
+             * Format: uuid
+             */
+            connector_id: string;
+            /** Incident Id */
+            incident_id: string | null;
+            /** Incident Created */
+            incident_created: boolean;
         };
         /** Diagnosis */
         Diagnosis: {
@@ -4927,6 +4966,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_demo_v1_tenants__tenant_id__demo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoRun"];
+                };
             };
             /** @description Validation Error */
             422: {

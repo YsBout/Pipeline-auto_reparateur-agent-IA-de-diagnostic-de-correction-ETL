@@ -21,6 +21,9 @@ ENV = ROOT / ".env"
 WEB_ENV = ROOT / "apps" / "web" / ".env.local"
 WEB_KEYS = ("NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY")
 # Clé de `supabase status -o env` -> variables de .env qui la reçoivent.
+# Développement : réglages de la démonstration (bouton « Lancer une démo »).
+WORKSPACES = ROOT / ".simulation" / "workspaces"
+LOCAL_ADMIN_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 SUPABASE_KEYS = {
     "ANON_KEY": ("SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY"),
     "SERVICE_ROLE_KEY": ("SUPABASE_SERVICE_ROLE_KEY",),
@@ -59,6 +62,16 @@ def set_env(path: Path, name: str, value: str) -> bool:
     return True
 
 
+def ensure_dev_defaults() -> bool:
+    """Réglages de la démonstration en développement ; vrai si .env a changé.
+
+    N'écrit que des valeurs vides ou absentes, et rien hors de APP_ENV=development."""
+    if read_env(ENV).get("APP_ENV", "development") != "development":
+        return False
+    changed = set_env(ENV, "DEV_WORKSPACES_DIR", WORKSPACES.as_posix())
+    return set_env(ENV, "DEMO_ADMIN_DATABASE_URL", LOCAL_ADMIN_URL) or changed
+
+
 def supabase_status() -> dict[str, str]:
     pnpm = shutil.which("pnpm")
     if pnpm is None:
@@ -95,6 +108,7 @@ def main() -> None:
         print("  ✓ .env créé depuis .env.example")
     set_env(ENV, "SECRETS_MASTER_KEY", base64.b64encode(secrets.token_bytes(32)).decode())
     set_env(ENV, "APP_SIGNING_SECRET", base64.b64encode(secrets.token_bytes(32)).decode())
+    ensure_dev_defaults()
 
     if args.from_supabase:
         status = supabase_status()

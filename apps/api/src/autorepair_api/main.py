@@ -12,6 +12,7 @@ from autorepair_api.auth import TokenVerifier
 from autorepair_api.routes import (
     administration,
     connectors,
+    demo,
     events,
     git,
     llm,
@@ -120,6 +121,7 @@ def create_app(
     app.include_router(validations.router, prefix="/v1")
     app.include_router(webhooks.router, prefix="/v1")
     app.include_router(administration.router, prefix="/v1")
+    app.include_router(demo.router, prefix="/v1")
     return app
 
 

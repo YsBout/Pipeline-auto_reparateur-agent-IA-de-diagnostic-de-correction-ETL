@@ -22,34 +22,31 @@ make dev                      # Windows : dev.cmd
 2. Ouvrir la boîte mail de test sur http://127.0.0.1:54324 et cliquer sur le lien reçu.
 3. Créer votre tenant (nom et identifiant).
 
-## 2. Lancer la simulation
+## 2. Lancer la démonstration : un clic
+
+Sur le **Tableau de bord**, cliquer sur **« Lancer une démo »**. Ce bouton n'existe qu'en développement, pour un administrateur des intégrations. Pour un tenant neuf, le panneau est déjà ouvert ; sinon, le bouton se trouve en haut à droite.
+
+En un clic :
+
+1. une base « client » est créée dans votre PostgreSQL local : le schéma `demo_shop`, la table `stg_orders` (3 commandes) et le rôle `autorepair_demo_reader`, qui n'a que le droit de lecture ;
+2. elle est **reliée à votre tenant comme source**, sous le nom « Base locale de démonstration » (visible dans Intégrations › Orchestrateurs et sources) ;
+3. le pipeline dbt « Commandes (démo) » est créé. Son dépôt local est `.simulation/workspaces/shop`, un dossier ignoré par Git ;
+4. le run du pipeline **échoue**, comme chez un client ;
+5. la page de l'incident s'ouvre et se met à jour seule pendant que l'agent travaille.
+
+`make dev` et `dev.cmd` renseignent eux-mêmes, au démarrage, les deux réglages nécessaires dans `.env` : `DEV_WORKSPACES_DIR` et `DEMO_ADMIN_DATABASE_URL`. Si le bouton répond « démonstration non configurée », il suffit de redémarrer les services.
+
+Relancer la démonstration ne crée pas de doublon. Tant que l'incident est ouvert, le nouvel échec s'y ajoute comme une occurrence. Le mot de passe du rôle de lecture est renouvelé à chaque fois et rangé chiffré au coffre du tenant.
+
+### Variante en ligne de commande
+
+Le même scénario existe en ligne de commande. L'échec y passe par le **webhook public** (compte de service et clé d'ingestion), exactement comme chez un client :
 
 ```bash
 make simulate EMAIL=vous@exemple.fr
 # sans make :  uv run python scripts/simulate.py --email vous@exemple.fr
 # Windows :    scripts\autorepair.ps1 simulate -Email vous@exemple.fr
 ```
-
-Au **premier lancement**, le script :
-
-1. crée la base « client » : le schéma `demo_shop`, la table `stg_orders` (3 commandes) et le rôle `autorepair_demo_reader`, qui n'a que le droit de lecture ;
-2. écrit le dépôt dbt local dans `.simulation/workspaces/shop`, un dossier ignoré par Git ;
-3. renseigne `DEV_WORKSPACES_DIR` dans `.env`, puis s'arrête.
-
-Il faut alors **redémarrer les services** (Ctrl+C, puis `make dev`) et relancer la même commande. Le worker ne lit `.env` qu'au démarrage.
-
-Au **second lancement**, le script prépare votre tenant :
-
-- le pipeline « Commandes (simulation) », relié au dépôt `shop` ;
-- la source PostgreSQL « Base locale de démonstration », qui pointe vers `127.0.0.1:54322`, schéma `demo_shop`, avec le rôle en lecture seule ;
-- un compte de service `simulation-locale` et une clé d'ingestion valable 24 heures.
-
-Il envoie ensuite l'échec du run à l'API, exactement comme le ferait l'orchestrateur.
-
-Le script peut être relancé autant de fois que l'on veut. Chaque exécution :
-
-- renouvelle le mot de passe du rôle de lecture et recrée le connecteur, qui le garde chiffré au coffre du tenant ;
-- envoie un nouvel échec : il s'ajoute aux occurrences de l'incident tant que celui-ci est ouvert.
 
 Si vous avez plusieurs tenants, ajoutez `--tenant <identifiant>` (Windows : `-Tenant <identifiant>`).
 
@@ -58,7 +55,7 @@ Si vous avez plusieurs tenants, ajoutez `--tenant <identifiant>` (Windows : `-Te
 | Où | Ce qu'on y voit |
 | --- | --- |
 | http://127.0.0.1:8288 (Inngest) | Les étapes de l'agent, l'une après l'autre : qualifier, chercher en mémoire, corriger, tester, soumettre |
-| http://localhost:3000/incidents/… (lien affiché par le script) | Le diagnostic (dérive de schéma, colonne renommée, confiance), puis le correctif proposé, son diff et son état **testé** |
+| La page de l'incident (ouverte par le bouton) | Le suivi **« Réparation par l'agent »** : échec reçu, diagnostic, correctif proposé, testé en sandbox, validation humaine, mis à jour en direct. Puis le diagnostic (dérive de schéma, colonne renommée, confiance), le correctif, son diff et son état **testé** |
 | http://localhost:3000 (Tableau de bord) | L'incident dans l'activité du jour, la répartition par état, les incidents récents |
 | Intégrations › Orchestrateurs et sources | La source « Base locale de démonstration », **opérationnelle** après la lecture de l'échantillon |
 
@@ -108,8 +105,11 @@ L'agent lit au plus 1 000 lignes par table citée par le modèle (`ref()` et `so
 | --- | --- | --- |
 | `Aucun tenant pour …` | Pas encore connecté, ou adresse différente | Se connecter à l'interface et créer le tenant, puis relancer avec la même adresse |
 | `API injoignable` | Services arrêtés | `make dev` (Windows : `dev.cmd`) |
+| « démonstration non configurée » | `.env` installé avant la démonstration | Redémarrer les services : `make dev` / `dev.cmd` complètent `.env` |
+| « PostgreSQL local injoignable » | Supabase arrêté | `make db-start` (Windows : `scripts\autorepair.ps1 db-start`) |
+| Pas de bouton « Lancer une démo » | Hors développement, ou sans la permission de gérer les intégrations | Vérifier `APP_ENV=development` ; se connecter avec un compte administrateur ou propriétaire |
 | L'incident reste « ouvert », rien dans Inngest | Serveur Inngest ou worker arrêté | Vérifier http://127.0.0.1:8288 ; relancer `make dev` |
-| Diagnostic présent, mais pas de correctif | `DEV_WORKSPACES_DIR` absent au démarrage du worker, ou `GITHUB_APP_ID` renseigné (le worker lit alors les dépôts sur GitHub) | Redémarrer les services après le premier lancement ; vider `GITHUB_APP_ID` pour la simulation |
+| Diagnostic présent, mais pas de correctif | `GITHUB_APP_ID` renseigné : le worker lit alors les dépôts sur GitHub, pas le dossier local | Vider `GITHUB_APP_ID` dans `.env` pour la démonstration, puis redémarrer |
 | Pas de correctif, pipeline en « observation » | Niveau d'autonomie 0 | Le script remet le niveau 1 ; sinon Administration › Agent et pipelines |
 | Source « en erreur » | Base arrêtée ou mot de passe changé à la main | `make db-start`, puis relancer la simulation (le connecteur est recréé) |
 

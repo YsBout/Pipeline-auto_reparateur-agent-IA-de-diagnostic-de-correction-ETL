@@ -1,28 +1,44 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { use, useState, type ReactNode } from "react";
 
-import { useApp, useResource } from "@/components/app-context";
+import { useApp, useLiveResource } from "@/components/app-context";
 import { button, ensureOk, input, useAction } from "@/components/forms";
-import { ArrowLeftIcon, ClockIcon, ExternalIcon, WrenchIcon } from "@/components/icons";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ClockIcon,
+  ExternalIcon,
+  WrenchIcon,
+  XCircleIcon,
+} from "@/components/icons";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { Badge, EmptyState, Panel, Skeleton, StatusBadge, type Tone } from "@/components/ui";
 import { DiffView, Explanation, RiskBadge } from "@/components/widgets";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
-import { fixStatusLabel, formatDate, formatPercent, methodLabel } from "@/lib/i18n";
+import { fixStatusLabel, formatDate, formatPercent, type Messages, methodLabel } from "@/lib/i18n";
+import { agentWorking, repairProgress, type Step, type StepKey } from "@/lib/progress";
 
 export function IncidentView({ params }: { params: Promise<{ incidentId: string }> }) {
   const { incidentId } = use(params);
+  const demo = useSearchParams().get("demo") === "1";
   return (
-    <AppShell>{(tenantId) => <Incident tenantId={tenantId} incidentId={incidentId} />}</AppShell>
+    <AppShell>
+      {(tenantId) => <Incident tenantId={tenantId} incidentId={incidentId} demo={demo} />}
+    </AppShell>
   );
 }
 
-function Incident({ tenantId, incidentId }: { tenantId: string; incidentId: string }) {
+// Rafraîchissement : toutes les 3 s tant que l'agent travaille, puis toutes les 30 s.
+const FAST_MS = 3_000;
+const SLOW_MS = 30_000;
+
+function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId: string; demo: boolean }) {
   const { t, locale } = useApp();
   const path = { tenant_id: tenantId };
-  const { data, error, reload } = useResource(
+  const { data, error, reload } = useLiveResource(
     () =>
       Promise.all([
         api
@@ -37,8 +53,14 @@ function Incident({ tenantId, incidentId }: { tenantId: string; incidentId: stri
           .catch(() => []),
       ]),
     [tenantId, incidentId],
+    (current) => {
+      if (!current) return FAST_MS;
+      const [detail] = current;
+      const steps = repairProgress(detail.incident, detail.diagnosis, detail.fixes);
+      return agentWorking(detail.incident, steps) ? FAST_MS : SLOW_MS;
+    },
   );
-  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
   if (!data)
     return (
       <div className="space-y-6" role="status" aria-label={t.loading}>
@@ -78,6 +100,8 @@ function Incident({ tenantId, incidentId }: { tenantId: string; incidentId: stri
         </div>
         <h1 className="break-words font-mono text-lg font-semibold leading-relaxed">{incident.error_message}</h1>
       </header>
+
+      <RepairProgress incident={incident} diagnosis={diagnosis} fixes={fixes} demo={demo} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-6">
@@ -163,6 +187,97 @@ function Incident({ tenantId, incidentId }: { tenantId: string; incidentId: stri
         </aside>
       </div>
     </div>
+  );
+}
+
+const STEP_LABELS: Record<StepKey, keyof Messages> = {
+  received: "stepReceived",
+  diagnosed: "stepDiagnosed",
+  fixed: "stepFixed",
+  tested: "stepTested",
+  review: "stepReview",
+};
+
+// L'agent au travail : chaque étape de la réparation, mise à jour en direct.
+function RepairProgress({
+  incident,
+  diagnosis,
+  fixes,
+  demo,
+}: {
+  incident: Schemas["Incident"];
+  diagnosis: Schemas["Diagnosis"] | null;
+  fixes: Schemas["Fix"][];
+  demo: boolean;
+}) {
+  const { t } = useApp();
+  const steps = repairProgress(incident, diagnosis, fixes);
+  const working = agentWorking(incident, steps);
+  const latest = [...fixes].sort((a, b) => b.attempt - a.attempt)[0];
+  const testedLocally = steps[3].state === "done" && latest && !latest.pr_url;
+  return (
+    <Panel
+      title={t.repairProgress}
+      action={
+        working ? (
+          <Badge tone="brand" dot>
+            {t.agentWorking}
+          </Badge>
+        ) : undefined
+      }
+    >
+      <ol className="grid gap-3 sm:grid-cols-5">
+        {steps.map((step: Step, index) => (
+          <li key={step.key} className="flex items-center gap-2.5 sm:flex-col sm:items-start">
+            <StepDot state={step.state} index={index + 1} />
+            <span
+              className={`text-sm ${step.state === "pending" ? "text-muted" : "font-medium"} ${
+                step.state === "failed" ? "text-red-700 dark:text-red-300" : ""
+              }`}
+            >
+              {t[STEP_LABELS[step.key]]}
+              {step.key === "tested" && latest && latest.attempt > 1 && (
+                <span className="block text-xs font-normal text-muted">
+                  {t.attemptOf.replace("{n}", String(latest.attempt))}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {(demo || testedLocally) && (
+        <p className="mt-4 rounded-lg bg-surface-muted/60 px-3 py-2 text-sm text-muted">
+          {testedLocally ? t.testedLocallyHelp : t.demoWatchHelp}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+function StepDot({ state, index }: { state: Step["state"]; index: number }) {
+  if (state === "done")
+    return (
+      <span className="grid size-7 place-items-center rounded-full bg-emerald-500 text-white">
+        <CheckIcon className="size-4" />
+      </span>
+    );
+  if (state === "failed")
+    return (
+      <span className="grid size-7 place-items-center rounded-full bg-red-500 text-white">
+        <XCircleIcon className="size-4" />
+      </span>
+    );
+  if (state === "current")
+    return (
+      <span className="relative grid size-7 place-items-center rounded-full bg-brand text-xs font-semibold text-white dark:text-zinc-950">
+        <span className="absolute inset-0 animate-ping rounded-full bg-brand opacity-30" aria-hidden="true" />
+        {index}
+      </span>
+    );
+  return (
+    <span className="grid size-7 place-items-center rounded-full bg-surface-muted text-xs font-semibold text-muted ring-1 ring-line">
+      {index}
+    </span>
   );
 }
 

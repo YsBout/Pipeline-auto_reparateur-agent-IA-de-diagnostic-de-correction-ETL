@@ -1,0 +1,55 @@
+// Avancement de la réparation d'un incident, déduit de son état : utilisé par la page de
+// l'incident pour montrer l'agent au travail. Fonction pure, testée à part.
+
+export type StepKey = "received" | "diagnosed" | "fixed" | "tested" | "review";
+export type StepState = "done" | "current" | "pending" | "failed";
+export type Step = { key: StepKey; state: StepState };
+
+type IncidentLike = { status: string };
+type FixLike = { attempt: number; status: string; pr_url?: string | null };
+
+const TESTED = new Set(["tested", "submitted", "approved", "applied", "rolled_back"]);
+const REVIEWED = new Set(["submitted", "approved", "applied", "rolled_back"]);
+const CLOSED = new Set(["resolved", "rejected"]);
+// Au-delà, l'agent s'arrête et confie la panne à un humain (chapitre 4).
+export const MAX_ATTEMPTS = 3;
+
+export function repairProgress(
+  incident: IncidentLike,
+  diagnosis: unknown | null,
+  fixes: FixLike[],
+): Step[] {
+  const latest = [...fixes].sort((a, b) => b.attempt - a.attempt)[0];
+  const closed = CLOSED.has(incident.status);
+  const exhausted = latest?.status === "test_failed" && latest.attempt >= MAX_ATTEMPTS;
+
+  const diagnosed: StepState = diagnosis ? "done" : closed ? "pending" : "current";
+  let fixed: StepState = "pending";
+  let tested: StepState = "pending";
+  let review: StepState = "pending";
+  if (diagnosis) {
+    if (!latest) fixed = closed ? "pending" : "current";
+    else {
+      fixed = "done";
+      if (TESTED.has(latest.status)) tested = "done";
+      else if (latest.status === "test_failed") tested = exhausted ? "failed" : "current";
+      else tested = "current";
+    }
+  }
+  if (latest && REVIEWED.has(latest.status)) review = "done";
+  else if (tested === "done") review = "current";
+  if (incident.status === "resolved") review = "done";
+  return [
+    { key: "received", state: "done" },
+    { key: "diagnosed", state: diagnosed },
+    { key: "fixed", state: fixed },
+    { key: "tested", state: tested },
+    { key: "review", state: review },
+  ];
+}
+
+// L'agent travaille encore : la page se rafraîchit vite tant que c'est le cas.
+export function agentWorking(incident: IncidentLike, steps: Step[]): boolean {
+  if (CLOSED.has(incident.status)) return false;
+  return steps.some((s) => s.state === "current" && s.key !== "review");
+}
