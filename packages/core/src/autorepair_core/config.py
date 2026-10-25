@@ -39,8 +39,15 @@ class Settings(BaseSettings):
     inngest_event_key: SecretStr | None = None
     inngest_signing_key: SecretStr | None = None
 
-    # Clé maître locale du chiffrement des secrets (32 octets en base64), hors production.
+    # Clé maître du chiffrement des secrets : locale (32 octets en base64) hors production, ou
+    # AWS KMS (obligatoire en production). Droits IAM : kms:Encrypt et kms:Decrypt sur la clé.
+    kms_provider: Literal["local", "aws"] = "local"
     secrets_master_key: SecretStr | None = None
+    aws_kms_key_id: str | None = None
+    aws_region: str = "eu-west-3"
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: SecretStr | None = None
+    aws_session_token: SecretStr | None = None
 
     # Sandbox d'exécution des correctifs (chapitre 6) : E2B en production.
     sandbox_provider: Literal["local", "e2b"] = "local"

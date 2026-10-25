@@ -1,7 +1,8 @@
-"""Requêtes signées vers un stockage objet compatible S3 (AWS Signature V4).
+"""Requêtes signées AWS Signature V4.
 
-Partagé par la copie WORM du journal d'audit (F-33) et la source de fichiers en lecture seule
-(F-07). Fonctionne avec AWS, Scaleway, OVH, MinIO : adressage par chemin (`/compartiment/clé`).
+Stockage objet compatible S3, partagé par la copie WORM du journal d'audit (F-33) et la source
+de fichiers en lecture seule (F-07) : AWS, Scaleway, OVH, MinIO, adressage par chemin
+(`/compartiment/clé`). Et AWS KMS, qui protège les clés de chiffrement des tenants.
 """
 
 import hashlib
@@ -30,9 +31,10 @@ def sigv4_authorization(
     region: str,
     when: datetime,
     query: str = "",
+    service: str = "s3",
 ) -> str:
-    """En-tête `Authorization` AWS Signature V4 (service s3). `headers` doit contenir tous les
-    en-têtes signés sauf `host`, déjà fourni."""
+    """En-tête `Authorization` AWS Signature V4. `headers` doit contenir tous les en-têtes
+    signés sauf `host`, déjà fourni."""
     date = when.strftime("%Y%m%d")
     signed = {"host": host, **{k.lower(): v.strip() for k, v in headers.items()}}
     names = sorted(signed)
@@ -46,7 +48,7 @@ def sigv4_authorization(
             payload_sha256,
         ]
     )
-    scope = f"{date}/{region}/s3/aws4_request"
+    scope = f"{date}/{region}/{service}/aws4_request"
     to_sign = "\n".join(
         [
             "AWS4-HMAC-SHA256",
@@ -56,7 +58,7 @@ def sigv4_authorization(
         ]
     )
     key = _hmac(f"AWS4{secret_key}".encode(), date)
-    for part in (region, "s3", "aws4_request"):
+    for part in (region, service, "aws4_request"):
         key = _hmac(key, part)
     signature = hmac.new(key, to_sign.encode(), hashlib.sha256).hexdigest()
     return (
