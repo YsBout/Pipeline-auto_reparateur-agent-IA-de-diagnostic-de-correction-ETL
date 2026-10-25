@@ -4,7 +4,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -96,8 +96,18 @@ class Settings(BaseSettings):
     # Origines autorisées à appeler l'API (interface web).
     cors_origins: list[str] = ["http://localhost:3000"]
 
-    # Observabilité, facultative en développement.
+    # Observabilité (chapitre 11), facultative en développement. Version déployée, reprise
+    # par Sentry pour situer une erreur.
+    app_release: str | None = None
     sentry_dsn: SecretStr | None = None
+    # Part des requêtes tracées pour la performance ; 0 : erreurs seules.
+    sentry_traces_sample_rate: float = Field(default=0.0, ge=0, le=1)
+    # Traces des appels LLM (jetons, coût, latence, sorties invalides) vers Langfuse.
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_host: str = "https://cloud.langfuse.com"
+    # Contenu des prompts et réponses, déjà masqués selon le profil ; désactivé par défaut.
+    langfuse_capture_content: bool = False
 
     @property
     def supabase_jwks_url(self) -> str:

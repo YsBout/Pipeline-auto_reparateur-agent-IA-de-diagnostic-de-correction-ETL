@@ -26,6 +26,31 @@
         }
       }
     },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "système"
+        ],
+        "summary": "Ready",
+        "description": "Sonde de disponibilité externe (chapitre 11) : l'API répond et joint sa base.",
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Base de données injoignable"
+          }
+        }
+      }
+    },
     "/v1/me": {
       "get": {
         "tags": [

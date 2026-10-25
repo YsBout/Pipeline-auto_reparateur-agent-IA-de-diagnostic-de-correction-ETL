@@ -19,6 +19,7 @@ from pydantic import BaseModel, ValidationError
 from autorepair_core.agent.budget import incident_budget
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.llm.profiles import Profile, Task, chain_for, secret_name
+from autorepair_core.llm.tracing import TracedCall, Tracer
 from autorepair_core.privacy.masking import PrivacyLevel
 from autorepair_core.secrets import SecretNotFoundError, SecretStore
 from autorepair_core.tenancy import audit
@@ -176,10 +177,18 @@ MAX_EMBEDDING_INPUTS = 100
 
 
 class Gateway:
-    def __init__(self, db: Database, secrets: SecretStore, client: LLMClient) -> None:
+    def __init__(
+        self,
+        db: Database,
+        secrets: SecretStore,
+        client: LLMClient,
+        *,
+        tracer: Tracer | None = None,
+    ) -> None:
         self._db = db
         self._secrets = secrets
         self._client = client
+        self._tracer = tracer  # traces Langfuse, facultatives (chapitre 11)
 
     async def structured[T: BaseModel](
         self,
@@ -362,13 +371,14 @@ class Gateway:
         messages: list[dict[str, str]] | None = None,
     ) -> UUID:
         keep = profile.retention == "30d"
+        latency_ms = int((time.perf_counter() - latency) * 1000) if latency else 0
         cur = await conn.execute(
             """
             insert into app.llm_calls
               (tenant_id, profile_id, task, incident_id, status, prompt_tokens,
                completion_tokens, cost, latency_ms, error, prompt, response)
             values (app.current_tenant_id(), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            returning id
+            returning id, tenant_id
             """,
             (
                 profile.id,
@@ -378,11 +388,32 @@ class Gateway:
                 completion.prompt_tokens if completion else 0,
                 completion.completion_tokens if completion else 0,
                 completion.cost if completion else 0,
-                int((time.perf_counter() - latency) * 1000) if latency else 0,
+                latency_ms,
                 error,
                 Jsonb(messages) if keep and messages else None,
                 completion.text if keep and completion else None,
             ),
         )
-        call_id: UUID = (await fetch_one(cur))["id"]
+        row = await fetch_one(cur)
+        call_id: UUID = row["id"]
+        if self._tracer is not None:
+            self._tracer.record(
+                TracedCall(
+                    call_id=call_id,
+                    tenant_id=row["tenant_id"],
+                    incident_id=incident_id,
+                    profile_id=profile.id,
+                    provider=profile.provider,
+                    model=profile.model,
+                    task=task,
+                    status=status,
+                    prompt_tokens=completion.prompt_tokens if completion else 0,
+                    completion_tokens=completion.completion_tokens if completion else 0,
+                    cost=float(completion.cost) if completion else 0.0,
+                    latency_ms=latency_ms,
+                    error=error,
+                    messages=messages,
+                    response=completion.text if completion else None,
+                )
+            )
         return call_id

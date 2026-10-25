@@ -8,7 +8,7 @@ from uuid import UUID
 
 import inngest
 
-from autorepair_core import administration, metrics, validation
+from autorepair_core import administration, metrics, observability, validation
 from autorepair_core.agent import diagnosis, memory, repair, submit, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.airflow import AirflowError
@@ -51,6 +51,7 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         incident_id = UUID(str(ctx.event.data["incident_id"]))
     except (KeyError, ValueError) as exc:
         raise inngest.NonRetriableError("événement d'incident mal formé") from exc
+    observability.tag(tenant_id=tenant_id, incident_id=incident_id)
 
     async def qualify() -> dict[str, Any]:
         resources = state.get()

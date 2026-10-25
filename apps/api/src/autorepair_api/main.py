@@ -1,9 +1,11 @@
 """Point d'entrée de l'API : `uvicorn autorepair_api.main:app`."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import psycopg
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -33,6 +35,7 @@ from autorepair_core.git.hosting import GitHosting, GitLabFactory
 from autorepair_core.llm.gateway import LiteLLMClient, LLMClient
 from autorepair_core.logging import configure_logging
 from autorepair_core.notifications.senders import HttpSender, Sender
+from autorepair_core.observability import init_sentry
 from autorepair_core.secrets import SecretStore, key_provider_from_settings
 
 API_VERSION = "0.1.0"
@@ -54,6 +57,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+    init_sentry(settings, "api")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -107,6 +111,20 @@ def create_app(
 
     @app.get("/health", tags=["système"])
     def health() -> Health:
+        return Health(status="ok", version=API_VERSION, environment=settings.app_env)
+
+    @app.get(
+        "/health/ready",
+        tags=["système"],
+        responses={503: {"description": "Base de données injoignable"}},
+    )
+    async def ready(request: Request) -> Health:
+        """Sonde de disponibilité externe (chapitre 11) : l'API répond et joint sa base."""
+        try:
+            async with asyncio.timeout(3), request.app.state.db.anonymous() as conn:
+                await conn.execute("select 1")
+        except (TimeoutError, psycopg.Error) as exc:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "base injoignable") from exc
         return Health(status="ok", version=API_VERSION, environment=settings.app_env)
 
     app.include_router(me.router, prefix="/v1")

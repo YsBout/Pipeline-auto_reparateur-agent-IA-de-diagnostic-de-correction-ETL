@@ -245,6 +245,20 @@ Les clés de données déchiffrées restent 5 minutes en mémoire du processus, 
 
 Choisissez le fournisseur avant d'enregistrer les premiers secrets. Une clé chiffrée par un autre fournisseur, ou par une autre clé KMS, est refusée avec un message explicite. Il n'existe pas encore d'outil pour rechiffrer d'un fournisseur à l'autre : une base de production part donc directement sur KMS.
 
+### Observabilité : Sentry, Langfuse, sonde de disponibilité
+
+Tout est facultatif : sans ces variables, rien ne part. Chaque signal est étiqueté par tenant et, pour l'agent, par incident.
+
+1. **Sentry** (erreurs de l'API et du worker) : créer un projet Python, puis renseigner `SENTRY_DSN` dans l'API et le worker, et `APP_RELEASE` avec la version déployée (le SHA du commit, par exemple). Chaque erreur porte le service (`api` ou `worker`), le tenant et, côté worker, l'incident et l'étape Inngest qui a échoué. Rien de sensible ne part : ni corps de requête, ni cookies, ni en-têtes d'authentification, ni variables locales ; les messages d'erreur passent par le masqueur. `SENTRY_TRACES_SAMPLE_RATE` (0 par défaut) active en plus le suivi des performances.
+2. **Langfuse** (appels aux modèles) : créer un projet sur Langfuse Cloud (région UE : `LANGFUSE_HOST=https://cloud.langfuse.com`), puis renseigner `LANGFUSE_PUBLIC_KEY` et `LANGFUSE_SECRET_KEY` dans le worker. Chaque appel devient une *generation* : modèle, jetons, coût, latence, statut (les sorties invalides et les erreurs apparaissent en niveau `ERROR`). Elle est rattachée à la trace de son incident, avec le tenant comme utilisateur. Seules les mesures partent ; `LANGFUSE_CAPTURE_CONTENT=true` y ajoute les prompts et réponses, déjà masqués selon le niveau du profil. Langfuse injoignable ne gêne pas l'agent : chaque appel reste mesuré dans le produit.
+3. **Sonde externe** (Better Stack ou UptimeRobot), trois moniteurs vers un seul canal d'alerte :
+
+   | Moniteur | Adresse | Réponse attendue |
+   | --- | --- | --- |
+   | API et sa base | `GET {API}/health/ready` | 200 (503 si la base est injoignable) |
+   | Réception des webhooks | `POST {API}/v1/events/runs`, sans clé | 401 : la route répond et exige une clé |
+   | Interface | `GET {APP_URL}/` | 200 |
+
 **Production** : `APP_ENV=production` exige deux choses :
 - `KMS_PROVIDER=aws` : la clé maître locale y est refusée ;
 - E2B : la sandbox locale y est refusée.

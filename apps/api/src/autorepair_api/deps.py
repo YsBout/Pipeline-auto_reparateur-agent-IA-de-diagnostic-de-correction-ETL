@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from autorepair_api.auth import Identity, InvalidTokenError, TokenVerifier
-from autorepair_core import ratelimit
+from autorepair_core import observability, ratelimit
 from autorepair_core.config import Settings
 from autorepair_core.db import Database
 from autorepair_core.tenancy import service, service_accounts
@@ -52,7 +52,9 @@ IdentityDep = Annotated[Identity, Depends(get_identity)]
 async def enforce_rate_limit(
     request: Request, db: Database, tenant_id: UUID, caller: tuple[str, UUID]
 ) -> None:
-    """429 au-delà des limites par appelant (utilisateur ou clé) et par tenant."""
+    """429 au-delà des limites par appelant (utilisateur ou clé) et par tenant. Point de
+    passage de toute requête rattachée à un tenant : ses erreurs portent son identifiant."""
+    observability.tag(tenant_id=tenant_id)
     settings: Settings = request.app.state.settings
     kind, caller_id = caller
     per_caller = (

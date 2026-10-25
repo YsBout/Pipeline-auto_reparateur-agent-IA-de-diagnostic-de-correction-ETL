@@ -14,10 +14,15 @@ FIX_APPLIED = "autorepair/fix.applied"
 logger = logging.getLogger(__name__)
 
 
-def make_inngest_client(settings: Settings, app_id: str) -> inngest.Inngest:
+def make_inngest_client(
+    settings: Settings,
+    app_id: str,
+    middleware: list[type[inngest.Middleware]] | None = None,
+) -> inngest.Inngest:
     dev = settings.inngest_dev
     return inngest.Inngest(
         app_id=app_id,
+        middleware=list(middleware or []),
         is_production=not dev,
         api_base_url=settings.inngest_base_url if dev else None,
         event_api_base_url=settings.inngest_base_url if dev else None,
