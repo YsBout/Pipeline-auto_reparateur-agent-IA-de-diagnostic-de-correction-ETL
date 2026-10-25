@@ -11,6 +11,7 @@
   scripts\autorepair.ps1 check               lint, types et tests, comme la CI
   scripts\autorepair.ps1 simulate -Email vous@exemple.fr [-Tenant slug]
                                              simulation locale d'une panne (docs\SIMULATION.md)
+  scripts\autorepair.ps1 db-migrate         applique les migrations en attente (sans rien effacer)
   scripts\autorepair.ps1 test | lint | gen-api | bench | db-start | db-stop | db-reset
 
   Les prérequis absents (uv, Node.js 22, pnpm, Git, Docker Desktop) sont installés par winget ;
@@ -22,7 +23,7 @@
 param(
   [Parameter(Position = 0)]
   [ValidateSet("install", "dev", "check", "test", "lint", "typecheck", "format", "gen-api",
-    "bench", "simulate", "db-start", "db-stop", "db-reset", "help")]
+    "bench", "simulate", "db-start", "db-stop", "db-migrate", "db-reset", "help")]
   [string]$Command = "install",
   [switch]$InstallPrereqs,  # accepté pour compatibilité : l'installation est désormais le défaut
   [switch]$NoInstall,
@@ -402,6 +403,7 @@ switch ($Command) {
   "bench" { Run "uv" @("run", "autorepair-bench", "--baseline", "bench/baseline.json") }
   "db-start" { Start-Supabase }
   "db-stop" { Run "pnpm" @("supabase", "stop") }
+  "db-migrate" { Run "pnpm" @("supabase", "migration", "up") }
   "db-reset" { Run "pnpm" @("supabase", "db", "reset") }
   "help" { Get-Help $PSCommandPath -Detailed }
 }

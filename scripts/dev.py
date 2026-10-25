@@ -3,7 +3,9 @@
     uv run python scripts/dev.py              API, worker, Inngest et interface web
     uv run python scripts/dev.py api web      seulement certains services
 
-Chaque ligne est préfixée du service qui l'écrit. Ctrl+C arrête tout.
+Chaque ligne est préfixée du service qui l'écrit. Ctrl+C arrête tout. Avant de lancer l'API ou
+le worker, les migrations en attente sont appliquées à Supabase local : une base restée sur une
+ancienne version refuserait sinon les nouvelles données (un fournisseur LLM ajouté, par exemple).
 """
 
 import os
@@ -43,6 +45,28 @@ def _relay(name: str, process: subprocess.Popen[bytes]) -> None:
         sys.stdout.flush()
 
 
+def _apply_migrations() -> None:
+    """Migrations en attente sur Supabase local ; jamais de remise à zéro de la base."""
+    pnpm = shutil.which("pnpm")
+    if pnpm is None:
+        return
+    result = subprocess.run(  # noqa: S603 (commande fixe du projet)
+        [pnpm, "--silent", "supabase", "migration", "up"],
+        cwd=ROOT,
+        capture_output=True,
+        timeout=180,
+        check=False,
+    )
+    if result.returncode == 0:
+        print("✓ base à jour : migrations en attente appliquées")
+        return
+    # Supabase arrêté, ou PostgreSQL fourni à part : on prévient sans bloquer.
+    print(
+        "! migrations non appliquées (Supabase local arrêté ?) : "
+        "démarrez-le (make db-start), puis make db-migrate"
+    )
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -52,6 +76,9 @@ def main() -> None:
         sys.exit(f"services inconnus : {', '.join(unknown)} (choix : {', '.join(SERVICES)})")
     if not (ROOT / ".env").exists():
         sys.exit(".env absent : lancez d'abord l'installation")
+
+    if "api" in wanted or "worker" in wanted:
+        _apply_migrations()
 
     # Un groupe de processus par service : Ctrl+C arrête aussi les processus qu'il lance.
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0

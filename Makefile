@@ -6,8 +6,8 @@
 API_PORT ?= 8000
 WORKER_PORT ?= 8001
 
-.PHONY: help setup dev dev-api dev-worker dev-inngest dev-web db-start db-stop db-reset \
-	gen-api lint format typecheck test check bench bench-baseline
+.PHONY: help setup dev dev-api dev-worker dev-inngest dev-web db-start db-stop db-migrate db-reset \
+	gen-api lint format typecheck test check bench bench-baseline simulate
 
 help: ## Affiche cette aide
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -37,6 +37,9 @@ db-start: ## Démarre Supabase en local (Docker requis)
 
 db-stop: ## Arrête Supabase local
 	pnpm supabase stop
+
+db-migrate: ## Applique les migrations en attente à Supabase local (sans rien effacer)
+	pnpm supabase migration up
 
 db-reset: ## Recrée la base locale : migrations + seed
 	pnpm supabase db reset
