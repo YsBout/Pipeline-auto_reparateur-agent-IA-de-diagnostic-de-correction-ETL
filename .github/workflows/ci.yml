@@ -82,6 +82,27 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: 1
 
+  install-linux:
+    name: Installation Linux (prérequis absents)
+    runs-on: ubuntu-latest
+    # Image nue : ni uv, ni Node.js, ni pnpm. Le script doit les installer seul, dans ~/.local.
+    container: ubuntu:24.04
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Simulation, sans rien modifier
+        run: |
+          bash scripts/install.sh --dry-run --no-db
+          test ! -e "$HOME/.local/bin/node"
+      - name: Installation des prérequis manquants, puis du projet
+        run: bash scripts/install.sh --no-db
+        env:
+          SHELL: /bin/bash
+      - name: Relance sans réinstallation ni doublon dans le profil
+        run: |
+          bash -c 'export PATH="$HOME/.local/bin:$PATH"; scripts/install.sh --check --no-db'
+          test "$(grep -c 'autorepair : outils' "$HOME/.bashrc")" = 1
+
   windows:
     name: Installation Windows (PowerShell)
     runs-on: windows-latest
@@ -96,6 +117,9 @@ jobs:
           node-version: 22
           cache: pnpm
       # Windows PowerShell 5.1, celle de tout poste Windows, pas PowerShell 7.
+      - name: Simulation de l'installation
+        shell: powershell
+        run: scripts\autorepair.ps1 install -NoDb -DryRun
       - name: Installation par le script, sans Supabase local
         shell: powershell
         run: scripts\autorepair.ps1 install -NoDb

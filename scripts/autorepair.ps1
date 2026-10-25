@@ -5,13 +5,15 @@
 .DESCRIPTION
   scripts\autorepair.ps1                     installe (prérequis, dépendances, .env, Supabase)
   scripts\autorepair.ps1 install -NoDb       installe sans Supabase local (PostgreSQL à part)
-  scripts\autorepair.ps1 install -InstallPrereqs
-                                             installe d'abord uv, Node.js, Git et Docker par winget
+  scripts\autorepair.ps1 install -DryRun     montre ce qui serait installé, sans rien modifier
+  scripts\autorepair.ps1 install -NoInstall  n'installe aucun prérequis manquant (échoue à la place)
   scripts\autorepair.ps1 dev                 lance API, worker, Inngest et web (Ctrl+C arrête tout)
   scripts\autorepair.ps1 check               lint, types et tests, comme la CI
   scripts\autorepair.ps1 test | lint | gen-api | bench | db-start | db-stop | db-reset
 
-  Équivalent des cibles du Makefile. Relançable sans risque : aucune valeur déjà renseignée
+  Les prérequis absents (uv, Node.js 22, pnpm, Git, Docker Desktop) sont installés par winget ;
+  sans winget, uv et Node.js le sont pour l'utilisateur seul, sans droits d'administrateur
+  (archive de nodejs.org vérifiée par SHA-256). Équivalent des cibles du Makefile. Relançable sans risque : aucune valeur déjà renseignée
   dans .env n'est remplacée, et la base n'est jamais remise à zéro sauf par db-reset.
 #>
 [CmdletBinding()]
@@ -20,7 +22,9 @@ param(
   [ValidateSet("install", "dev", "check", "test", "lint", "typecheck", "format", "gen-api",
     "bench", "db-start", "db-stop", "db-reset", "help")]
   [string]$Command = "install",
-  [switch]$InstallPrereqs,
+  [switch]$InstallPrereqs,  # accepté pour compatibilité : l'installation est désormais le défaut
+  [switch]$NoInstall,
+  [switch]$DryRun,
   [switch]$NoDb,
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Rest = @()
@@ -30,6 +34,10 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
+$NodeMajor = 22
+$PnpmVersion = ((Get-Content (Join-Path $Root "package.json") -Raw | ConvertFrom-Json).packageManager -split "@")[1]
+$ToolsDir = Join-Path $env:LOCALAPPDATA "autorepair"
+$WorkDir = Join-Path ([IO.Path]::GetTempPath()) ("autorepair-install-" + [Guid]::NewGuid().ToString("N"))
 
 function Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
 function Ok([string]$Text) { Write-Host "  [ok] $Text" -ForegroundColor Green }
@@ -60,69 +68,197 @@ function Try-Run([string]$Program, [string[]]$Arguments) {
   }
 }
 
-# Après winget, le PATH de la session ne connaît pas encore les nouveaux outils.
+# Après une installation, le PATH de la session ne connaît pas encore les nouveaux outils.
 function Refresh-Path {
   $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
   $user = [Environment]::GetEnvironmentVariable("Path", "User")
   $env:Path = "$machine;$user;$env:USERPROFILE\.local\bin"
 }
 
-function Install-Prerequisites {
-  Step "Installation des prérequis par winget"
-  if (-not (Has "winget")) {
-    throw "winget absent : installez « App Installer » depuis le Microsoft Store, ou les outils à la main"
-  }
-  $packages = [ordered]@{
-    "uv" = "astral-sh.uv"; "node" = "OpenJS.NodeJS.LTS"; "git" = "Git.Git"
-  }
-  if (-not $NoDb) { $packages["docker"] = "Docker.DockerDesktop" }
-  foreach ($tool in $packages.Keys) {
-    if (Has $tool) { Ok "$tool déjà présent"; continue }
-    Run "winget" @("install", "--id", $packages[$tool], "-e", "--silent",
-      "--accept-package-agreements", "--accept-source-agreements")
+# Ajoute un dossier au PATH de l'utilisateur (registre HKCU, sans droits d'administrateur).
+function Add-UserPath([string]$Directory) {
+  $user = [Environment]::GetEnvironmentVariable("Path", "User")
+  $entries = @()
+  if ($user) { $entries = $user.Split(";") | Where-Object { $_ } }
+  if ($entries -notcontains $Directory) {
+    [Environment]::SetEnvironmentVariable("Path", (($entries + $Directory) -join ";"), "User")
+    Ok "$Directory ajouté au PATH de l'utilisateur"
   }
   Refresh-Path
+}
+
+function Get-Download([string[]]$Urls, [string]$Destination) {
+  # TLS 1.2 explicite : Windows PowerShell 5.1 ne l'active pas toujours par défaut.
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  foreach ($url in $Urls) {
+    try {
+      Invoke-WebRequest -Uri $url -OutFile $Destination -UseBasicParsing
+      return
+    } catch {
+      Warn "téléchargement impossible : $url"
+    }
+  }
+  throw "aucune source joignable pour $Destination"
+}
+
+function Install-WithWinget([string]$Id) {
+  if (-not (Has "winget")) { return $false }
+  # winget demande lui-même l'élévation quand le paquet en a besoin ; sa progression reste
+  # affichée, l'installation de Docker Desktop prenant plusieurs minutes.
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & winget install --id $Id -e --silent --accept-package-agreements --accept-source-agreements | Out-Host
+    return $LASTEXITCODE -eq 0
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+}
+
+function Install-Uv {
+  if (Install-WithWinget "astral-sh.uv") { Refresh-Path; return }
+  # Installateur officiel : uv dans %USERPROFILE%\.local\bin, ajouté au PATH de l'utilisateur.
+  $script = Join-Path $WorkDir "uv-installer.ps1"
+  Get-Download @("https://astral.sh/uv/install.ps1",
+    "https://github.com/astral-sh/uv/releases/latest/download/uv-installer.ps1") $script
+  Run "powershell" @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $script)
+  Refresh-Path
+}
+
+function Install-Node {
+  if (Install-WithWinget "OpenJS.NodeJS.LTS") { Refresh-Path; if (Test-Node) { return } }
+  # Sans winget : archive officielle de nodejs.org, vérifiée par SHA-256, pour l'utilisateur seul.
+  $arch = "x64"
+  if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { $arch = "arm64" }
+  $base = "https://nodejs.org/dist/latest-v$NodeMajor.x"
+  $sums = Join-Path $WorkDir "SHASUMS256.txt"
+  Get-Download @("$base/SHASUMS256.txt") $sums
+  $line = Get-Content $sums | Where-Object { $_ -match "\s(node-v[\d.]+-win-$arch\.zip)$" } | Select-Object -First 1
+  if (-not $line) { throw "archive Node.js introuvable pour win-$arch" }
+  $expected, $archive = $line -split "\s+"
+  $zip = Join-Path $WorkDir $archive
+  Get-Download @("$base/$archive") $zip
+  if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected.ToUpperInvariant()) {
+    throw "somme SHA-256 de $archive incorrecte : installation annulée"
+  }
+  $name = [IO.Path]::GetFileNameWithoutExtension($archive)
+  $target = Join-Path $ToolsDir $name
+  if (-not (Test-Path (Join-Path $target "node.exe"))) {
+    New-Item -ItemType Directory -Force $ToolsDir | Out-Null
+    # Extraction à côté puis déplacement : jamais de dossier à moitié extrait.
+    Expand-Archive $zip -DestinationPath $WorkDir -Force
+    Move-Item (Join-Path $WorkDir $name) $target
+  }
+  Add-UserPath $target
+}
+
+function Install-Pnpm {
+  # corepack demande les droits d'administrateur quand Node.js est dans Program Files ; npm
+  # installe alors pnpm dans %APPDATA%\npm, déjà dans le PATH de l'utilisateur.
+  if ((Try-Run "corepack" @("enable", "pnpm")) -and (Try-Run "pnpm" @("--version"))) { return }
+  Run "npm" @("install", "--global", "pnpm@$PnpmVersion")
+  Refresh-Path
+}
+
+function Test-Uv {
+  if (-not (Has "uv")) { return $false }
+  return [version]((uv --version).Split(" ")[1]) -ge [version]"0.9.0"
+}
+
+function Test-Node {
+  if (-not (Has "node")) { return $false }
+  return ([version]((node --version).TrimStart("v"))).Major -ge $NodeMajor
+}
+
+function Test-Docker { return (Has "docker") -and (Try-Run "docker" @("info")) }
+
+# Installe un prérequis manquant, sauf en simulation ou avec -NoInstall ; vrai s'il est là.
+function Provide([string]$Name, [string]$Reason, [scriptblock]$Install, [scriptblock]$Check) {
+  if ($DryRun) { Warn "$Name : $Reason, serait installé"; return $true }
+  if ($NoInstall) { Fail "$Name : $Reason"; return $false }
+  Warn "$Name : $Reason, installation"
+  # La sortie des installateurs va à l'écran, jamais dans la valeur renvoyée.
+  try { & $Install | Out-Host } catch { Fail "$Name : $($_.Exception.Message)"; return $false }
+  if ((& $Check | Select-Object -Last 1) -eq $true) { return $true }
+  Fail "$Name : toujours introuvable (ouvrez un nouveau terminal, puis relancez)"
+  return $false
+}
+
+function Start-DockerDesktop {
+  $exe = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"
+  if (-not (Test-Path $exe)) { return }
+  Warn "Docker Desktop démarré, attente du moteur (2 minutes au plus)"
+  Start-Process $exe
+  for ($i = 0; $i -lt 60 -and -not (Test-Docker); $i++) { Start-Sleep -Seconds 2 }
 }
 
 function Test-Prerequisites {
   Step "Prérequis"
   $missing = $false
-  if (Has "uv") { Ok "uv $((uv --version).Split(' ')[1])" } else {
-    Fail "uv absent : winget install astral-sh.uv (ou -InstallPrereqs)"; $missing = $true
+
+  if (Test-Uv) { Ok "uv $((uv --version).Split(' ')[1])" }
+  elseif ((Has "uv") -and -not $DryRun -and -not $NoInstall -and (Try-Run "uv" @("self", "update")) -and (Test-Uv)) {
+    Ok "uv mis à jour : $((uv --version).Split(' ')[1])"
+  } else {
+    $reason = "absent"
+    if (Has "uv") { $reason = "version trop ancienne, 0.9 ou plus requise" }
+    if (Provide "uv" $reason { Install-Uv } { Test-Uv }) {
+      if (-not $DryRun) { Ok "uv $((uv --version).Split(' ')[1])" }
+    } else { $missing = $true }
   }
-  if (Has "node") {
-    $version = [version]((node --version).TrimStart("v"))
-    if ($version.Major -ge 22) { Ok "Node.js $version" } else {
-      Fail "Node.js $version : 22 ou plus requis (winget upgrade OpenJS.NodeJS.LTS)"; $missing = $true
-    }
-  } else { Fail "Node.js absent : winget install OpenJS.NodeJS.LTS"; $missing = $true }
-  if (-not (Has "pnpm") -and (Has "node")) {
-    Warn "pnpm absent : activation"
-    # corepack demande parfois les droits d'administrateur ; npm suffit sinon.
-    if (-not (Try-Run "corepack" @("enable"))) { Try-Run "npm" @("install", "--global", "pnpm@10") | Out-Null }
-    Refresh-Path
+
+  if (Test-Node) { Ok "Node.js $((node --version).TrimStart('v'))" } else {
+    $reason = "absent"
+    if (Has "node") { $reason = "version $((node --version).TrimStart('v')), $NodeMajor ou plus requise" }
+    if (Provide "Node.js $NodeMajor" $reason { Install-Node } { Test-Node }) {
+      if (-not $DryRun) { Ok "Node.js $((node --version).TrimStart('v'))" }
+    } else { $missing = $true }
   }
-  if (Has "pnpm") { Ok "pnpm $(pnpm --version)" } elseif (Has "node") {
-    Fail "pnpm introuvable : npm install --global pnpm@10"; $missing = $true
+
+  if ((Has "pnpm") -and (Try-Run "pnpm" @("--version"))) { Ok "pnpm $(pnpm --version)" }
+  elseif (-not $DryRun -and -not (Has "node")) { Fail "pnpm : Node.js est requis d'abord"; $missing = $true }
+  elseif (Provide "pnpm $PnpmVersion" "absent" { Install-Pnpm } { Has "pnpm" }) {
+    if (-not $DryRun) { Ok "pnpm $(pnpm --version)" }
+  } else { $missing = $true }
+
+  # Git sert au quotidien, pas à l'installation : son absence n'arrête rien.
+  if (Has "git") { Ok "git" }
+  elseif ($NoInstall) { Warn "git absent : https://git-scm.com/download/win" }
+  elseif (-not (Provide "Git" "absent" { if (-not (Install-WithWinget "Git.Git")) { throw "winget absent" }; Refresh-Path } { Has "git" })) {
+    Warn "Git reste à installer : https://git-scm.com/download/win"
   }
-  if (Has "git") { Ok "git" } else { Fail "git absent : winget install Git.Git"; $missing = $true }
+
   if (-not $NoDb) {
-    if ((Has "docker") -and (Try-Run "docker" @("info"))) {
-      Ok "Docker (pour Supabase local)"
-    } else {
-      Fail "Docker Desktop absent ou arrêté : requis pour Supabase local (sinon -NoDb)"
-      $missing = $true
-    }
+    if (Test-Docker) { Ok "Docker (pour Supabase local)" }
+    elseif (Has "docker") {
+      if (-not $DryRun) { Start-DockerDesktop }
+      if (Test-Docker) { Ok "Docker (pour Supabase local)" } else {
+        Fail "Docker Desktop ne répond pas : ouvrez-le et attendez « Engine running » (sinon -NoDb)"
+        if (-not $DryRun) { $missing = $true }
+      }
+    } elseif (Provide "Docker Desktop" "absent, requis pour Supabase local" {
+        if (-not (Install-WithWinget "Docker.DockerDesktop")) { throw "winget absent : https://docs.docker.com/desktop/setup/install/windows-install/" }
+        Refresh-Path
+      } { Has "docker" }) {
+      if (-not $DryRun) {
+        # Docker Desktop active WSL 2 et demande souvent un redémarrage avant son premier lancement.
+        Fail "Docker Desktop installé : redémarrez la session, ouvrez-le une fois, puis relancez install.cmd (ou -NoDb)"
+        $missing = $true
+      }
+    } else { $missing = $true }
   }
+
   if ($Root.Length -gt 80) {
     Warn "chemin long ($($Root.Length) caractères) : clonez plutôt dans un dossier court, par exemple C:\dev\autorepair"
   }
+  if ($DryRun) { Ok "simulation terminée : rien n'a été modifié"; return }
   if ($missing) { throw "Installez les éléments manquants, puis relancez le script." }
 }
 
 function Install-Project {
-  if ($InstallPrereqs) { Install-Prerequisites }
-  Test-Prerequisites
+  New-Item -ItemType Directory -Force $WorkDir | Out-Null
+  try { Test-Prerequisites } finally { Remove-Item -Recurse -Force -LiteralPath $WorkDir -ErrorAction SilentlyContinue }
+  if ($DryRun) { return }
   Step "Dépendances Python et JavaScript, fichier .env"
   Run "uv" @("sync")
   Run "pnpm" @("install")

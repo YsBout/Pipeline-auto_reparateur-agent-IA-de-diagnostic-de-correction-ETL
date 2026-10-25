@@ -15,18 +15,22 @@ Ce guide installe le pipeline auto-réparateur sur un poste de développement, p
 
 ## 2. Prérequis
 
-| Outil | Version | Installation |
-| --- | --- | --- |
-| uv | 0.9 ou plus (installe Python 3.12) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-| Node.js | 22 ou plus | https://nodejs.org |
-| pnpm | 10 | `corepack enable` |
-| Docker | récent, démarré | pour Supabase local uniquement |
-| make, git | — | paquets du système (sous Windows, `make` n'est pas nécessaire : voir section 3 bis) |
+Le script d'installation installe lui-même ce qui manque ; il suffit d'avoir `bash` et `curl` (ou `wget`), présents partout.
 
-Vérifier sans rien installer :
+| Outil | Version | Si absent |
+| --- | --- | --- |
+| uv | 0.9 ou plus (installe Python 3.12) | installé par l'installateur officiel dans `~/.local/bin` ; une version trop ancienne est mise à jour (`uv self update`) |
+| Node.js | 22 ou plus | dernière 22.x de nodejs.org, **somme SHA-256 vérifiée**, extraite dans `~/.local/share/autorepair` ; un Node.js plus ancien du système reste en place |
+| pnpm | celle de `package.json` (10.28) | activé par corepack dans `~/.local/bin`, sinon `npm install --prefix ~/.local` |
+| Docker | récent, démarré | jamais installé par le script (droits d'administrateur) : la commande à lancer est affichée ; sinon `--no-db`. Sous macOS, Docker Desktop arrêté est démarré |
+| git, make | — | simple avertissement : ni l'un ni l'autre n'est nécessaire à l'installation |
+
+Tout reste dans le dossier de l'utilisateur : ni `sudo`, ni paquet du système. Si `~/.local/bin` n'était pas dans le `PATH`, une ligne repérée par un commentaire `# autorepair` est ajoutée une seule fois au profil du shell (`~/.bashrc`, `~/.zshrc`, `~/.bash_profile` sous macOS, sinon `~/.profile`) ; pour désinstaller, supprimer cette ligne, `~/.local/share/autorepair` et les liens `node`, `npm`, `npx`, `corepack`, `pnpm` de `~/.local/bin`.
 
 ```bash
-scripts/install.sh --check
+scripts/install.sh --dry-run     # ce qui serait installé, sans rien modifier
+scripts/install.sh --check       # vérifier seulement
+scripts/install.sh --no-install  # échouer plutôt qu'installer un prérequis manquant
 ```
 
 ## 3. Installation rapide (Linux, macOS, WSL)
@@ -40,7 +44,7 @@ make dev
 
 Le script :
 
-1. vérifie les prérequis ;
+1. vérifie les prérequis et installe ceux qui manquent (section 2) ;
 2. installe les dépendances Python (`uv sync`) et JavaScript (`pnpm install`) ;
 3. crée `.env` depuis `.env.example`, avec une clé maître des secrets et un secret de signature générés localement ;
 4. démarre Supabase local, ce qui applique les migrations et les données de développement au premier démarrage, et reporte ses clés dans `.env` ;
@@ -53,7 +57,7 @@ On peut le relancer sans risque : il ne remplace jamais une valeur déjà rensei
 
 ## 3 bis. Installation sous Windows
 
-Rien à installer à la main si l'on accepte winget, présent sur Windows 10 et 11 : ni `make`, ni bash, ni `openssl`.
+Rien à installer à la main : ni `make`, ni bash, ni `openssl`. Le script installe ce qui manque par winget, présent sur Windows 10 et 11.
 
 1. Installer [Git pour Windows](https://git-scm.com/download/win) (ou `winget install Git.Git`).
 2. Cloner le dépôt **dans un dossier court**. Les dépendances JavaScript créent des chemins profonds, et Windows limite les chemins à 260 caractères :
@@ -64,9 +68,11 @@ Rien à installer à la main si l'on accepte winget, présent sur Windows 10 et 
    ```
 3. Double-cliquer sur **`install.cmd`**, ou lancer dans PowerShell :
    ```powershell
-   scripts\autorepair.ps1 install -InstallPrereqs
+   scripts\autorepair.ps1 install
    ```
-   `-InstallPrereqs` installe par winget ce qui manque : uv, Node.js LTS, Git et Docker Desktop. Si Docker Desktop vient d'être installé, redémarrez la session, ouvrez Docker Desktop une première fois, puis relancez `install.cmd`.
+   Ce qui manque est installé par winget : uv, Node.js LTS, pnpm (corepack, sinon npm), Git et Docker Desktop (sauf avec `-NoDb`). Sans winget, uv vient de son installateur officiel et Node.js de l'archive de nodejs.org, vérifiée par SHA-256 et extraite dans `%LOCALAPPDATA%\autorepair`, sans droits d'administrateur ; le dossier est ajouté au `PATH` de l'utilisateur. Docker Desktop arrêté est démarré. S'il vient d'être installé, redémarrez la session, ouvrez-le une première fois, puis relancez `install.cmd`.
+
+   `-DryRun` montre ce qui serait installé sans rien modifier ; `-NoInstall` échoue au lieu d'installer. L'ancien `-InstallPrereqs` reste accepté.
 4. Double-cliquer sur **`dev.cmd`** (ou `scripts\autorepair.ps1 dev`) pour lancer les services, puis ouvrir http://localhost:3000.
 
 | Commande Windows | Équivalent `make` |
@@ -231,6 +237,8 @@ Les tests de base de données créent une base jetable et y appliquent les migra
 | `SECRETS_MASTER_KEY manquante` | `.env` incomplet | `uv run python scripts/configure.py` |
 | Windows : « l'exécution de scripts est désactivée » | Politique d'exécution de PowerShell | `install.cmd` / `dev.cmd`, ou `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Windows : erreurs « nom de fichier trop long » pendant `pnpm install` | Chemin du dépôt trop long | cloner dans `C:\dev\autorepair`, `git config --global core.longpaths true` |
+| `uv`, `node` ou `pnpm` introuvables dans un nouveau terminal | `~/.local/bin` absent du `PATH` de ce shell (fish, profil personnalisé) | `export PATH="$HOME/.local/bin:$PATH"` dans le profil, ou `fish_add_path ~/.local/bin` |
+| Le téléchargement de uv ou de Node.js échoue | Proxy d'entreprise | renseigner `HTTPS_PROXY` ; uv est aussi cherché sur GitHub, sinon l'installer à la main puis relancer |
 | Windows : `docker` introuvable juste après l'installation | Session ouverte avant l'installation | fermer la session, ouvrir Docker Desktop, relancer `install.cmd` |
 | Les écrans de l'interface restent en erreur (« Failed to fetch ») | API arrêtée, ou `NEXT_PUBLIC_API_URL` absente de `apps/web/.env.local` | `make dev-api`, vérifier `apps/web/.env.local`, relancer `make dev-web` |
 | Erreur CORS dans le navigateur | Origine de l'interface absente de `CORS_ORIGINS` | ajouter l'origine exacte (schéma, hôte, port) |
