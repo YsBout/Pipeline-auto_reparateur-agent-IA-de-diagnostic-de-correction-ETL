@@ -5,6 +5,7 @@ import { useState, type ComponentType, type ReactNode, type SVGProps } from "rea
 
 import { useApp, useLiveResource } from "@/components/app-context";
 import { BarList, ColumnChart, StackedBar } from "@/components/charts";
+import { DemoButton, DemoPanel, useDemoAvailable } from "@/components/demo";
 import {
   ArrowDownIcon,
   ArrowRightIcon,
@@ -72,6 +73,8 @@ function DashboardPage({ tenantId }: { tenantId: string }) {
     recent.reload();
   };
 
+  const demoAvailable = useDemoAvailable();
+  const [showDemo, setShowDemo] = useState(false);
   const periodLabel = t.lastDays.replace("{n}", String(days));
   const data = board.data;
   const neverUsed =
@@ -84,6 +87,7 @@ function DashboardPage({ tenantId }: { tenantId: string }) {
         description={t.dashboardIntro.replace("{period}", periodLabel.toLowerCase())}
         actions={
           <>
+            {demoAvailable && !neverUsed && !showDemo && <DemoButton onClick={() => setShowDemo(true)} />}
             <PeriodPicker value={days} onChange={setDays} />
             <button
               type="button"
@@ -124,6 +128,9 @@ function DashboardPage({ tenantId }: { tenantId: string }) {
         !board.error && <DashboardSkeleton />
       ) : (
         <>
+          {demoAvailable && (neverUsed || showDemo) && (
+            <DemoPanel tenantId={tenantId} onClose={neverUsed ? undefined : () => setShowDemo(false)} />
+          )}
           {neverUsed && <Onboarding />}
           <ActionRow data={data} periodLabel={periodLabel} />
           <QualityRow data={data} />

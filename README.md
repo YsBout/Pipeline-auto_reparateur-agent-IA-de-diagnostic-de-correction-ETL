@@ -35,7 +35,7 @@ make dev             # lance API, worker, Inngest et interface (Ctrl+C arrête t
 
 Sous Windows : double-cliquer sur `install.cmd`, puis `dev.cmd` (ou `scripts\autorepair.ps1 install`, qui installe par winget ce qui manque). Ni `make` ni bash ne sont nécessaires.
 
-Pour voir l'agent réparer une panne réelle en local (base PostgreSQL locale, dépôt dbt, sandbox) : [docs/SIMULATION.md](./docs/SIMULATION.md), `make simulate EMAIL=vous@exemple.fr`.
+Pour voir l'agent réparer une panne réelle en local (base PostgreSQL locale, dépôt dbt, sandbox) : bouton **« Lancer une démo »** du tableau de bord, ou `make simulate EMAIL=vous@exemple.fr` ; voir [docs/SIMULATION.md](./docs/SIMULATION.md).
 
 Le guide complet est dans [docs/INSTALLATION.md](./docs/INSTALLATION.md) : étapes manuelles, premier parcours, intégrations (GitHub, GitLab, LLM, e-mail, E2B, S3), préproduction et dépannage.
 

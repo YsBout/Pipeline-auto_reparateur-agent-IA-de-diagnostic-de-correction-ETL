@@ -4132,6 +4132,55 @@
           }
         }
       }
+    },
+    "/v1/tenants/{tenant_id}/demo": {
+      "post": {
+        "tags": [
+          "démonstration"
+        ],
+        "summary": "Run Demo",
+        "description": "Prépare la base de démonstration, le pipeline et sa source, puis fait échouer un run.\n\nDéveloppement uniquement : ailleurs, la route n'existe pas (404).",
+        "operationId": "run_demo_v1_tenants__tenant_id__demo_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoRun"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5075,6 +5124,44 @@
           "created_at"
         ],
         "title": "Delivery"
+      },
+      "DemoRun": {
+        "properties": {
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Pipeline Id"
+          },
+          "connector_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Connector Id"
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
+          },
+          "incident_created": {
+            "type": "boolean",
+            "title": "Incident Created"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pipeline_id",
+          "connector_id",
+          "incident_id",
+          "incident_created"
+        ],
+        "title": "DemoRun"
       },
       "Diagnosis": {
         "properties": {

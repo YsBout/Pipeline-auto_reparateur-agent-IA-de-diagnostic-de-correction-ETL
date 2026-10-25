@@ -73,6 +73,9 @@ class Settings(BaseSettings):
 
     # Développement : dossier contenant les dépôts locaux des pipelines (en attendant F-06).
     dev_workspaces_dir: str | None = None
+    # Développement : PostgreSQL local en superutilisateur, pour préparer la base « client »
+    # de la démonstration (bouton « Lancer une démo », scripts/simulate.py). Ignoré ailleurs.
+    demo_admin_database_url: str | None = None
 
     # Limites de débit de l'API, en requêtes par minute (0 = désactivée).
     rate_limit_user_per_minute: int = 300

@@ -79,6 +79,11 @@ def main() -> None:
 
     if "api" in wanted or "worker" in wanted:
         _apply_migrations()
+        # Réglages ajoutés depuis l'installation (démonstration) : lus au démarrage des services.
+        from configure import ensure_dev_defaults
+
+        if ensure_dev_defaults():
+            print("✓ .env complété : réglages de la démonstration")
 
     # Un groupe de processus par service : Ctrl+C arrête aussi les processus qu'il lance.
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0

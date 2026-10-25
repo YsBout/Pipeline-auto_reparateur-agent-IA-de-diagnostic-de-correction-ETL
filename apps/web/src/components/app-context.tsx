@@ -183,10 +183,11 @@ export function useResource<T>(load: () => Promise<T>, deps: readonly unknown[])
 
 // Ressource rafraîchie à intervalle régulier, onglet visible seulement. Pendant un
 // rechargement, les données précédentes restent affichées ; une erreur ne les efface pas.
+// L'intervalle peut dépendre des dernières données (rapide tant qu'un travail est en cours).
 export function useLiveResource<T>(
   load: () => Promise<T>,
   deps: readonly unknown[],
-  intervalMs: number,
+  intervalMs: number | ((data: T | null) => number),
 ) {
   const [version, setVersion] = useState(0);
   const target = JSON.stringify(deps);
@@ -220,14 +221,15 @@ export function useLiveResource<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, version]);
 
+  const current = result?.target === target ? result : null;
+  const delay = typeof intervalMs === "function" ? intervalMs(current?.data ?? null) : intervalMs;
   useEffect(() => {
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") setVersion((v) => v + 1);
-    }, intervalMs);
+    }, delay);
     return () => window.clearInterval(id);
-  }, [intervalMs]);
+  }, [delay]);
 
-  const current = result?.target === target ? result : null;
   return {
     data: current?.data ?? null,
     error: current?.error ?? null,
