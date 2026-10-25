@@ -38,6 +38,8 @@ async def test_dashboard_follows_an_incident_to_resolution(db: Database, github:
     assert (pending.open_incidents, pending.closed_incidents, pending.repair_rate) == (1, 0, None)
     assert pending.mean_time_to_validation_minutes is not None
     assert pending.fixes_by_origin == {"rule": 1}
+    assert pending.pending_validations == 1
+    assert len(pending.daily) == 30 and pending.daily[-1].opened == 1
 
     event = {"action": "closed", "installation": {"id": 42}, "repository": {"full_name": "acme/shop"}, "sender": {"login": "ada"},
              "pull_request": {"number": fix.pr_number, "merged": True, "head": {"ref": fix.branch}, "merged_by": {"login": "ada"}}}  # fmt: skip
@@ -49,6 +51,9 @@ async def test_dashboard_follows_an_incident_to_resolution(db: Database, github:
     assert (done.applied_fixes, done.false_corrections, done.false_correction_rate) == (1, 0, 0.0)
     assert done.incidents_by_status == {"resolved": 1}
     assert done.mean_time_to_resolution_minutes is not None
+    assert done.pending_validations == 0
+    assert (done.daily[-1].opened, done.daily[-1].resolved) == (1, 1)
+    assert sum(d.opened for d in done.daily) == done.incidents_opened
 
 
 async def test_empty_dashboard(db: Database) -> None:
@@ -60,6 +65,26 @@ async def test_empty_dashboard(db: Database) -> None:
         board.false_correction_rate,
         board.llm_cost,
     ) == (0, None, None, 0)
+    assert len(board.daily) == 30 and all(d.opened == d.resolved == 0 for d in board.daily)
+    assert (board.previous_incidents_opened, board.previous_repair_rate) == (0, None)
+    week = await metrics.dashboard(db, created.tenant.id, created.owner.id, days=7)
+    assert len(week.daily) == 7
+    assert [d.day for d in week.daily] == sorted({d.day for d in week.daily})
+
+
+async def test_previous_period_feeds_trends(db: Database, admin_url: str) -> None:
+    created = await make_tenant(db)
+    tid = created.tenant.id
+    await run(db, tid)
+    with psycopg.connect(admin_url) as conn:
+        conn.execute(
+            "update app.incidents set created_at = now() - interval '40 days', status = 'resolved', "
+            "resolved_at = now() - interval '39 days' where tenant_id = %s",
+            (tid,),
+        )
+    board = await metrics.dashboard(db, tid, created.owner.id)
+    assert (board.incidents_opened, board.previous_incidents_opened) == (0, 1)
+    assert board.previous_repair_rate == 1.0
 
 
 async def test_purge_respects_retention(db: Database, admin_url: str) -> None:

@@ -4799,6 +4799,30 @@
         ],
         "title": "CreatedEndpoint"
       },
+      "DailyActivity": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "opened": {
+            "type": "integer",
+            "title": "Opened"
+          },
+          "resolved": {
+            "type": "integer",
+            "title": "Resolved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "opened",
+          "resolved"
+        ],
+        "title": "DailyActivity"
+      },
       "Dashboard": {
         "properties": {
           "days": {
@@ -4894,6 +4918,32 @@
           "llm_cost": {
             "type": "number",
             "title": "Llm Cost"
+          },
+          "pending_validations": {
+            "type": "integer",
+            "title": "Pending Validations"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DailyActivity"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "previous_incidents_opened": {
+            "type": "integer",
+            "title": "Previous Incidents Opened"
+          },
+          "previous_repair_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Repair Rate"
           }
         },
         "type": "object",
@@ -4912,7 +4962,11 @@
           "fixes_by_origin",
           "escalations",
           "llm_calls",
-          "llm_cost"
+          "llm_cost",
+          "pending_validations",
+          "daily",
+          "previous_incidents_opened",
+          "previous_repair_rate"
         ],
         "title": "Dashboard"
       },
