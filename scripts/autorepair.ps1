@@ -255,6 +255,80 @@ function Test-Prerequisites {
   if ($missing) { throw "Installez les éléments manquants, puis relancez le script." }
 }
 
+# Ports de Supabase local (supabase/config.toml).
+$SupabasePorts = @(54320, 54321, 54322, 54323, 54324, 54327, 54329)
+
+# Plages de ports que Windows réserve à son réseau virtuel (WinNAT, Hyper-V, WSL). Un port qui y
+# tombe ne peut pas être ouvert : Docker échoue avec « access permissions ». Ces plages changent
+# à chaque démarrage, d'où une panne qui apparaît puis disparaît.
+function Get-ReservedSupabasePorts {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $lines = & netsh interface ipv4 show excludedportrange protocol=tcp 2> $null
+  } catch {
+    $lines = @()
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+  $blocked = @()
+  foreach ($line in $lines) {
+    if ($line -match '^\s*(\d+)\s+(\d+)') {
+      $first = [int]$Matches[1]
+      $last = [int]$Matches[2]
+      $blocked += $SupabasePorts | Where-Object { $_ -ge $first -and $_ -le $last }
+    }
+  }
+  return @($blocked | Sort-Object -Unique)
+}
+
+# Ports déjà ouverts par un autre programme (un PostgreSQL local, par exemple). Ceux de Docker
+# lui-même sont ignorés : Supabase est peut-être déjà démarré.
+function Get-BusySupabasePorts {
+  $busy = @()
+  foreach ($port in $SupabasePorts) {
+    $listener = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $listener) { continue }
+    $process = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
+    $name = if ($process) { $process.ProcessName } else { "?" }
+    if ($name -notmatch '^(com\.docker\.backend|wslrelay|vpnkit|docker)') { $busy += "$port ($name)" }
+  }
+  return $busy
+}
+
+function Test-Administrator {
+  $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+  return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Start-Supabase {
+  $reserved = Get-ReservedSupabasePorts
+  if ($reserved.Count -gt 0) {
+    Warn "ports réservés par Windows (WinNAT) : $($reserved -join ', ')"
+    if (Test-Administrator) {
+      # Redémarrer WinNAT recalcule ses plages réservées ; Docker et WSL se reconnectent seuls.
+      Warn "redémarrage du service WinNAT pour libérer ces ports"
+      Try-Run "net" @("stop", "winnat") | Out-Null
+      Run "net" @("start", "winnat")
+      $reserved = Get-ReservedSupabasePorts
+    }
+    if ($reserved.Count -gt 0) {
+      Fail "Windows réserve les ports $($reserved -join ', ') à son réseau virtuel."
+      Write-Host "  Dans un PowerShell ouvert en administrateur :"
+      Write-Host "    net stop winnat"
+      Write-Host "    net start winnat"
+      Write-Host "  puis relancez install.cmd. Si cela revient à chaque redémarrage : docs\INSTALLATION.md, Dépannage."
+      throw "Ports de Supabase réservés par Windows."
+    }
+    Ok "ports de Supabase libérés"
+  }
+  $busy = @(Get-BusySupabasePorts)
+  if ($busy.Count -gt 0) {
+    throw "Ports de Supabase déjà utilisés par un autre programme : $($busy -join ', '). Arrêtez-le (par exemple un PostgreSQL local), puis relancez."
+  }
+  Run "pnpm" @("supabase", "start")
+}
+
 function Install-Project {
   New-Item -ItemType Directory -Force $WorkDir | Out-Null
   try { Test-Prerequisites } finally { Remove-Item -Recurse -Force -LiteralPath $WorkDir -ErrorAction SilentlyContinue }
@@ -267,7 +341,7 @@ function Install-Project {
     Warn "Supabase non démarré : renseignez DATABASE_URL et les clés Supabase dans .env"
   } else {
     Step "Supabase local (PostgreSQL, Auth, boîte mail de test)"
-    Run "pnpm" @("supabase", "start")
+    Start-Supabase
     Step "Migrations en attente"
     Run "pnpm" @("supabase", "migration", "up")
     Step "Clés de Supabase local et variables de l'interface web"
@@ -315,7 +389,7 @@ switch ($Command) {
     Run "pnpm" @("--filter", "@autorepair/web", "gen:api")
   }
   "bench" { Run "uv" @("run", "autorepair-bench", "--baseline", "bench/baseline.json") }
-  "db-start" { Run "pnpm" @("supabase", "start") }
+  "db-start" { Start-Supabase }
   "db-stop" { Run "pnpm" @("supabase", "stop") }
   "db-reset" { Run "pnpm" @("supabase", "db", "reset") }
   "help" { Get-Help $PSCommandPath -Detailed }
