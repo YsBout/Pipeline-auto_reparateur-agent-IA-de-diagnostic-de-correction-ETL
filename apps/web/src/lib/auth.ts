@@ -65,15 +65,15 @@ export function saveSession(session: Session | null): void {
   window.dispatchEvent(new Event("autorepair:session"));
 }
 
-async function auth(path: string, body: unknown, token?: string): Promise<Response> {
+async function auth(path: string, body: unknown, token?: string, method = "POST"): Promise<Response> {
   return globalThis.fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
-    method: "POST",
+    method,
     headers: {
       "Content-Type": "application/json",
       apikey: ANON_KEY,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify(body),
+    body: method === "GET" || method === "DELETE" ? undefined : JSON.stringify(body),
   });
 }
 
@@ -141,3 +141,87 @@ export async function signOut(): Promise<void> {
   saveSession(null);
   if (session) await auth("logout", {}, session.accessToken).catch(() => undefined);
 }
+
+// Double authentification (F-02) ---------------------------------------------------------
+
+// Niveau d'assurance du jeton : « aal2 » une fois le code TOTP vérifié.
+export function sessionAal(session: Session | null): string {
+  if (!session) return "aal1";
+  try {
+    const payload = session.accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(payload.padEnd(payload.length + ((4 - (payload.length % 4)) % 4), "="))) as {
+      aal?: string;
+    };
+    return claims.aal ?? "aal1";
+  } catch {
+    return "aal1";
+  }
+}
+
+export type Factor = { id: string; factor_type: string; status: string; friendly_name?: string | null };
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => ({}))) as { error_description?: string; msg?: string; message?: string };
+    throw new AuthError(detail.error_description ?? detail.msg ?? detail.message ?? `HTTP ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
+
+async function currentToken(): Promise<string> {
+  const token = await accessToken();
+  if (!token) throw new AuthError("session expirée");
+  return token;
+}
+
+export async function listFactors(): Promise<Factor[]> {
+  const user = await readJson<{ factors?: Factor[] }>(await auth("user", null, await currentToken(), "GET"));
+  return (user.factors ?? []).filter((f) => f.factor_type === "totp");
+}
+
+// Facteur TOTP vérifié, s'il existe : la connexion doit alors être complétée par un code.
+export async function verifiedFactor(): Promise<Factor | null> {
+  return (await listFactors()).find((f) => f.status === "verified") ?? null;
+}
+
+export async function enrollTotp(name: string): Promise<{ id: string; qrCode: string; secret: string }> {
+  const factor = await readJson<{ id: string; totp: { qr_code: string; secret: string } }>(
+    await auth("factors", { factor_type: "totp", friendly_name: name }, await currentToken()),
+  );
+  return { id: factor.id, qrCode: factor.totp.qr_code, secret: factor.totp.secret };
+}
+
+// Vérifie un code TOTP : la session passe au niveau aal2.
+export async function verifyTotp(factorId: string, code: string): Promise<Session> {
+  const token = await currentToken();
+  const challenge = await readJson<{ id: string }>(await auth(`factors/${factorId}/challenge`, {}, token));
+  const session = await readTokens(await auth(`factors/${factorId}/verify`, { challenge_id: challenge.id, code }, token));
+  const previous = loadSession();
+  saveSession({ ...session, email: session.email ?? previous?.email ?? null });
+  return session;
+}
+
+export async function unenrollFactor(factorId: string): Promise<void> {
+  await readJson<unknown>(await auth(`factors/${factorId}`, null, await currentToken(), "DELETE"));
+}
+
+// SSO (F-02) ------------------------------------------------------------------------------
+
+// SAML : le domaine de l'adresse désigne le fournisseur d'identité de l'entreprise.
+export async function signInWithSso(domain: string, redirectTo: string): Promise<string> {
+  const { url } = await readJson<{ url: string }>(
+    await auth("sso", { domain, redirect_to: redirectTo, skip_http_redirect: true }),
+  );
+  return url;
+}
+
+// OIDC : fournisseur configuré dans Supabase (azure, keycloak, google, workos…).
+export function oauthUrl(provider: string, redirectTo: string): string {
+  return `${SUPABASE_URL}/auth/v1/authorize?provider=${encodeURIComponent(provider)}&redirect_to=${encodeURIComponent(redirectTo)}`;
+}
+
+// Fournisseurs OIDC proposés sur la page de connexion (variable de build).
+export const OAUTH_PROVIDERS = (process.env.NEXT_PUBLIC_AUTH_PROVIDERS ?? "")
+  .split(",")
+  .map((p) => p.trim())
+  .filter(Boolean);

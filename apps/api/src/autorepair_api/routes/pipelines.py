@@ -1,14 +1,15 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, recent_identity, require
 from autorepair_api.schemas import AgentSwitch, IncidentDetail, PipelineCreate, PipelineUpdate
-from autorepair_core import pipelines
-from autorepair_core.agent import diagnosis, verify
+from autorepair_core import openlineage, pipelines
+from autorepair_core.agent import bench, diagnosis, verify
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import Incident
+from autorepair_core.events import BENCH_REQUESTED, EventPublisher
 from autorepair_core.fixes.service import list_fixes
 from autorepair_core.pipelines import Pipeline
 from autorepair_core.tenancy.models import Actor, TenantMembership
@@ -19,6 +20,7 @@ router = APIRouter(prefix="/tenants/{tenant_id}", tags=["pipelines"])
 ManageConnectors = Annotated[TenantMembership, Depends(require(Permission.CONNECTORS_MANAGE))]
 ManagePolicies = Annotated[TenantMembership, Depends(require(Permission.POLICIES_MANAGE))]
 ReadIncidents = Annotated[TenantMembership, Depends(require(Permission.INCIDENTS_READ))]
+RunDiagnostics = Annotated[TenantMembership, Depends(require(Permission.DIAGNOSTICS_RUN))]
 
 
 @router.post("/pipelines", status_code=status.HTTP_201_CREATED)
@@ -120,6 +122,21 @@ async def get_incident(
     )
 
 
+@router.get("/incidents/{incident_id}/lineage")
+async def get_incident_lineage(
+    tenant_id: UUID,
+    incident_id: UUID,
+    membership: ReadIncidents,
+    identity: IdentityDep,
+    db: DbDep,
+) -> openlineage.Impact:
+    """Impact en aval de la panne d'après la lignée OpenLineage reçue (F-31)."""
+    incident = await detection.find_incident(db, tenant_id, identity.user_id, incident_id)
+    if incident is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "incident introuvable")
+    return await openlineage.downstream(db, tenant_id, incident.pipeline_id)
+
+
 @router.get("/fixes/{fix_id}/report")
 async def get_fix_report(
     tenant_id: UUID,
@@ -133,3 +150,38 @@ async def get_fix_report(
     if report is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "aucun rapport pour ce correctif")
     return report
+
+
+@router.post("/pipelines/{pipeline_id}/bench", status_code=status.HTTP_202_ACCEPTED)
+async def request_bench(
+    tenant_id: UUID,
+    pipeline_id: UUID,
+    membership: RunDiagnostics,
+    identity: IdentityDep,
+    db: DbDep,
+    request: Request,
+) -> bench.BenchRunRecord:
+    """Banc d'injection de pannes (F-36) sur ce pipeline de test : pannes injectées dans une
+    copie de l'échantillon de sa source, jamais dans la source ; résultats en quelques minutes."""
+    try:
+        run = await bench.request_run(
+            db, tenant_id, Actor(type="user", id=identity.user_id), pipeline_id
+        )
+    except bench.BenchBusyError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "un banc est déjà en cours sur ce pipeline"
+        ) from exc
+    publisher: EventPublisher = request.app.state.publisher
+    await publisher.publish(BENCH_REQUESTED, {"tenant_id": str(tenant_id), "run_id": str(run.id)})
+    return run
+
+
+@router.get("/bench-runs")
+async def list_bench_runs(
+    tenant_id: UUID,
+    membership: ReadIncidents,
+    identity: IdentityDep,
+    db: DbDep,
+    pipeline_id: UUID | None = None,
+) -> list[bench.BenchRunRecord]:
+    return await bench.list_runs(db, tenant_id, identity.user_id, pipeline_id)

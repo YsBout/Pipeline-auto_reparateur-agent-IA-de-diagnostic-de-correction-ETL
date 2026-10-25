@@ -17,6 +17,8 @@ from autorepair_core.tenancy.models import ServicePrincipal, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
 
 _bearer = HTTPBearer(auto_error=False)
+MFA_REQUIRED = "double authentification requise par ce tenant"
+SSO_REQUIRED = "connexion SSO requise par ce tenant"
 
 
 def get_db(request: Request) -> Database:
@@ -87,6 +89,11 @@ async def get_membership(
     membership = await service.get_membership(db, tenant_id, identity.user_id)
     if membership is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "tenant introuvable")
+    # Exigences de connexion du tenant (F-02), vérifiées sur le jeton lui-même.
+    if membership.require_mfa and identity.aal != "aal2":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, MFA_REQUIRED)
+    if membership.require_sso and not identity.sso:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, SSO_REQUIRED)
     await enforce_rate_limit(request, db, tenant_id, ("user", identity.user_id))
     return membership
 

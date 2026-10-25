@@ -1,5 +1,6 @@
 """Rattachement d'un hébergeur Git à un tenant (F-06) : installation de l'application GitHub,
-ou jeton d'accès de projet ou de groupe GitLab ; lecture des dépôts GitHub pour l'agent."""
+jeton d'accès de projet ou de groupe GitLab, ou jeton d'accès Bitbucket ; lecture des dépôts
+GitHub pour l'agent."""
 
 import base64
 import hashlib
@@ -15,6 +16,7 @@ from pydantic import BaseModel
 
 from autorepair_core.db import Connection, Database
 from autorepair_core.fixes.workspace import Workspace
+from autorepair_core.git.bitbucket import BitbucketClient, BitbucketError
 from autorepair_core.git.github import GitHubApp, GitHubError
 from autorepair_core.git.gitlab import GitLabClient, GitLabError, check_base_url
 from autorepair_core.pipelines import GitProvider, Pipeline
@@ -115,7 +117,19 @@ class GitLabConnected(BaseModel):
     webhook_token: str
 
 
+class BitbucketConnected(BaseModel):
+    connection: GitConnection
+    # Secret de signature à saisir dans le webhook Bitbucket ; affiché une seule fois.
+    webhook_token: str
+
+
 GITLAB_VAULT_ENTRY = "git.gitlab"
+BITBUCKET_VAULT_ENTRY = "git.bitbucket"
+BITBUCKET_WEBHOOK_ENTRY = "git.bitbucket.webhook"
+VAULT_ENTRIES = {
+    "gitlab": (GITLAB_VAULT_ENTRY,),
+    "bitbucket": (BITBUCKET_VAULT_ENTRY, BITBUCKET_WEBHOOK_ENTRY),
+}
 
 
 def webhook_token_hash(token: str) -> bytes:
@@ -178,16 +192,68 @@ async def connect_gitlab(
     return GitLabConnected(connection=connection, webhook_token=webhook_token)
 
 
+async def connect_bitbucket(
+    db: Database,
+    secrets: SecretStore,
+    tenant_id: UUID,
+    actor: Actor,
+    *,
+    workspace: str,
+    token: str,
+    bitbucket: Callable[[str], BitbucketClient] = BitbucketClient,
+) -> BitbucketConnected:
+    """Vérifie que le jeton d'accès ouvre un dépôt de l'espace de travail, le range au coffre
+    avec le secret de signature des webhooks, émis ici. Remplace une connexion existante."""
+    try:
+        client = bitbucket(token)
+        try:
+            account = await client.check_access(workspace)
+        finally:
+            await client.close()
+    except BitbucketError as exc:
+        raise InstallationRejectedError(str(exc)) from exc
+    webhook_token = tokens.token_urlsafe(32)
+    await secrets.put(tenant_id, actor, BITBUCKET_VAULT_ENTRY, token)
+    await secrets.put(tenant_id, actor, BITBUCKET_WEBHOOK_ENTRY, webhook_token)
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute(
+            """
+            insert into app.git_connections
+              (tenant_id, provider, account_login, secret_name, created_by)
+            values (app.current_tenant_id(), 'bitbucket', %s, %s, %s)
+            on conflict (tenant_id, provider) do update
+              set account_login = excluded.account_login,
+                  secret_name = excluded.secret_name,
+                  created_by = excluded.created_by, created_at = now()
+            returning provider, account_login, base_url, created_at
+            """,
+            (account, BITBUCKET_VAULT_ENTRY, actor.id),
+        )
+        connection = GitConnection.model_validate(await cur.fetchone())
+        await audit.record(
+            conn, actor, "git.connected", "git_connection", "bitbucket", {"account": account}
+        )
+    return BitbucketConnected(connection=connection, webhook_token=webhook_token)
+
+
+async def disconnect_token_host(
+    db: Database, secrets: SecretStore, tenant_id: UUID, actor: Actor, provider: GitProvider
+) -> bool:
+    """Retire la connexion GitLab ou Bitbucket et son jeton du coffre."""
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute("delete from app.git_connections where provider = %s", (provider,))
+        if cur.rowcount == 0:
+            return False
+        await audit.record(conn, actor, "git.disconnected", "git_connection", provider)
+    for entry in VAULT_ENTRIES[provider]:
+        await secrets.delete(tenant_id, actor, entry)
+    return True
+
+
 async def disconnect_gitlab(
     db: Database, secrets: SecretStore, tenant_id: UUID, actor: Actor
 ) -> bool:
-    async with db.tenant(tenant_id, actor.id) as conn:
-        cur = await conn.execute("delete from app.git_connections where provider = 'gitlab'")
-        if cur.rowcount == 0:
-            return False
-        await audit.record(conn, actor, "git.disconnected", "git_connection", "gitlab")
-    await secrets.delete(tenant_id, actor, GITLAB_VAULT_ENTRY)
-    return True
+    return await disconnect_token_host(db, secrets, tenant_id, actor, "gitlab")
 
 
 async def installation_id(conn: Connection) -> int | None:

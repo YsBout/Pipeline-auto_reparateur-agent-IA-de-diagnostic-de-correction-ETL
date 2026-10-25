@@ -43,6 +43,7 @@ def make_token() -> TokenFactory:
         expires_in: int = 3600,
         secret: str = JWT_SECRET,
         issued_ago: int = 0,
+        extra: dict[str, object] | None = None,
     ) -> tuple[str, UUID, str]:
         user_id = user_id or uuid4()
         email = email or f"user-{user_id.hex[:12]}@example.com"
@@ -53,6 +54,7 @@ def make_token() -> TokenFactory:
             "aud": "authenticated",
             "exp": int(time.time()) + expires_in,
             "iat": int(time.time()) - issued_ago,
+            **(extra or {}),
         }
         return jwt.encode(claims, secret, algorithm="HS256"), user_id, email
 

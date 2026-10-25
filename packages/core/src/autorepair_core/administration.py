@@ -45,6 +45,9 @@ class Policy(BaseModel):
     incident_max_minutes: int = Field(default=30, ge=1, le=1440)
     # Rappel d'un correctif soumis resté sans décision ; None : aucun rappel.
     validation_reminder_hours: int | None = Field(default=24, ge=1, le=168)
+    # F-02 : les membres doivent se connecter avec la double authentification, ou par SSO.
+    require_mfa: bool = False
+    require_sso: bool = False
 
 
 class AdministrationError(Exception):
@@ -60,7 +63,8 @@ async def policy_for(conn: Connection) -> Policy:
         "select min_fix_confidence::float, max_changed_files, sensitive_columns, keep_samples, "
         "runs_retention_days, samples_retention_days, incidents_retention_days, four_eyes, "
         "dual_approval_risk, reuse_min_similarity::float, incident_token_budget, "
-        "incident_max_minutes, validation_reminder_hours from app.tenant_policies"
+        "incident_max_minutes, validation_reminder_hours, require_mfa, require_sso "
+        "from app.tenant_policies"
     )
     row = await cur.fetchone()
     return Policy() if row is None else Policy.model_validate(row)
@@ -82,12 +86,13 @@ async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Pol
               (tenant_id, min_fix_confidence, max_changed_files, sensitive_columns, keep_samples,
                runs_retention_days, samples_retention_days, incidents_retention_days, four_eyes,
                dual_approval_risk, reuse_min_similarity, incident_token_budget,
-               incident_max_minutes, validation_reminder_hours)
+               incident_max_minutes, validation_reminder_hours, require_mfa, require_sso)
             values (app.current_tenant_id(), %(min_fix_confidence)s, %(max_changed_files)s,
                     %(sensitive_columns)s, %(keep_samples)s, %(runs_retention_days)s,
                     %(samples_retention_days)s, %(incidents_retention_days)s, %(four_eyes)s,
                     %(dual_approval_risk)s, %(reuse_min_similarity)s, %(incident_token_budget)s,
-                    %(incident_max_minutes)s, %(validation_reminder_hours)s)
+                    %(incident_max_minutes)s, %(validation_reminder_hours)s, %(require_mfa)s,
+                    %(require_sso)s)
             on conflict (tenant_id) do update set
               min_fix_confidence = excluded.min_fix_confidence,
               max_changed_files = excluded.max_changed_files,
@@ -102,6 +107,8 @@ async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Pol
               incident_token_budget = excluded.incident_token_budget,
               incident_max_minutes = excluded.incident_max_minutes,
               validation_reminder_hours = excluded.validation_reminder_hours,
+              require_mfa = excluded.require_mfa,
+              require_sso = excluded.require_sso,
               updated_at = now()
             """,
             values,
@@ -193,8 +200,13 @@ EXPORTED: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("invitations", ("token_hash",)),
     ("service_accounts", ()),
     ("api_keys", ("secret_hash",)),
+    ("scim_configs", ("token_hash",)),
+    ("scim_users", ()),
     ("pipelines", ()),
     ("connectors", ()),
+    ("data_contracts", ()),
+    ("lineage_edges", ()),
+    ("bench_runs", ()),
     ("git_connections", ("webhook_token_hash",)),
     ("tenant_policies", ()),
     ("llm_profiles", ()),

@@ -1,6 +1,7 @@
-"""Connexion des hébergeurs Git à un tenant (F-06) : application GitHub, jeton GitLab ;
-décisions prises dans l'interface et webhooks des hébergeurs."""
+"""Connexion des hébergeurs Git à un tenant (F-06) : application GitHub, jetons GitLab et
+Bitbucket ; décisions prises dans l'interface et webhooks des hébergeurs."""
 
+import json
 import logging
 from typing import Annotated, Literal
 from uuid import UUID
@@ -54,6 +55,11 @@ class GitConnected(BaseModel):
 class GitLabConnect(BaseModel):
     base_url: str = Field(default="https://gitlab.com", min_length=9, max_length=300)
     token: str = Field(min_length=10, max_length=500)
+
+
+class BitbucketConnect(BaseModel):
+    workspace: str = Field(min_length=1, max_length=100)
+    token: str = Field(min_length=10, max_length=2000)
 
 
 class Rejection(BaseModel):
@@ -183,6 +189,65 @@ async def gitlab_webhook(
     result, approved = await webhooks.handle_gitlab(
         db, tenant_id, x_gitlab_event, await request.json()
     )
+    if approved is not None:
+        await _announce_applied(request, tenant_id, approved)
+    return {"result": result}
+
+
+@router.put("/tenants/{tenant_id}/git/bitbucket")
+async def connect_bitbucket(
+    tenant_id: UUID,
+    body: BitbucketConnect,
+    membership: ManageConnectors,
+    identity: RecentIdentityDep,
+    db: DbDep,
+    request: Request,
+) -> connections.BitbucketConnected:
+    """Rattache Bitbucket Cloud par un jeton d'accès de dépôt, de projet ou d'espace de travail
+    (compte robot aux droits limités). Le secret de signature du webhook n'est affiché qu'une
+    fois : à saisir dans Bitbucket avec l'adresse du tenant, événements « Merged » et
+    « Declined »."""
+    try:
+        return await connections.connect_bitbucket(
+            db, _vault(request), tenant_id, Actor(type="user", id=identity.user_id),
+            workspace=body.workspace, token=body.token, bitbucket=request.app.state.bitbucket,
+        )  # fmt: skip
+    except InstallationRejectedError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+@router.delete("/tenants/{tenant_id}/git/bitbucket", status_code=status.HTTP_204_NO_CONTENT)
+async def disconnect_bitbucket(
+    tenant_id: UUID,
+    membership: ManageConnectors,
+    identity: RecentIdentityDep,
+    db: DbDep,
+    request: Request,
+) -> Response:
+    actor = Actor(type="user", id=identity.user_id)
+    if not await connections.disconnect_token_host(
+        db, _vault(request), tenant_id, actor, "bitbucket"
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bitbucket non connecté")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/webhooks/bitbucket/{tenant_id}", status_code=status.HTTP_202_ACCEPTED)
+async def bitbucket_webhook(
+    tenant_id: UUID,
+    request: Request,
+    db: DbDep,
+    x_event_key: Annotated[str, Header()],
+    x_hub_signature: Annotated[str | None, Header()] = None,
+) -> dict[str, str]:
+    """Webhook Bitbucket : fusion ou refus d'une Pull Request de l'agent. L'adresse désigne le
+    tenant ; le corps doit être signé avec son secret, émis à la connexion."""
+    body = await request.body()
+    if request.app.state.secrets is None or not await webhooks.bitbucket_signed(
+        db, request.app.state.secrets, tenant_id, body, x_hub_signature
+    ):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "signature de webhook invalide")
+    result, approved = await webhooks.handle_bitbucket(db, tenant_id, x_event_key, json.loads(body))
     if approved is not None:
         await _announce_applied(request, tenant_id, approved)
     return {"result": result}

@@ -50,7 +50,8 @@ export interface paths {
         };
         /**
          * Get Me
-         * @description Profil de l'appelant et tenants dont il est membre. Crée le profil à la première visite.
+         * @description Profil de l'appelant et tenants dont il est membre. Crée le profil à la première visite
+         *     et rattache l'utilisateur aux tenants dont l'annuaire l'a provisionné (SCIM).
          */
         get: operations["get_me_v1_me_get"];
         put?: never;
@@ -497,6 +498,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Incident Lineage
+         * @description Impact en aval de la panne d'après la lignée OpenLineage reçue (F-31).
+         */
+        get: operations["get_incident_lineage_v1_tenants__tenant_id__incidents__incident_id__lineage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/fixes/{fix_id}/report": {
         parameters: {
             query?: never;
@@ -509,6 +530,44 @@ export interface paths {
          * @description Rapport de preuve du dernier test en sandbox : contrôles, entrées, sorties, métriques.
          */
         get: operations["get_fix_report_v1_tenants__tenant_id__fixes__fix_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/pipelines/{pipeline_id}/bench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Bench
+         * @description Banc d'injection de pannes (F-36) sur ce pipeline de test : pannes injectées dans une
+         *     copie de l'échantillon de sa source, jamais dans la source ; résultats en quelques minutes.
+         */
+        post: operations["request_bench_v1_tenants__tenant_id__pipelines__pipeline_id__bench_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/bench-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Bench Runs */
+        get: operations["list_bench_runs_v1_tenants__tenant_id__bench_runs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -534,6 +593,28 @@ export interface paths {
          *     Un run déjà reçu est accepté sans effet, pour que l'orchestrateur puisse réessayer.
          */
         post: operations["ingest_run_v1_events_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/events/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ingest Lineage
+         * @description Événement OpenLineage (F-31) : arêtes job -> jeux de données lus et écrits, pour
+         *     l'analyse d'impact en aval. Transport HTTP OpenLineage : `url` = adresse de l'API,
+         *     `endpoint` = `v1/events/lineage`, clé d'API `events:ingest` en `Bearer`.
+         */
+        post: operations["ingest_lineage_v1_events_lineage_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -636,6 +717,51 @@ export interface paths {
          *     secret propre au tenant, émis à la connexion.
          */
         post: operations["gitlab_webhook_v1_webhooks_gitlab_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/git/bitbucket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect Bitbucket
+         * @description Rattache Bitbucket Cloud par un jeton d'accès de dépôt, de projet ou d'espace de travail
+         *     (compte robot aux droits limités). Le secret de signature du webhook n'est affiché qu'une
+         *     fois : à saisir dans Bitbucket avec l'adresse du tenant, événements « Merged » et
+         *     « Declined ».
+         */
+        put: operations["connect_bitbucket_v1_tenants__tenant_id__git_bitbucket_put"];
+        post?: never;
+        /** Disconnect Bitbucket */
+        delete: operations["disconnect_bitbucket_v1_tenants__tenant_id__git_bitbucket_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/bitbucket/{tenant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bitbucket Webhook
+         * @description Webhook Bitbucket : fusion ou refus d'une Pull Request de l'agent. L'adresse désigne le
+         *     tenant ; le corps doit être signé avec son secret, émis à la connexion.
+         */
+        post: operations["bitbucket_webhook_v1_webhooks_bitbucket__tenant_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1134,7 +1260,8 @@ export interface paths {
          * Update Policy
          * @description Seuil de confiance et rayon d'impact au-delà desquels un correctif n'est pas soumis,
          *     colonnes sensibles, conservation des échantillons et durées de conservation raccourcies.
-         *     Action sensible : authentification récente exigée.
+         *     Action sensible : authentification récente exigée. Exiger la double authentification ou
+         *     le SSO n'est possible que connecté ainsi : on ne s'enferme pas dehors.
          */
         put: operations["update_policy_v1_tenants__tenant_id__policy_put"];
         post?: never;
@@ -1190,6 +1317,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/scim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Scim
+         * @description Provisionnement SCIM (F-02) : actif ou non, et rôle donné aux membres provisionnés.
+         */
+        get: operations["get_scim_v1_tenants__tenant_id__scim_get"];
+        /**
+         * Enable Scim
+         * @description Émet le jeton SCIM, affiché une seule fois ; un nouveau jeton remplace l'ancien.
+         *     Adresse à donner à l'annuaire : `{API}/scim/v2`.
+         */
+        put: operations["enable_scim_v1_tenants__tenant_id__scim_put"];
+        post?: never;
+        /** Disable Scim */
+        delete: operations["disable_scim_v1_tenants__tenant_id__scim_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/demo": {
         parameters: {
             query?: never;
@@ -1210,6 +1363,156 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Contracts */
+        get: operations["list_contracts_v1_tenants__tenant_id__contracts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/pipelines/{pipeline_id}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Capture Contracts
+         * @description Fige le schéma actuel des tables, lu dans la source PostgreSQL du pipeline.
+         */
+        put: operations["capture_contracts_v1_tenants__tenant_id__pipelines__pipeline_id__contracts_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/contracts/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Contracts
+         * @description Compare tout de suite les contrats au schéma réel (le worker le fait chaque heure).
+         */
+        post: operations["check_contracts_v1_tenants__tenant_id__contracts_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/contracts/{contract_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Contract */
+        delete: operations["delete_contract_v1_tenants__tenant_id__contracts__contract_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/ServiceProviderConfig": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Service Provider Config */
+        get: operations["service_provider_config_scim_v2_ServiceProviderConfig_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/ResourceTypes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resource Types */
+        get: operations["resource_types_scim_v2_ResourceTypes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_scim_v2_Users_get"];
+        put?: never;
+        /** Create User */
+        post: operations["create_user_scim_v2_Users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scim/v2/Users/{scim_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scim Get User */
+        get: operations["scim_get_user_scim_v2_Users__scim_id__get"];
+        /** Replace User */
+        put: operations["replace_user_scim_v2_Users__scim_id__put"];
+        post?: never;
+        /** Delete User */
+        delete: operations["delete_user_scim_v2_Users__scim_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Patch User
+         * @description Opérations `replace` (et `add`) sur `active`, `userName`, `displayName`, `externalId` ;
+         *     avec ou sans chemin, comme les envoient Entra ID et Okta.
+         */
+        patch: operations["patch_user_scim_v2_Users__scim_id__patch"];
         trace?: never;
     };
 }
@@ -1318,6 +1621,16 @@ export interface components {
             /** Profile Ids */
             profile_ids: string[];
         };
+        /**
+         * Assurance
+         * @description Connexion en cours : niveau d'assurance (aal2 : double authentification) et SSO.
+         */
+        Assurance: {
+            /** Aal */
+            aal: string;
+            /** Sso */
+            sso: boolean;
+        };
         /** AuditChainStatus */
         AuditChainStatus: {
             /** Intact */
@@ -1359,11 +1672,78 @@ export interface components {
          * @enum {integer}
          */
         AutonomyLevel: 0 | 1 | 2 | 3;
+        /** BenchRunRecord */
+        BenchRunRecord: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Pipeline Id
+             * Format: uuid
+             */
+            pipeline_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed";
+            summary: components["schemas"]["BenchSummary"] | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /** BenchSummary */
+        BenchSummary: {
+            /** Count */
+            count: number;
+            /** Repair Rate */
+            repair_rate: number;
+            /** False Correction Rate */
+            false_correction_rate: number;
+            /** Rejected By Sandbox Rate */
+            rejected_by_sandbox_rate: number;
+            /** Escalation Rate */
+            escalation_rate: number;
+            /** Results */
+            results: components["schemas"]["ScenarioResult"][];
+            /** Skipped */
+            skipped: string[];
+        };
+        /** BitbucketConnect */
+        BitbucketConnect: {
+            /** Workspace */
+            workspace: string;
+            /** Token */
+            token: string;
+        };
+        /** BitbucketConnected */
+        BitbucketConnected: {
+            connection: components["schemas"]["GitConnection"];
+            /** Webhook Token */
+            webhook_token: string;
+        };
         /**
          * Category
          * @enum {string}
          */
         Category: "schema" | "format" | "values" | "duplicates" | "encoding" | "constraint" | "unknown";
+        /** ChangedColumn */
+        ChangedColumn: {
+            /** Name */
+            name: string;
+            /** Expected */
+            expected: string;
+            /** Actual */
+            actual: string;
+        };
         /** Channel */
         Channel: {
             /**
@@ -1417,6 +1797,13 @@ export interface components {
             /** Pipeline Ids */
             pipeline_ids?: string[];
         };
+        /** Column */
+        Column: {
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
         /** Connector */
         Connector: {
             /**
@@ -1428,7 +1815,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "airflow" | "postgres" | "s3";
+            kind: "airflow" | "prefect" | "dagster" | "dbt_cloud" | "postgres" | "s3";
             /** Name */
             name: string;
             /** Config */
@@ -1458,7 +1845,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "airflow" | "postgres" | "s3";
+            kind: "airflow" | "prefect" | "dagster" | "dbt_cloud" | "postgres" | "s3";
             /** Name */
             name: string;
             /** Config */
@@ -1467,6 +1854,41 @@ export interface components {
             };
             /** Secret */
             secret?: string | null;
+        };
+        /** Contract */
+        Contract: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Pipeline Id
+             * Format: uuid
+             */
+            pipeline_id: string;
+            /** Relation */
+            relation: string;
+            /** Columns */
+            columns: components["schemas"]["Column"][];
+            drift: components["schemas"]["Drift"] | null;
+            /** Last Checked At */
+            last_checked_at: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ContractCapture */
+        ContractCapture: {
+            /** Relations */
+            relations: string[];
+        };
+        /** ContractCheck */
+        ContractCheck: {
+            /** New Drifts */
+            new_drifts: number;
         };
         /** CreatedEndpoint */
         CreatedEndpoint: {
@@ -1551,6 +1973,13 @@ export interface components {
             previous_incidents_opened: number;
             /** Previous Repair Rate */
             previous_repair_rate: number | null;
+        };
+        /** Dataset */
+        Dataset: {
+            /** Namespace */
+            namespace: string;
+            /** Name */
+            name: string;
         };
         /** DeletionRequest */
         DeletionRequest: {
@@ -1638,6 +2067,29 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** Drift */
+        Drift: {
+            /**
+             * Missing
+             * @default []
+             */
+            missing: string[];
+            /**
+             * Added
+             * @default []
+             */
+            added: string[];
+            /**
+             * Changed
+             * @default []
+             */
+            changed: components["schemas"]["ChangedColumn"][];
+            /**
+             * Table Missing
+             * @default false
+             */
+            table_missing: boolean;
         };
         /** Endpoint */
         Endpoint: {
@@ -1791,7 +2243,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "github" | "gitlab";
+            provider: "github" | "gitlab" | "bitbucket";
             /** Account Login */
             account_login: string;
             /** Base Url */
@@ -1847,6 +2299,42 @@ export interface components {
              * @enum {string}
              */
             health: "unknown" | "ok" | "error";
+        };
+        /** Impact */
+        Impact: {
+            /**
+             * Source
+             * @default openlineage
+             * @constant
+             */
+            source: "openlineage";
+            job: components["schemas"]["Job"] | null;
+            /** Datasets */
+            datasets: components["schemas"]["ImpactedDataset"][];
+            /** Jobs */
+            jobs: components["schemas"]["ImpactedJob"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** ImpactedDataset */
+        ImpactedDataset: {
+            /** Namespace */
+            namespace: string;
+            /** Name */
+            name: string;
+            /** Depth */
+            depth: number;
+        };
+        /** ImpactedJob */
+        ImpactedJob: {
+            /** Namespace */
+            namespace: string;
+            /** Name */
+            name: string;
+            /** Depth */
+            depth: number;
+            /** Pipeline Id */
+            pipeline_id: string | null;
         };
         /** Incident */
         Incident: {
@@ -1986,16 +2474,29 @@ export interface components {
              */
             emailed: boolean;
         };
+        /** Job */
+        Job: {
+            /** Namespace */
+            namespace: string;
+            /** Name */
+            name: string;
+        };
         /** KeyUpdate */
         KeyUpdate: {
             /** Api Key */
             api_key: string;
+        };
+        /** LineageReceived */
+        LineageReceived: {
+            /** Edges */
+            edges: number;
         };
         /** Me */
         Me: {
             user: components["schemas"]["User"];
             /** Tenants */
             tenants: components["schemas"]["TenantMembership"][];
+            assurance: components["schemas"]["Assurance"];
         };
         /** Member */
         Member: {
@@ -2123,7 +2624,7 @@ export interface components {
              * @default github
              * @enum {string}
              */
-            git_provider: "github" | "gitlab";
+            git_provider: "github" | "gitlab" | "bitbucket";
             autonomy_level: components["schemas"]["AutonomyLevel"];
             /** Agent Paused */
             agent_paused: boolean;
@@ -2186,7 +2687,7 @@ export interface components {
             /** Repository */
             repository?: string | null;
             /** Git Provider */
-            git_provider?: ("github" | "gitlab") | null;
+            git_provider?: ("github" | "gitlab" | "bitbucket") | null;
             autonomy_level?: components["schemas"]["AutonomyLevel"] | null;
             /** Agent Paused */
             agent_paused?: boolean | null;
@@ -2255,6 +2756,16 @@ export interface components {
              * @default 24
              */
             validation_reminder_hours: number | null;
+            /**
+             * Require Mfa
+             * @default false
+             */
+            require_mfa: boolean;
+            /**
+             * Require Sso
+             * @default false
+             */
+            require_sso: boolean;
         };
         /** Profile */
         Profile: {
@@ -2422,40 +2933,6 @@ export interface components {
             /** Permissions */
             permissions?: components["schemas"]["Permission"][] | null;
         };
-        /**
-         * RunEvent
-         * @description Événement poussé par l'orchestrateur ou par le webhook générique (F-05).
-         */
-        RunEvent: {
-            pipeline: components["schemas"]["PipelineRef"];
-            run: components["schemas"]["RunRef"];
-            error?: components["schemas"]["ErrorDetails"] | null;
-            /**
-             * Logs
-             * @description Logs bruts ; seule la fin est conservée au-delà de 512 000 caractères.
-             */
-            logs?: string | null;
-            /** Dataset */
-            dataset?: string | null;
-            /** Context */
-            context?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Samples
-             * @description Échantillon facultatif des tables lues par le run en échec (nom de table -> colonnes et lignes), pour tester le correctif en sandbox. 100 000 lignes au plus.
-             */
-            samples?: {
-                [key: string]: components["schemas"]["SampleTable"];
-            };
-            /**
-             * Files
-             * @description Échantillon facultatif des fichiers lus par le run en échec (nom -> octets bruts), pour diagnostiquer et tester un correctif d'encodage. 5 fichiers au plus.
-             */
-            files?: {
-                [key: string]: components["schemas"]["FileSample"];
-            };
-        };
         /** RunRef */
         RunRef: {
             /**
@@ -2482,6 +2959,50 @@ export interface components {
             columns: string[];
             /** Rows */
             rows: unknown[][];
+        };
+        /** ScenarioResult */
+        ScenarioResult: {
+            /** Id */
+            id: string;
+            /** Category */
+            category: string;
+            /** Model */
+            model: string;
+            /** Diagnosis */
+            diagnosis: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "repaired" | "false_correction" | "rejected_by_sandbox" | "escalated";
+            /** Rule Id */
+            rule_id: string | null;
+            /** Detail */
+            detail: string;
+        };
+        /** ScimConfig */
+        ScimConfig: {
+            /** Role Key */
+            role_key: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ScimEnabled */
+        ScimEnabled: {
+            config: components["schemas"]["ScimConfig"];
+            /** Token */
+            token: string;
+        };
+        /** ScimSetup */
+        ScimSetup: {
+            /**
+             * Role Key
+             * @default reader
+             */
+            role_key: string;
         };
         /** ServiceAccount */
         ServiceAccount: {
@@ -2550,6 +3071,16 @@ export interface components {
             role_key: string;
             /** Permissions */
             permissions: components["schemas"]["Permission"][];
+            /**
+             * Require Mfa
+             * @default false
+             */
+            require_mfa: boolean;
+            /**
+             * Require Sso
+             * @default false
+             */
+            require_sso: boolean;
         };
         /** TestReport */
         TestReport: {
@@ -2645,6 +3176,55 @@ export interface components {
             };
             /** Can Decide */
             can_decide: boolean;
+        };
+        /**
+         * RunEvent
+         * @description Événement poussé par l'orchestrateur ou par le webhook générique (F-05).
+         */
+        autorepair_core__detection__models__RunEvent: {
+            pipeline: components["schemas"]["PipelineRef"];
+            run: components["schemas"]["RunRef"];
+            error?: components["schemas"]["ErrorDetails"] | null;
+            /**
+             * Logs
+             * @description Logs bruts ; seule la fin est conservée au-delà de 512 000 caractères.
+             */
+            logs?: string | null;
+            /** Dataset */
+            dataset?: string | null;
+            /** Context */
+            context?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Samples
+             * @description Échantillon facultatif des tables lues par le run en échec (nom de table -> colonnes et lignes), pour tester le correctif en sandbox. 100 000 lignes au plus.
+             */
+            samples?: {
+                [key: string]: components["schemas"]["SampleTable"];
+            };
+            /**
+             * Files
+             * @description Échantillon facultatif des fichiers lus par le run en échec (nom -> octets bruts), pour diagnostiquer et tester un correctif d'encodage. 5 fichiers au plus.
+             */
+            files?: {
+                [key: string]: components["schemas"]["FileSample"];
+            };
+        };
+        /**
+         * RunEvent
+         * @description Sous-ensemble d'un `RunEvent` OpenLineage ; les autres champs sont ignorés.
+         */
+        autorepair_core__openlineage__RunEvent: {
+            /** Eventtype */
+            eventType?: string | null;
+            /** Eventtime */
+            eventTime?: string | null;
+            job: components["schemas"]["Job"];
+            /** Inputs */
+            inputs?: components["schemas"]["Dataset"][];
+            /** Outputs */
+            outputs?: components["schemas"]["Dataset"][];
         };
     };
     responses: never;
@@ -3671,6 +4251,38 @@ export interface operations {
             };
         };
     };
+    get_incident_lineage_v1_tenants__tenant_id__incidents__incident_id__lineage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_fix_report_v1_tenants__tenant_id__fixes__fix_id__report_get: {
         parameters: {
             query?: never;
@@ -3703,6 +4315,71 @@ export interface operations {
             };
         };
     };
+    request_bench_v1_tenants__tenant_id__pipelines__pipeline_id__bench_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchRunRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bench_runs_v1_tenants__tenant_id__bench_runs_get: {
+        parameters: {
+            query?: {
+                pipeline_id?: string | null;
+            };
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchRunRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ingest_run_v1_events_runs_post: {
         parameters: {
             query?: never;
@@ -3712,7 +4389,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RunEvent"];
+                "application/json": components["schemas"]["autorepair_core__detection__models__RunEvent"];
             };
         };
         responses: {
@@ -3723,6 +4400,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_lineage_v1_events_lineage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["autorepair_core__openlineage__RunEvent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineageReceived"];
                 };
             };
             /** @description Validation Error */
@@ -3903,6 +4613,106 @@ export interface operations {
                 "x-gitlab-token"?: string | null;
             };
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_bitbucket_v1_tenants__tenant_id__git_bitbucket_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BitbucketConnect"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BitbucketConnected"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_bitbucket_v1_tenants__tenant_id__git_bitbucket_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bitbucket_webhook_v1_webhooks_bitbucket__tenant_id__post: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-event-key": string;
+                "x-hub-signature"?: string | null;
+            };
+            path: {
+                tenant_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -5044,6 +5854,101 @@ export interface operations {
             };
         };
     };
+    get_scim_v1_tenants__tenant_id__scim_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimConfig"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_scim_v1_tenants__tenant_id__scim_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScimSetup"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimEnabled"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_scim_v1_tenants__tenant_id__scim_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_demo_v1_tenants__tenant_id__demo_post: {
         parameters: {
             query?: never;
@@ -5062,6 +5967,351 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DemoRun"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_contracts_v1_tenants__tenant_id__contracts_get: {
+        parameters: {
+            query?: {
+                pipeline_id?: string | null;
+            };
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contract"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_contracts_v1_tenants__tenant_id__pipelines__pipeline_id__contracts_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractCapture"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contract"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_contracts_v1_tenants__tenant_id__contracts_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_contract_v1_tenants__tenant_id__contracts__contract_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                contract_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    service_provider_config_scim_v2_ServiceProviderConfig_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    resource_types_scim_v2_ResourceTypes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_users_scim_v2_Users_get: {
+        parameters: {
+            query?: {
+                filter?: string | null;
+                startIndex?: number;
+                count?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_user_scim_v2_Users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    scim_get_user_scim_v2_Users__scim_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_user_scim_v2_Users__scim_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_user_scim_v2_Users__scim_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_user_scim_v2_Users__scim_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

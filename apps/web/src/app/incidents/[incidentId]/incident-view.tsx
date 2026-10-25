@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use, useState, type ReactNode } from "react";
 
-import { useApp, useLiveResource } from "@/components/app-context";
+import { useApp, useLiveResource, useResource } from "@/components/app-context";
 import { button, ensureOk, input, useAction } from "@/components/forms";
 import {
   ArrowLeftIcon,
@@ -173,7 +173,7 @@ function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId
           )}
         </div>
 
-        <aside className="xl:sticky xl:top-20">
+        <aside className="space-y-6 xl:sticky xl:top-20">
           <Panel title={t.details}>
             <dl className="space-y-3 text-sm">
               {facts.map(([label, value]) => (
@@ -184,9 +184,64 @@ function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId
               ))}
             </dl>
           </Panel>
+          <Lineage tenantId={tenantId} incidentId={incidentId} pipelines={pipelines} />
         </aside>
       </div>
     </div>
+  );
+}
+
+// Impact en aval d'après la lignée OpenLineage (F-31) ; rien n'est affiché sans lignée reçue.
+function Lineage({
+  tenantId,
+  incidentId,
+  pipelines,
+}: {
+  tenantId: string;
+  incidentId: string;
+  pipelines: Schemas["Pipeline"][];
+}) {
+  const { t } = useApp();
+  const { data } = useResource(
+    () =>
+      api
+        .GET("/v1/tenants/{tenant_id}/incidents/{incident_id}/lineage", {
+          params: { path: { tenant_id: tenantId, incident_id: incidentId } },
+        })
+        .then(unwrap),
+    [tenantId, incidentId],
+  );
+  if (!data?.job || (data.datasets.length === 0 && data.jobs.length === 0)) return null;
+  const names = new Map(pipelines.map((p) => [p.id, p.name]));
+  return (
+    <Panel title={t.lineageTitle} description={t.lineageHelp}>
+      <div className="space-y-3 text-sm">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted">{t.lineageDatasets}</p>
+          <ul className="mt-1 space-y-1">
+            {data.datasets.map((d) => (
+              <li key={`${d.namespace}/${d.name}`} className="break-words font-mono text-xs">
+                {d.name} <span className="text-muted">· {t.lineageDepth.replace("{n}", String(d.depth))}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {data.jobs.length > 0 && (
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">{t.lineageJobs}</p>
+            <ul className="mt-1 space-y-1">
+              {data.jobs.map((j) => (
+                <li key={`${j.namespace}/${j.name}`} className="break-words">
+                  {(j.pipeline_id && names.get(j.pipeline_id)) || j.name}{" "}
+                  <span className="text-xs text-muted">· {t.lineageDepth.replace("{n}", String(j.depth))}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {data.truncated && <p className="text-xs text-muted">{t.lineageTruncated}</p>}
+      </div>
+    </Panel>
   );
 }
 

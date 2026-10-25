@@ -14,6 +14,7 @@ from autorepair_api.auth import TokenVerifier
 from autorepair_api.routes import (
     administration,
     connectors,
+    contracts,
     demo,
     events,
     git,
@@ -21,6 +22,7 @@ from autorepair_api.routes import (
     me,
     notifications,
     pipelines,
+    scim,
     service_accounts,
     tenants,
     validations,
@@ -29,9 +31,10 @@ from autorepair_api.routes import (
 from autorepair_core import Environment, Settings, get_settings
 from autorepair_core.db import Database
 from autorepair_core.events import EventPublisher, InngestPublisher, make_inngest_client
+from autorepair_core.git.bitbucket import BitbucketClient
 from autorepair_core.git.github import GitHubApp, github_app_from_settings
 from autorepair_core.git.gitlab import GitLabClient
-from autorepair_core.git.hosting import GitHosting, GitLabFactory
+from autorepair_core.git.hosting import BitbucketFactory, GitHosting, GitLabFactory
 from autorepair_core.llm.gateway import LiteLLMClient, LLMClient
 from autorepair_core.logging import configure_logging
 from autorepair_core.notifications.senders import HttpSender, Sender
@@ -54,6 +57,7 @@ def create_app(
     llm_client: LLMClient | None = None,
     sender: Sender | None = None,
     gitlab: GitLabFactory = GitLabClient,
+    bitbucket: BitbucketFactory = BitbucketClient,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
@@ -78,8 +82,9 @@ def create_app(
         except RuntimeError:
             app.state.secrets = None  # coffre non configuré : routes LLM indisponibles
         app.state.gitlab = gitlab
-        # Hébergeurs Git des tenants : GitHub (application) et GitLab (jeton au coffre).
-        app.state.hosting = GitHosting(db, app.state.github, app.state.secrets, gitlab)
+        app.state.bitbucket = bitbucket
+        # Hébergeurs Git des tenants : GitHub (application), GitLab et Bitbucket (jeton au coffre).
+        app.state.hosting = GitHosting(db, app.state.github, app.state.secrets, gitlab, bitbucket)
         try:
             yield
         finally:
@@ -108,6 +113,10 @@ def create_app(
         allow_headers=["*"],
     )
     errors.register(app)
+    app.add_exception_handler(
+        scim.ScimHttpError,
+        lambda request, exc: scim.scim_error_response(exc),
+    )
 
     @app.get("/health", tags=["système"])
     def health() -> Health:
@@ -140,6 +149,8 @@ def create_app(
     app.include_router(webhooks.router, prefix="/v1")
     app.include_router(administration.router, prefix="/v1")
     app.include_router(demo.router, prefix="/v1")
+    app.include_router(contracts.router, prefix="/v1")
+    app.include_router(scim.router)
     return app
 
 

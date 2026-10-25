@@ -51,3 +51,17 @@ describe("signInWithPassword", () => {
     await expect(signInWithPassword("ada@exemple.fr", "faux")).rejects.toThrow(AuthError);
   });
 });
+
+describe("double authentification", () => {
+  const token = (claims: object) =>
+    `x.${btoa(JSON.stringify(claims)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")}.y`;
+
+  it("lit le niveau d'assurance du jeton", async () => {
+    const { sessionAal } = await import("./auth");
+    const session = (claims: object) => ({ accessToken: token(claims), refreshToken: "r", expiresAt: 0, email: null });
+    expect(sessionAal(session({ aal: "aal2", sub: "é" }))).toBe("aal2");
+    expect(sessionAal(session({ sub: "u" }))).toBe("aal1");
+    expect(sessionAal({ accessToken: "illisible", refreshToken: "r", expiresAt: 0, email: null })).toBe("aal1");
+    expect(sessionAal(null)).toBe("aal1");
+  });
+});

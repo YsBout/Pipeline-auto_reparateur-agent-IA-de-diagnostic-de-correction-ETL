@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 
 import { api, ApiError, unwrap } from "@/lib/api/client";
+import { sessionAal, verifiedFactor } from "@/lib/auth";
 import { LOCALES, type Locale, type Messages } from "@/lib/i18n";
 
 import { useApp } from "./app-context";
@@ -200,7 +201,14 @@ function AgentStatus() {
 }
 
 // Cadre des pages connectées : redirige vers la connexion sans session, puis attend le tenant.
-export function AppShell({ children }: { children: (tenantId: string) => ReactNode }) {
+export function AppShell({
+  children,
+  allowUnmet = false,
+}: {
+  children: (tenantId: string) => ReactNode;
+  // Page accessible même si la connexion ne remplit pas les exigences du tenant (F-02).
+  allowUnmet?: boolean;
+}) {
   const { t, session, me, meError, membership, signOut } = useApp();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -208,6 +216,29 @@ export function AppShell({ children }: { children: (tenantId: string) => ReactNo
   useEffect(() => {
     if (session === null) router.replace("/login");
   }, [session, router]);
+
+  // Double authentification activée par l'utilisateur : la session doit être complétée par
+  // un code avant d'aller plus loin (connexion par lien magique ou SSO comprise).
+  const aal = sessionAal(session ?? null);
+  useEffect(() => {
+    if (!session || aal === "aal2") return;
+    let cancelled = false;
+    verifiedFactor()
+      .then((factor) => {
+        if (factor && !cancelled) router.replace("/login");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [session, aal, router]);
+  const unmet = !membership
+    ? null
+    : membership.require_mfa && aal !== "aal2"
+      ? "mfa"
+      : membership.require_sso && !me?.assurance.sso
+        ? "sso"
+        : null;
 
   // Le tiroir mobile se ferme avec Échap.
   useEffect(() => {
@@ -221,6 +252,7 @@ export function AppShell({ children }: { children: (tenantId: string) => ReactNo
   if (!session || (!me && !meError)) body = <ShellSkeleton />;
   else if (meError) body = <ErrorBox message={meError} />;
   else if (!membership) body = <CreateTenant />;
+  else if (unmet && !allowUnmet) body = <UnmetRequirement kind={unmet} />;
   else body = children(membership.tenant.id);
 
   return (
@@ -275,9 +307,13 @@ export function AppShell({ children }: { children: (tenantId: string) => ReactNo
               </div>
               <LocaleSelect />
               {session?.email && (
-                <span className="hidden max-w-48 truncate text-sm text-muted md:inline" title={session.email}>
+                <Link
+                  href="/account"
+                  className="hidden max-w-48 truncate text-sm text-muted hover:text-foreground md:inline"
+                  title={t.accountSecurity}
+                >
                   {session.email}
-                </span>
+                </Link>
               )}
               <button
                 type="button"
@@ -296,6 +332,31 @@ export function AppShell({ children }: { children: (tenantId: string) => ReactNo
         </main>
       </div>
     </div>
+  );
+}
+
+// Le tenant exige une connexion plus forte que celle en cours (F-02).
+function UnmetRequirement({ kind }: { kind: "mfa" | "sso" }) {
+  const { t, signOut } = useApp();
+  const router = useRouter();
+  return (
+    <section className="mx-auto max-w-lg space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+      <h1 className="text-base font-semibold">{kind === "mfa" ? t.mfaRequiredTitle : t.ssoRequiredTitle}</h1>
+      <p>{kind === "mfa" ? t.mfaRequiredHelp : t.ssoRequiredHelp}</p>
+      {kind === "mfa" ? (
+        <Link href="/account" className="inline-block font-medium underline">
+          {t.mfaEnable}
+        </Link>
+      ) : (
+        <button
+          type="button"
+          className="font-medium underline"
+          onClick={() => signOut().then(() => router.replace("/login"))}
+        >
+          {t.ssoSignInAgain}
+        </button>
+      )}
+    </section>
   );
 }
 

@@ -161,9 +161,26 @@ Toutes sont facultatives en développement. Les secrets des clients (jetons, cl�
 2. Dans **Intégrations › Dépôts Git**, carte GitLab, saisir l'adresse (gitlab.com ou instance https) et le jeton.
 3. Ajouter au projet ou au groupe le webhook affiché une seule fois : URL `{API}/v1/webhooks/gitlab`, secret fourni, événements **Merge request**.
 
+### Bitbucket Cloud (jeton d'accès)
+
+1. Dans Bitbucket, créer un jeton d'accès **de dépôt, de projet ou d'espace de travail** (*Repository settings › Access tokens*), avec les droits **Repositories : Write** et **Pull requests : Write**. Son compte robot n'a de droits que sur ce périmètre. Un mot de passe d'application, lié à un compte humain, n'est pas accepté.
+2. Dans **Intégrations › Dépôts Git**, carte Bitbucket, saisir l'espace de travail (la première partie de `bitbucket.org/<espace>/<dépôt>`) et le jeton.
+3. Ajouter au dépôt le webhook affiché une seule fois (*Repository settings › Webhooks*) : URL `{API}/v1/webhooks/bitbucket/{tenant}`, le secret fourni, événements **Pull request › Merged** et **Declined**. Bitbucket signe chaque envoi avec ce secret.
+4. Dans **Intégrations › Orchestrateurs et sources**, choisir l'hébergeur **Bitbucket** et saisir le dépôt `espace/dépôt` du pipeline.
+
 ### Orchestrateur et sources
 
 - **Airflow** : connecteur dans **Intégrations › Orchestrateurs et sources** (URL, API v1 ou v2, mot de passe ou jeton). Les runs sont scrutés toutes les 2 minutes.
+- **Prefect** (Prefect Cloud ou serveur Prefect 2/3) : adresse de l'API (`https://api.prefect.cloud/api/accounts/<compte>/workspaces/<espace>` ou `http(s)://hôte:4200/api`) et clé d'API d'un compte de service. Identifiant externe du pipeline : l'identifiant du **déploiement**.
+- **Dagster** (Dagster+ ou OSS) : adresse GraphQL (`https://<organisation>.dagster.cloud/<déploiement>/graphql` ou `http(s)://hôte:3000/graphql`), jeton Dagster+ (vide en OSS) et, pour la relance après correctif, l'emplacement du code. Identifiant externe : le **nom du job**.
+- **dbt Cloud** : adresse d'accès (`https://cloud.getdbt.com`, `https://emea.dbt.com`…), identifiant du compte et jeton de service (droits *Job Runner*). Identifiant externe : l'**identifiant numérique du job**.
+- **dbt Core** (sans API) : webhook générique, en fin de `dbt run` en échec, avec les logs (`logs/dbt.log`) et `"orchestrator": "dbt"`.
+
+Tous les orchestrateurs sont scrutés toutes les 2 minutes ; l'agent relance le pipeline après la fusion d'un correctif, pour vérifier la réparation.
+
+**Lignée OpenLineage** : pour voir, sur la page d'un incident, les jeux de données et les jobs touchés en aval (au-delà du seul projet dbt), configurer le transport HTTP OpenLineage de vos outils (Airflow, dbt-ol, Spark, Dagster…) : `url` = adresse de l'API, `endpoint` = `v1/events/lineage`, et une clé `events:ingest` en `Bearer` (`OPENLINEAGE_URL`, `OPENLINEAGE_ENDPOINT`, `OPENLINEAGE_API_KEY`). Seules les arêtes job → jeu de données sont gardées ; un job est rattaché au pipeline dont l'identifiant externe porte son nom.
+
+**Contrats de données** (même onglet) : pour un pipeline relié à une source PostgreSQL, saisir les tables qu'il lit et cliquer sur **Figer le schéma**. Chaque heure, le worker compare ce schéma au catalogue de la source. Une colonne disparue ou renommée, un type changé ou une colonne ajoutée déclenche la notification « Dérive de schéma détectée avant la panne ». Après un changement voulu de la source, figer à nouveau le schéma.
 - **Webhook générique** : clé `events:ingest`, comme en section 5.
 - **PostgreSQL en lecture seule** : connecteur, puis affectation comme source du pipeline. Utilisez un rôle sans droit d'écriture ; l'agent impose de toute façon la lecture seule.
 - **Fichiers S3** : connecteur S3 (point d'accès https, compartiment, préfixe), puis affectation comme source. Donnez une clé limitée à la lecture de ce préfixe.
@@ -188,6 +205,18 @@ Dans **Intégrations › Modèles de langage**, choisir le fournisseur. L'adress
 - L'adresse est appelée **depuis le worker**, pas depuis le navigateur. En local, `localhost` désigne votre poste. Si le modèle tourne sur une autre machine, donner son adresse (`http://192.168.1.20:11434`). Pour Ollama, il faut alors le lancer avec `OLLAMA_HOST=0.0.0.0`.
 - Choisir un modèle qui suit bien un schéma JSON. Un modèle de 7 à 8 milliards de paramètres convient pour la qualification et l'explication ; la génération de correctifs profite d'un modèle plus grand.
 - En **préproduction et en production**, la plateforme refuse `localhost`, les adresses privées et le HTTP simple : le serveur de modèles doit être exposé par une adresse publique en HTTPS, par exemple derrière un reverse proxy authentifié.
+
+### Sécurité des comptes : double authentification et SSO
+
+- **Double authentification (TOTP)** : activée dans `supabase/config.toml` (`[auth.mfa.totp]`), et dans le tableau de bord du projet Supabase en préproduction. Chaque utilisateur l'active depuis **Sécurité du compte** (clic sur son adresse, en haut à droite) : QR code, puis code à 6 chiffres. Elle est ensuite demandée à chaque connexion.
+- **SSO SAML** : sur le projet Supabase (offre qui inclut le SSO), `supabase sso add --type saml --metadata-url <URL des métadonnées de l'IdP> --domains entreprise.fr`. Les membres saisissent leur domaine dans « Connexion d'entreprise (SSO) » sur la page de connexion. URL de retour à déclarer : `{APP_URL}/auth/callback`.
+- **SSO OIDC** (Microsoft Entra ID, Keycloak, Google Workspace, WorkOS…) : activer le fournisseur dans Supabase Auth, puis lister son nom dans `NEXT_PUBLIC_AUTH_PROVIDERS` (par exemple `azure,keycloak`) : un bouton apparaît sur la page de connexion.
+- **Provisionnement SCIM 2.0** : dans **Administration › Équipe et rôles**, carte « Provisionnement SCIM », choisir le rôle des membres provisionnés et cliquer sur **Activer**. Saisir dans l'annuaire (application SCIM d'Entra ID, Okta…) l'URL `{API}/scim/v2` et le jeton affiché une seule fois. L'annuaire crée, désactive et supprime les membres ; un membre provisionné le devient à sa première connexion (SSO conseillé). Un propriétaire n'est jamais retiré par l'annuaire.
+- **Exigences du tenant** : dans **Administration › Politique**, « Exiger la double authentification » et « Exiger la connexion SSO ». L'API refuse alors tout jeton qui ne les remplit pas (niveau d'assurance `aal2`, méthode `sso/saml` ou `oauth`). Pour ne pas s'enfermer dehors, on ne peut les activer que connecté ainsi.
+
+### Banc d'injection de pannes sur vos pipelines de test
+
+Dans **Administration › Banc de pannes**, choisir un pipeline relié à un dépôt dbt et à une source PostgreSQL, puis **Lancer le banc**. Le worker lit les modèles du dépôt et un échantillon des tables qu'ils lisent. Il injecte des pannes dans une copie de cet échantillon, jamais dans la source : colonne renommée (avec et sans indice), valeurs nulles, dates au format jour/mois/année, nombres à virgule. Chaque panne suit le vrai parcours de l'agent, et le correctif est exécuté dans la sandbox (E2B en préproduction). Le résultat donne le taux de réparation, les fausses corrections (sortie différente de celle du modèle sain) et le détail par panne.
 
 ### Notifications
 
@@ -243,13 +272,21 @@ En production, la clé maître ne peut venir que d'AWS KMS. Elle le peut aussi e
 
 Les clés de données déchiffrées restent 5 minutes en mémoire du processus, pour éviter un appel KMS par secret lu.
 
-Choisissez le fournisseur avant d'enregistrer les premiers secrets. Une clé chiffrée par un autre fournisseur, ou par une autre clé KMS, est refusée avec un message explicite. Il n'existe pas encore d'outil pour rechiffrer d'un fournisseur à l'autre : une base de production part donc directement sur KMS.
+Une clé chiffrée par un autre fournisseur, ou par une autre clé KMS, est refusée avec un message explicite. Pour passer une base existante de la clé locale à KMS, sans toucher aux secrets eux-mêmes :
+
+```bash
+# .env : KMS_PROVIDER=aws, AWS_KMS_KEY_ID…, et SECRETS_MASTER_KEY encore présente (la source)
+uv run python scripts/rewrap_keys.py --admin-url postgresql://postgres:…@hôte/postgres          # simulation
+uv run python scripts/rewrap_keys.py --admin-url postgresql://postgres:…@hôte/postgres --apply  # écriture
+```
+
+Seules les clés de données des tenants sont rechiffrées, en une transaction : tout ou rien. L'outil s'arrête sans rien modifier s'il trouve une clé d'un troisième fournisseur. Arrêter l'API et le worker pendant l'opération, puis retirer `SECRETS_MASTER_KEY` de la configuration.
 
 ### Observabilité : Sentry, Langfuse, sonde de disponibilité
 
 Tout est facultatif : sans ces variables, rien ne part. Chaque signal est étiqueté par tenant et, pour l'agent, par incident.
 
-1. **Sentry** (erreurs de l'API et du worker) : créer un projet Python, puis renseigner `SENTRY_DSN` dans l'API et le worker, et `APP_RELEASE` avec la version déployée (le SHA du commit, par exemple). Chaque erreur porte le service (`api` ou `worker`), le tenant et, côté worker, l'incident et l'étape Inngest qui a échoué. Rien de sensible ne part : ni corps de requête, ni cookies, ni en-têtes d'authentification, ni variables locales ; les messages d'erreur passent par le masqueur. `SENTRY_TRACES_SAMPLE_RATE` (0 par défaut) active en plus le suivi des performances.
+1. **Sentry** (erreurs de l'API et du worker) : créer un projet Python, puis renseigner `SENTRY_DSN` dans l'API et le worker, et `APP_RELEASE` avec la version déployée (le SHA du commit, par exemple). Chaque erreur porte le service (`api` ou `worker`), le tenant et, côté worker, l'incident et l'étape Inngest qui a échoué. Rien de sensible ne part : ni corps de requête, ni cookies, ni en-têtes d'authentification, ni variables locales ; les messages d'erreur passent par le masqueur. `SENTRY_TRACES_SAMPLE_RATE` (0 par défaut) active en plus le suivi des performances. Pour l'interface, créer un second projet Sentry, de type JavaScript, et renseigner `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_APP_RELEASE` et `NEXT_PUBLIC_APP_ENV` au build (Vercel). Les erreurs non rattrapées et les erreurs de rendu y arrivent, étiquetées par tenant. Les messages sont masqués et les adresses perdent leur requête et leur fragment, qui peuvent porter un jeton.
 2. **Langfuse** (appels aux modèles) : créer un projet sur Langfuse Cloud (région UE : `LANGFUSE_HOST=https://cloud.langfuse.com`), puis renseigner `LANGFUSE_PUBLIC_KEY` et `LANGFUSE_SECRET_KEY` dans le worker. Chaque appel devient une *generation* : modèle, jetons, coût, latence, statut (les sorties invalides et les erreurs apparaissent en niveau `ERROR`). Elle est rattachée à la trace de son incident, avec le tenant comme utilisateur. Seules les mesures partent ; `LANGFUSE_CAPTURE_CONTENT=true` y ajoute les prompts et réponses, déjà masqués selon le niveau du profil. Langfuse injoignable ne gêne pas l'agent : chaque appel reste mesuré dans le produit.
 3. **Sonde externe** (Better Stack ou UptimeRobot), trois moniteurs vers un seul canal d'alerte :
 

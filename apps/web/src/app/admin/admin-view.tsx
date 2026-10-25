@@ -4,12 +4,14 @@ import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
 import { button, Card, danger, DataTable, ensureOk, input, primary, td, th, thead, tr, useAction } from "@/components/forms";
-import { DatabaseIcon, PauseIcon, SlidersIcon, UsersIcon } from "@/components/icons";
+import { DatabaseIcon, PauseIcon, SlidersIcon, UsersIcon, WrenchIcon } from "@/components/icons";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { Badge, CardSkeleton, PageHeader, type TabItem, Tabs } from "@/components/ui";
 import { accessToken } from "@/lib/auth";
 import { api, API_URL, ApiError, errorMessage, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate, formatPercent } from "@/lib/i18n";
+import { Bench } from "./bench";
+import { Scim } from "./scim";
 
 type Membership = Schemas["TenantMembership"];
 
@@ -39,9 +41,13 @@ function Admin() {
         <>
           <Members tenantId={tenantId} />
           <CustomRoles membership={membership} />
+          <Scim tenantId={tenantId} />
         </>
       ),
     });
+  }
+  if (can("diagnostics:run")) {
+    tabs.push({ id: "bench", label: t.tabBench, icon: WrenchIcon, content: <Bench tenantId={tenantId} /> });
   }
   if (can("data:export") || can("tenant:delete")) {
     tabs.push({
@@ -264,6 +270,22 @@ function PolicyFields({ tenantId, policy }: { tenantId: string; policy: Schemas[
             onChange={(e) => setDraft({ ...draft, four_eyes: e.target.checked })}
           />
           {t.fourEyes}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={Boolean(draft.require_mfa)}
+            onChange={(e) => setDraft({ ...draft, require_mfa: e.target.checked })}
+          />
+          {t.requireMfa}
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={Boolean(draft.require_sso)}
+            onChange={(e) => setDraft({ ...draft, require_sso: e.target.checked })}
+          />
+          {t.requireSso}
         </label>
         <label className="flex items-center justify-between gap-3 text-sm">
           <span>{t.dualApproval}</span>

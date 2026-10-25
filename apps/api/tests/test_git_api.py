@@ -202,6 +202,61 @@ def test_gitlab_connection_and_webhook(app_url: str, make_token: TokenFactory) -
         assert client.delete(path, headers=auth(owner)).status_code == 404
 
 
+def test_bitbucket_connection_and_signed_webhook(app_url: str, make_token: TokenFactory) -> None:
+    from fake_bitbucket import FakeBitbucket
+
+    from autorepair_core.git.bitbucket import BitbucketClient
+
+    token = "bitbucket-depot-0000000000"
+    fake_bitbucket = FakeBitbucket({"dbt_project.yml": "name: shop\n"}, token=token)
+    settings = Settings(
+        _env_file=None,
+        database_url=app_url,
+        supabase_jwt_secret=JWT_SECRET,
+        secrets_master_key=base64.b64encode(os.urandom(32)).decode(),
+    )
+    app = create_app(
+        settings,
+        RecordingPublisher(),
+        bitbucket=lambda value: BitbucketClient(value, fake_bitbucket.transport()),
+    )
+    with TestClient(app) as client:
+        owner, _, _ = make_token()
+        tenant_id = create_tenant(client, owner)
+        path = f"/v1/tenants/{tenant_id}/git/bitbucket"
+
+        refused = client.put(
+            path, json={"workspace": "acme", "token": "faux-jeton-000"}, headers=auth(owner)
+        )
+        assert refused.status_code == 422
+        connected = client.put(
+            path, json={"workspace": "acme", "token": token}, headers=auth(owner)
+        )
+        assert connected.status_code == 200, connected.text
+        secret = connected.json()["webhook_token"]
+        listed = client.get(f"/v1/tenants/{tenant_id}/git/connections", headers=auth(owner))
+        assert [c["provider"] for c in listed.json()] == ["bitbucket"]
+        assert token not in listed.text
+
+        hook = json.dumps({"pullrequest": {"id": 1}}).encode()
+        url = f"/v1/webhooks/bitbucket/{tenant_id}"
+        headers = {"X-Event-Key": "pullrequest:created", "Content-Type": "application/json"}
+        assert client.post(url, content=hook, headers=headers).status_code == 401
+        forged = {**headers, "X-Hub-Signature": "sha256=" + "0" * 64}
+        assert client.post(url, content=hook, headers=forged).status_code == 401
+        signature = "sha256=" + hmac.new(secret.encode(), hook, hashlib.sha256).hexdigest()
+        accepted = client.post(url, content=hook, headers={**headers, "X-Hub-Signature": signature})
+        assert accepted.status_code == 202 and accepted.json() == {"result": "ignored"}
+
+        assert client.delete(path, headers=auth(owner)).status_code == 204
+        assert (
+            client.post(
+                url, content=hook, headers={**headers, "X-Hub-Signature": signature}
+            ).status_code
+            == 401
+        )
+
+
 async def test_approval_outcome_and_four_eyes_refusal(
     git_client: TestClient, make_token: TokenFactory, fake: FakeGitHub, db: Database
 ) -> None:

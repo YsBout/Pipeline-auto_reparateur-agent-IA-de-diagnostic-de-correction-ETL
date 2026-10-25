@@ -1,5 +1,6 @@
-"""Gestion des connecteurs, sondes de santé, scrutation d'Airflow et relance (F-03, F-25),
-sources en lecture seule : PostgreSQL et fichiers sur stockage S3 (F-07)."""
+"""Gestion des connecteurs, sondes de santé, scrutation des orchestrateurs (Airflow, Prefect,
+Dagster, dbt Cloud) et relance (F-03, F-04, F-25), sources en lecture seule : PostgreSQL et
+fichiers sur stockage S3 (F-07)."""
 
 import asyncio
 import re
@@ -14,12 +15,23 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlglot import exp
 
 from autorepair_core.connectors import postgres
-from autorepair_core.connectors.airflow import AirflowClient, AirflowError, ApiVersion
+from autorepair_core.connectors.airflow import AirflowClient, ApiVersion
 from autorepair_core.connectors.files import (
     FileSourceError,
     S3FilesConfig,
     S3FileSource,
     file_references,
+)
+from autorepair_core.connectors.orchestrators import (
+    AirflowOrchestrator,
+    DagsterClient,
+    DagsterConfig,
+    DbtCloudClient,
+    DbtCloudConfig,
+    Orchestrator,
+    OrchestratorError,
+    PrefectClient,
+    PrefectConfig,
 )
 from autorepair_core.connectors.postgres import PostgresConfig, SourceError
 from autorepair_core.db import Connection, Database, fetch_one
@@ -30,7 +42,14 @@ from autorepair_core.secrets import SecretNotFoundError, SecretStore
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
-Kind = Literal["airflow", "postgres", "s3"]
+Kind = Literal["airflow", "prefect", "dagster", "dbt_cloud", "postgres", "s3"]
+# Connecteur d'orchestrateur -> valeur `orchestrator` des pipelines qu'il scrute.
+ORCHESTRATOR_KINDS: dict[str, str] = {
+    "airflow": "airflow",
+    "prefect": "prefect",
+    "dagster": "dagster",
+    "dbt_cloud": "dbt",
+}
 Health = Literal["unknown", "ok", "error"]
 SYSTEM = Actor(type="system")
 # Chevauchement de lecture : un run terminé pendant la scrutation précédente n'est pas perdu.
@@ -82,6 +101,12 @@ async def create_connector(
 ) -> Connector:
     if kind == "airflow":
         config = AirflowConfig.model_validate(config).model_dump()
+    elif kind == "prefect":
+        config = PrefectConfig.model_validate(config).model_dump()
+    elif kind == "dagster":
+        config = DagsterConfig.model_validate(config).model_dump()
+    elif kind == "dbt_cloud":
+        config = DbtCloudConfig.model_validate(config).model_dump()
     elif kind == "postgres":
         config = PostgresConfig.model_validate(config).model_dump()
     elif kind == "s3":
@@ -163,6 +188,8 @@ async def attach_pipeline(
 
 AirflowFactory = Callable[[AirflowConfig, str | None], AirflowClient]
 FileSourceFactory = Callable[[S3FilesConfig, str | None], S3FileSource]
+# Orchestrateur d'un connecteur : (genre, configuration, secret) -> client.
+OrchestratorFactory = Callable[[str, dict[str, Any], str | None], Orchestrator]
 
 
 def default_airflow_factory(config: AirflowConfig, secret: str | None) -> AirflowClient:
@@ -171,6 +198,23 @@ def default_airflow_factory(config: AirflowConfig, secret: str | None) -> Airflo
     return AirflowClient(
         config.base_url, api_version=config.api_version, username=config.username, password=secret
     )
+
+
+def default_orchestrator_factory(
+    airflow: AirflowFactory = default_airflow_factory,
+) -> OrchestratorFactory:
+    def build(kind: str, config: dict[str, Any], secret: str | None) -> Orchestrator:
+        if kind == "airflow":
+            return AirflowOrchestrator(airflow(AirflowConfig.model_validate(config), secret))
+        if kind == "prefect":
+            return PrefectClient(PrefectConfig.model_validate(config), secret)
+        if kind == "dagster":
+            return DagsterClient(DagsterConfig.model_validate(config), secret)
+        if kind == "dbt_cloud":
+            return DbtCloudClient(DbtCloudConfig.model_validate(config), secret)
+        raise ConnectorError(f"pas un orchestrateur : {kind}")
+
+    return build
 
 
 async def _load(
@@ -223,18 +267,21 @@ async def check_connector(
     db: Database, secrets: SecretStore, tenant_id: UUID, connector_id: UUID,
     airflow: AirflowFactory = default_airflow_factory,
     files: FileSourceFactory = S3FileSource,
+    orchestrators: OrchestratorFactory | None = None,
 ) -> Health:  # fmt: skip
     """Sonde de santé (chapitre 11) : jeton expiré, orchestrateur injoignable…"""
     row, secret = await _load(db, secrets, tenant_id, connector_id)
     error: str | None = None
-    if row["kind"] == "airflow":
-        client = airflow(AirflowConfig.model_validate(row["config"]), secret)
+    if row["kind"] in ORCHESTRATOR_KINDS:
+        build = orchestrators or default_orchestrator_factory(airflow)
         try:
-            await client.check()
-        except AirflowError as exc:
+            client = build(row["kind"], row["config"], secret)
+            try:
+                await client.check()
+            finally:
+                await client.close()
+        except OrchestratorError as exc:
             error = str(exc)
-        finally:
-            await client.close()
     elif row["kind"] == "postgres":
         try:
             await asyncio.to_thread(
@@ -252,61 +299,77 @@ async def check_connector(
     return "error" if error else "ok"
 
 
+async def poll_orchestrator(
+    db: Database, secrets: SecretStore, tenant_id: UUID, connector_id: UUID,
+    orchestrators: OrchestratorFactory | None = None, now: datetime | None = None,
+) -> list[IngestResult]:  # fmt: skip
+    """Lit les runs terminés des pipelines rattachés et les passe à la détection, comme le
+    webhook. Lève OrchestratorError, après avoir noté l'état du connecteur."""
+    row, secret = await _load(db, secrets, tenant_id, connector_id)
+    orchestrator = ORCHESTRATOR_KINDS.get(row["kind"])
+    if orchestrator is None:
+        raise ConnectorError(f"pas un orchestrateur : {row['kind']}")
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            "select external_id, name from app.pipelines "
+            "where connector_id = %s and orchestrator = %s",
+            (connector_id, orchestrator),
+        )
+        scrutinized = await cur.fetchall()
+    now = now or datetime.now(UTC)
+    since = (row["poll_cursor"] - POLL_OVERLAP) if row["poll_cursor"] else now - FIRST_POLL_WINDOW
+    results: list[IngestResult] = []
+    newest = row["poll_cursor"]
+    try:
+        client = (orchestrators or default_orchestrator_factory())(
+            row["kind"], row["config"], secret
+        )
+        try:
+            for pipeline in scrutinized:
+                for run in await client.finished_runs(pipeline["external_id"], since):
+                    event: dict[str, Any] = {
+                        "pipeline": {
+                            "external_id": pipeline["external_id"],
+                            "name": pipeline["name"],
+                            "orchestrator": orchestrator,
+                        },
+                        "run": {
+                            "external_id": run.run_id,
+                            "status": "succeeded" if run.state == "success" else "failed",
+                            "started_at": run.start_date,
+                            "finished_at": run.end_date,
+                        },
+                    }
+                    if run.task_id:
+                        event["run"]["task_id"] = run.task_id
+                    if run.logs:
+                        event["logs"] = run.logs
+                    results.append(
+                        await detection.ingest_run(
+                            db, tenant_id, SYSTEM, RunEvent.model_validate(event)
+                        )
+                    )
+                    if run.end_date and (newest is None or run.end_date > newest):
+                        newest = run.end_date
+        finally:
+            await client.close()
+    except OrchestratorError as exc:
+        async with db.tenant(tenant_id) as conn:
+            await _set_health(conn, connector_id, str(exc))
+        raise
+    async with db.tenant(tenant_id) as conn:
+        await _set_health(conn, connector_id, None, newest)
+    return results
+
+
 async def poll_airflow(
     db: Database, secrets: SecretStore, tenant_id: UUID, connector_id: UUID,
     airflow: AirflowFactory = default_airflow_factory, now: datetime | None = None,
 ) -> list[IngestResult]:  # fmt: skip
-    """Lit les runs terminés des DAG rattachés et les passe à la détection, comme le webhook."""
-    row, secret = await _load(db, secrets, tenant_id, connector_id)
-    async with db.tenant(tenant_id) as conn:
-        cur = await conn.execute(
-            "select external_id, name from app.pipelines "
-            "where connector_id = %s and orchestrator = 'airflow'",
-            (connector_id,),
-        )
-        dags = await cur.fetchall()
-    now = now or datetime.now(UTC)
-    since = (row["poll_cursor"] - POLL_OVERLAP) if row["poll_cursor"] else now - FIRST_POLL_WINDOW
-    client = airflow(AirflowConfig.model_validate(row["config"]), secret)
-    results: list[IngestResult] = []
-    newest = row["poll_cursor"]
-    try:
-        for dag in dags:
-            for run in await client.finished_runs(dag["external_id"], since):
-                event: dict[str, Any] = {
-                    "pipeline": {
-                        "external_id": run.dag_id,
-                        "name": dag["name"],
-                        "orchestrator": "airflow",
-                    },
-                    "run": {
-                        "external_id": run.run_id,
-                        "status": "succeeded" if run.state == "success" else "failed",
-                        "started_at": run.start_date,
-                        "finished_at": run.end_date,
-                    },
-                }
-                if run.state == "failed":
-                    tasks = await client.failed_tasks(run)
-                    if tasks:
-                        event["run"]["task_id"] = tasks[0].task_id
-                        event["logs"] = await client.task_log(run, tasks[0])
-                results.append(
-                    await detection.ingest_run(
-                        db, tenant_id, SYSTEM, RunEvent.model_validate(event)
-                    )
-                )
-                if run.end_date and (newest is None or run.end_date > newest):
-                    newest = run.end_date
-    except AirflowError as exc:
-        async with db.tenant(tenant_id) as conn:
-            await _set_health(conn, connector_id, str(exc))
-        raise
-    finally:
-        await client.close()
-    async with db.tenant(tenant_id) as conn:
-        await _set_health(conn, connector_id, None, newest)
-    return results
+    """Scrutation d'un connecteur Airflow (F-03)."""
+    return await poll_orchestrator(
+        db, secrets, tenant_id, connector_id, default_orchestrator_factory(airflow), now
+    )
 
 
 async def connectors_to_poll(db: Database, kind: Kind, limit: int = 200) -> list[tuple[UUID, UUID]]:
@@ -323,6 +386,7 @@ class RelaunchResult(BaseModel):
 async def relaunch_after_fix(
     db: Database, secrets: SecretStore, tenant_id: UUID, fix_id: UUID,
     airflow: AirflowFactory = default_airflow_factory,
+    orchestrators: OrchestratorFactory | None = None,
 ) -> RelaunchResult:  # fmt: skip
     """Après fusion d'un correctif, relance le pipeline ; le run sert à la vérification."""
     async with db.tenant(tenant_id) as conn:
@@ -340,10 +404,12 @@ async def relaunch_after_fix(
         fix = await cur.fetchone()
     if fix is None or fix["status"] != "applied":
         return RelaunchResult(outcome="not_applied")
-    if fix["connector_id"] is None or fix["kind"] != "airflow":
+    if fix["connector_id"] is None or fix["kind"] not in ORCHESTRATOR_KINDS:
         return RelaunchResult(outcome="no_connector")
     row, secret = await _load(db, secrets, tenant_id, fix["connector_id"])
-    client = airflow(AirflowConfig.model_validate(row["config"]), secret)
+    client = (orchestrators or default_orchestrator_factory(airflow))(
+        row["kind"], row["config"], secret
+    )
     try:
         run_id = await client.trigger(fix["external_id"], {"autorepair_fix_id": str(fix_id)})
     finally:

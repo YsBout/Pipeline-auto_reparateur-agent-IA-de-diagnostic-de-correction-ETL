@@ -4,6 +4,7 @@ import Script from "next/script";
 import "./globals.css";
 
 import { AppProvider } from "@/components/app-context";
+import { ErrorReporter } from "@/components/error-reporter";
 import { THEME_SCRIPT } from "@/lib/theme";
 
 const geistSans = Geist({
@@ -34,7 +35,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Script id="theme" strategy="beforeInteractive">
           {THEME_SCRIPT}
         </Script>
-        <AppProvider>{children}</AppProvider>
+        <AppProvider>
+          <ErrorReporter />
+          {children}
+        </AppProvider>
       </body>
     </html>
   );

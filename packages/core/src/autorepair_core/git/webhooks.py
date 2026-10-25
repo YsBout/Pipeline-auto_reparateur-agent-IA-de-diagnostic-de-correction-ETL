@@ -1,5 +1,5 @@
-"""Webhooks des hébergeurs Git : fusion ou fermeture des Pull Requests (GitHub) et des Merge
-Requests (GitLab) de l'agent."""
+"""Webhooks des hébergeurs Git : fusion ou fermeture des Pull Requests (GitHub, Bitbucket) et
+des Merge Requests (GitLab) de l'agent."""
 
 import hashlib
 import hmac
@@ -7,7 +7,9 @@ from typing import Any, Literal
 from uuid import UUID
 
 from autorepair_core.db import Connection, Database
-from autorepair_core.git.connections import webhook_token_hash
+from autorepair_core.git.connections import BITBUCKET_WEBHOOK_ENTRY, webhook_token_hash
+from autorepair_core.pipelines import GitProvider
+from autorepair_core.secrets import SecretNotFoundError, SecretStore
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 from autorepair_core.validation import record_decision
@@ -18,7 +20,8 @@ Handled = Literal[
 
 
 def valid_signature(secret: str, body: bytes, header: str | None) -> bool:
-    """En-tête `X-Hub-Signature-256` : HMAC-SHA256 du corps avec le secret du webhook."""
+    """En-tête `X-Hub-Signature-256` (GitHub) ou `X-Hub-Signature` (Bitbucket) : HMAC-SHA256
+    du corps avec le secret du webhook."""
     if not header or not header.startswith("sha256="):
         return False
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
@@ -100,8 +103,30 @@ async def gitlab_tenant(db: Database, token: str | None) -> UUID | None:
     return None if row is None else row["tenant_id"]
 
 
-async def _decide(conn: Connection, fix_id: UUID, kind: str, merged: bool, login: str) -> Handled:
-    """Décision commune aux deux hébergeurs, une fois le correctif retrouvé."""
+async def bitbucket_signed(
+    db: Database, secrets: SecretStore, tenant_id: UUID, body: bytes, signature: str | None
+) -> bool:
+    """Webhook Bitbucket du tenant de l'adresse : connexion présente et corps signé
+    (`X-Hub-Signature`, HMAC-SHA256) avec le secret de ce tenant."""
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute("select 1 from app.git_connections where provider = 'bitbucket'")
+        connected = await cur.fetchone() is not None
+    if not connected:
+        return False
+    try:
+        secret = await secrets.get(tenant_id, BITBUCKET_WEBHOOK_ENTRY)
+    except SecretNotFoundError:
+        return False
+    return valid_signature(secret, body, signature)
+
+
+_REQUEST_NAMES = {"gitlab": "Merge Request", "bitbucket": "Pull Request"}
+
+
+async def _decide(
+    conn: Connection, fix_id: UUID, kind: str, merged: bool, login: str, provider: GitProvider
+) -> Handled:
+    """Décision commune aux hébergeurs à jeton, une fois le correctif retrouvé."""
     if kind == "revert":
         if merged:
             await audit.record(
@@ -110,17 +135,49 @@ async def _decide(conn: Connection, fix_id: UUID, kind: str, merged: bool, login
             return "revert_merged"
         return "ignored"
     if merged:
-        await record_decision(conn, fix_id, "approved", channel="gitlab", actor_login=login)
+        await record_decision(conn, fix_id, "approved", channel=provider, actor_login=login)
         return "approved"
     await record_decision(
         conn,
         fix_id,
         "rejected",
-        channel="gitlab",
+        channel=provider,
         actor_login=login,
-        comment=f"Merge Request fermée sans fusion par {login}.",
+        comment=f"{_REQUEST_NAMES[provider]} fermée sans fusion par {login}.",
     )
     return "rejected"
+
+
+async def _token_host_decision(
+    db: Database,
+    tenant_id: UUID,
+    provider: GitProvider,
+    *,
+    repository: str,
+    number: int,
+    branch: str,
+    merged: bool,
+    login: str,
+) -> tuple[Handled, UUID | None]:
+    async with db.tenant(tenant_id) as conn:
+        cur = await conn.execute(
+            """
+            select f.id, case when f.pr_number = %(number)s then 'fix' else 'revert' end as kind
+            from app.fixes f
+            join app.incidents i on i.id = f.incident_id
+            join app.pipelines p on p.id = i.pipeline_id
+            where p.git_provider = %(provider)s and lower(p.repository) = lower(%(repository)s)
+              and ((f.pr_number = %(number)s and f.branch = %(branch)s)
+                   or f.revert_pr_number = %(number)s)
+            limit 1
+            """,
+            {"number": number, "repository": repository, "branch": branch, "provider": provider},
+        )
+        match = await cur.fetchone()
+        if match is None:
+            return "unknown_pull_request", None
+        result = await _decide(conn, match["id"], match["kind"], merged, login, provider)
+    return result, match["id"] if result == "approved" else None
 
 
 async def handle_gitlab(
@@ -132,25 +189,34 @@ async def handle_gitlab(
     action = attributes.get("action")
     if event != "Merge Request Hook" or action not in {"merge", "close"}:
         return "ignored", None
-    project = str((payload.get("project") or {}).get("path_with_namespace", ""))
-    number, branch = int(attributes.get("iid", 0)), str(attributes.get("source_branch", ""))
-    login = str((payload.get("user") or {}).get("username", "inconnu"))
-    async with db.tenant(tenant_id) as conn:
-        cur = await conn.execute(
-            """
-            select f.id, case when f.pr_number = %(iid)s then 'fix' else 'revert' end as kind
-            from app.fixes f
-            join app.incidents i on i.id = f.incident_id
-            join app.pipelines p on p.id = i.pipeline_id
-            where p.git_provider = 'gitlab' and lower(p.repository) = lower(%(project)s)
-              and ((f.pr_number = %(iid)s and f.branch = %(branch)s)
-                   or f.revert_pr_number = %(iid)s)
-            limit 1
-            """,
-            {"iid": number, "project": project, "branch": branch},
-        )
-        match = await cur.fetchone()
-        if match is None:
-            return "unknown_pull_request", None
-        result = await _decide(conn, match["id"], match["kind"], action == "merge", login)
-    return result, match["id"] if result == "approved" else None
+    return await _token_host_decision(
+        db,
+        tenant_id,
+        "gitlab",
+        repository=str((payload.get("project") or {}).get("path_with_namespace", "")),
+        number=int(attributes.get("iid", 0)),
+        branch=str(attributes.get("source_branch", "")),
+        merged=action == "merge",
+        login=str((payload.get("user") or {}).get("username", "inconnu")),
+    )
+
+
+async def handle_bitbucket(
+    db: Database, tenant_id: UUID, event: str, payload: dict[str, Any]
+) -> tuple[Handled, UUID | None]:
+    """Événements `pullrequest:fulfilled` (fusion, approbation) et `pullrequest:rejected`
+    (refus, rejet) d'une Pull Request de l'agent dans un dépôt rattaché à un pipeline."""
+    if event not in {"pullrequest:fulfilled", "pullrequest:rejected"}:
+        return "ignored", None
+    pull = payload.get("pullrequest") or {}
+    actor = payload.get("actor") or {}
+    return await _token_host_decision(
+        db,
+        tenant_id,
+        "bitbucket",
+        repository=str((payload.get("repository") or {}).get("full_name", "")),
+        number=int(pull.get("id", 0)),
+        branch=str(((pull.get("source") or {}).get("branch") or {}).get("name", "")),
+        merged=event == "pullrequest:fulfilled",
+        login=str(actor.get("nickname") or actor.get("display_name") or "inconnu"),
+    )

@@ -27,6 +27,7 @@ RULES: dict[str, tuple[Severity, str]] = {
     "fix.rollback_proposed": ("critical", "Retour arrière proposé"),
     "connector.unhealthy": ("warning", "Connecteur en erreur"),
     "connector.recovered": ("info", "Connecteur rétabli"),
+    "contract.drift_detected": ("warning", "Dérive de schéma détectée avant la panne"),
     "llm.budget_warning": ("warning", "Budget LLM consommé à 80 %"),
     "agent.paused": ("warning", "Agent mis en pause"),
     "webhook.suspended": ("warning", "Webhook sortant suspendu après un jour d'échecs"),
@@ -164,6 +165,10 @@ async def context_for(conn: Connection, object_type: str, object_id: str | None)
             from app.fixes f join app.incidents i on i.id = f.incident_id
             join app.pipelines p on p.id = i.pipeline_id
             where f.id::text = %s"""
+    elif object_type == "pipeline":
+        query = """
+            select p.id as pipeline_id, p.name as pipeline
+            from app.pipelines p where p.id::text = %s"""
     else:
         return {}
     cur = await conn.execute(query, (object_id,))
@@ -204,6 +209,9 @@ def render(
             f"Connecteur : {data.get('name')}"
             + (f" — {data['error']}" if data.get("error") else "")
         )
+    if action == "contract.drift_detected":
+        lines.append(f"Table : {data.get('relation')}")
+        lines.extend(f"- {change}" for change in data.get("changes", []))
     if action == "fix.held_by_policy":
         lines.extend(f"- {reason}" for reason in data.get("reasons", []))
     if action == "tenant.deletion_requested":

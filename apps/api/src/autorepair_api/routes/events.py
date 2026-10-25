@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, status
 
 from autorepair_api.deps import DbDep, require_service
+from autorepair_core import openlineage
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import IngestResult, RunEvent
 from autorepair_core.events import FIX_ROLLBACK, INCIDENT_OPENED, EventPublisher
@@ -42,3 +43,13 @@ async def ingest_run(
             # L'état est enregistré : la reprise planifiée relancera un incident non pris en charge.
             logger.exception("publication de %s impossible", name)
     return result
+
+
+@router.post("/lineage", status_code=status.HTTP_202_ACCEPTED)
+async def ingest_lineage(
+    event: openlineage.RunEvent, principal: Ingestor, db: DbDep
+) -> openlineage.LineageReceived:
+    """Événement OpenLineage (F-31) : arêtes job -> jeux de données lus et écrits, pour
+    l'analyse d'impact en aval. Transport HTTP OpenLineage : `url` = adresse de l'API,
+    `endpoint` = `v1/events/lineage`, clé d'API `events:ingest` en `Bearer`."""
+    return await openlineage.record(db, principal.tenant_id, event)

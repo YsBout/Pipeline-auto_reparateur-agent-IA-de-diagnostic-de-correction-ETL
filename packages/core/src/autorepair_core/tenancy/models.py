@@ -39,6 +39,9 @@ class TenantMembership(BaseModel):
     tenant: Tenant
     role_key: str
     permissions: frozenset[Permission]
+    # Exigences de connexion du tenant (F-02) : double authentification, SSO.
+    require_mfa: bool = False
+    require_sso: bool = False
 
     def can(self, permission: Permission) -> bool:
         return permission in self.permissions

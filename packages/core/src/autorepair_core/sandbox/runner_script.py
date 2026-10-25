@@ -9,6 +9,7 @@ Ne lit ni n'écrit rien d'autre : la sandbox n'a pas de réseau.
 
 import base64
 import csv
+import decimal
 import io
 import json
 import re
@@ -75,6 +76,19 @@ def _run(tables: dict[str, Any], sql: str) -> dict[str, Any]:
 
 def _multiset(rows: list[Any]) -> Counter[str]:
     return Counter(json.dumps(list(row), default=str) for row in rows)
+
+
+def _canonical(rows: list[Any]) -> Counter[str]:
+    """Comparaison par valeur : 123.450 (décimal) et 123.45 (flottant) sont égaux."""
+
+    def value(v: Any) -> str:
+        if isinstance(v, bool) or v is None:
+            return str(v)
+        if isinstance(v, int | float | decimal.Decimal):
+            return repr(round(float(v), 6))
+        return str(v)
+
+    return Counter(json.dumps([value(v) for v in row]) for row in rows)
 
 
 def _public(result: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -320,9 +334,24 @@ def run_job(job: dict[str, Any]) -> dict[str, Any]:
     decided = [
         c["passed"] for c in checks if c["name"] != "reproduction" and c["passed"] is not None
     ]
+    # Banc de pannes (F-36) : sortie corrigée comparée à celle du modèle sain sur les données
+    # saines. Information du banc, hors des contrôles qui décident de la soumission.
+    reference = job.get("reference")
+    bench = None
+    if reference is not None:
+        expected_run = _run(reference["tables"], reference["sql"])
+        bench = {
+            "reference_ok": expected_run["ok"],
+            "matches_expected": bool(
+                after["ok"]
+                and expected_run["ok"]
+                and _canonical(after["rows"]) == _canonical(expected_run["rows"])
+            ),
+        }
     return {
         "passed": bool(decided) and all(decided),
         "checks": checks,
+        "bench": bench,
         "outputs": {
             "before": _public(before),
             "after": _public(after),

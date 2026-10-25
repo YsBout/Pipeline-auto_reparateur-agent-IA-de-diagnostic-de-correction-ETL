@@ -16,9 +16,17 @@ Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
 RoleKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,40}$")]
 
 
+class Assurance(BaseModel):
+    """Connexion en cours : niveau d'assurance (aal2 : double authentification) et SSO."""
+
+    aal: str
+    sso: bool
+
+
 class Me(BaseModel):
     user: User
     tenants: list[TenantMembership]
+    assurance: Assurance
 
 
 class TenantCreate(BaseModel):

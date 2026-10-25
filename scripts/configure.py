@@ -19,7 +19,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENV = ROOT / ".env"
 WEB_ENV = ROOT / "apps" / "web" / ".env.local"
-WEB_KEYS = ("NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY")
+WEB_KEYS = (
+    "NEXT_PUBLIC_API_URL",
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    "NEXT_PUBLIC_SENTRY_DSN",
+    "NEXT_PUBLIC_APP_RELEASE",
+    "NEXT_PUBLIC_APP_ENV",
+    "NEXT_PUBLIC_AUTH_PROVIDERS",
+)
 # Clé de `supabase status -o env` -> variables de .env qui la reçoivent.
 # Développement : réglages de la démonstration (bouton « Lancer une démo »).
 WORKSPACES = ROOT / ".simulation" / "workspaces"

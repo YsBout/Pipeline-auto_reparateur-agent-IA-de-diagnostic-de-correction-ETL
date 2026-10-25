@@ -8,12 +8,12 @@ from uuid import UUID
 
 import inngest
 
-from autorepair_core import administration, metrics, observability, validation
-from autorepair_core.agent import diagnosis, memory, repair, submit, verify
+from autorepair_core import administration, contracts, metrics, observability, validation
+from autorepair_core.agent import bench, diagnosis, memory, repair, submit, verify
 from autorepair_core.connectors import service as connectors
-from autorepair_core.connectors.airflow import AirflowError
+from autorepair_core.connectors.orchestrators import OrchestratorError
 from autorepair_core.detection.models import IngestResult
-from autorepair_core.events import FIX_APPLIED, FIX_ROLLBACK, INCIDENT_OPENED
+from autorepair_core.events import BENCH_REQUESTED, FIX_APPLIED, FIX_ROLLBACK, INCIDENT_OPENED
 from autorepair_core.notifications import service as notifications
 from autorepair_core.notifications import webhooks
 from autorepair_core.sandbox.job import SampleTable
@@ -232,11 +232,12 @@ def _follow_ups(tenant_id: UUID, results: list[IngestResult]) -> list[inngest.Ev
 
 
 @inngest_client.create_function(
-    fn_id="poll-airflow",
+    fn_id="poll-orchestrators",
     trigger=inngest.TriggerCron(cron="*/2 * * * *"),
 )
-async def poll_airflow(ctx: inngest.Context) -> dict[str, Any]:
-    """Scrutation des orchestrateurs Airflow (F-03) : runs terminés, tâches et logs."""
+async def poll_orchestrators(ctx: inngest.Context) -> dict[str, Any]:
+    """Scrutation des orchestrateurs (F-03, F-04) : Airflow, Prefect, Dagster et dbt Cloud ;
+    runs terminés, étape en échec et logs."""
 
     async def poll() -> dict[str, Any]:
         resources = state.get()
@@ -244,13 +245,17 @@ async def poll_airflow(ctx: inngest.Context) -> dict[str, Any]:
             return {"connecteurs": 0, "evenements": []}
         follow_ups: list[dict[str, Any]] = []
         errors = 0
-        targets = await connectors.connectors_to_poll(resources.db, "airflow")
+        targets = [
+            target
+            for kind in connectors.ORCHESTRATOR_KINDS
+            for target in await connectors.connectors_to_poll(resources.db, kind)  # type: ignore[arg-type]
+        ]
         for tenant_id, connector_id in targets:
             try:
-                results = await connectors.poll_airflow(
+                results = await connectors.poll_orchestrator(
                     resources.db, resources.secrets, tenant_id, connector_id
                 )
-            except AirflowError:
+            except OrchestratorError:
                 errors += 1  # état du connecteur mis à jour : le client est prévenu
                 continue
             follow_ups += [
@@ -264,6 +269,60 @@ async def poll_airflow(ctx: inngest.Context) -> dict[str, Any]:
             "suites", [inngest.Event(name=e["name"], data=e["data"]) for e in polled["evenements"]]
         )
     return {"connecteurs": polled["connecteurs"], "erreurs": polled.get("erreurs", 0)}
+
+
+@inngest_client.create_function(
+    fn_id="check-data-contracts",
+    trigger=inngest.TriggerCron(cron="17 * * * *"),
+    concurrency=[inngest.Concurrency(limit=1)],
+)
+async def check_data_contracts(ctx: inngest.Context) -> dict[str, int]:
+    """Contrats de données (F-10) : dérive de schéma signalée avant la panne, chaque heure."""
+
+    async def check() -> dict[str, int]:
+        resources = state.get()
+        if resources.secrets is None:
+            return {"tenants": 0, "derives": 0}
+        tenants = await contracts.tenants_to_check(resources.db)
+        drifts = 0
+        for tenant_id in tenants:
+            drifts += await contracts.check_contracts(resources.db, resources.secrets, tenant_id)
+        return {"tenants": len(tenants), "derives": drifts}
+
+    return await ctx.step.run("comparer", check)
+
+
+@inngest_client.create_function(
+    fn_id="run-bench",
+    trigger=inngest.TriggerEvent(event=BENCH_REQUESTED),
+    retries=0,
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.tenant_id")],
+)
+async def run_bench(ctx: inngest.Context) -> dict[str, Any]:
+    """Banc d'injection de pannes du client (F-36) sur l'un de ses pipelines de test."""
+    try:
+        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
+        run_id = UUID(str(ctx.event.data["run_id"]))
+    except (KeyError, ValueError) as exc:
+        raise inngest.NonRetriableError("événement de banc mal formé") from exc
+
+    async def execute() -> dict[str, Any]:
+        resources = state.get()
+        secrets = resources.secrets
+
+        async def sampler(pipeline_id: UUID, tables: list[str]) -> dict[str, SampleTable]:
+            if secrets is None:
+                return {}
+            return await connectors.fetch_sample(
+                resources.db, secrets, tenant_id, pipeline_id, tables
+            )
+
+        record = await bench.execute_run(
+            resources.db, tenant_id, run_id, resources.workspaces, sampler, resources.sandbox
+        )
+        return {"status": None if record is None else record.status}
+
+    return await ctx.step.run("executer", execute)
 
 
 @inngest_client.create_function(
@@ -411,7 +470,9 @@ functions = [
     handle_incident,
     rollback_fix,
     relaunch_pipeline,
-    poll_airflow,
+    poll_orchestrators,
+    check_data_contracts,
+    run_bench,
     dispatch_notifications,
     dispatch_webhooks,
     purge_expired_data,

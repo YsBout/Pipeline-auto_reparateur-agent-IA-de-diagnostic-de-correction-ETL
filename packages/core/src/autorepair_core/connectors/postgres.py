@@ -101,3 +101,23 @@ def _jsonable(value: Any) -> Any:
     if value is None or isinstance(value, bool | int | float | str):
         return value
     return str(value)
+
+
+def table_columns(
+    config: PostgresConfig, password: str | None, tables: list[str]
+) -> dict[str, list[tuple[str, str]]]:
+    """Colonnes (nom, type) des tables demandées, lues dans le catalogue ; une table absente
+    n'apparaît pas dans le résultat. Aucune donnée n'est lue."""
+    result: dict[str, list[tuple[str, str]]] = {}
+    with _connect(config, password) as conn:
+        conn.read_only = True
+        for name in tables:
+            schema, _, table = name.rpartition(".")
+            rows = conn.execute(
+                "select column_name, data_type from information_schema.columns "
+                "where table_schema = %s and table_name = %s order by ordinal_position",
+                (schema or config.default_schema, table),
+            ).fetchall()
+            if rows:
+                result[name] = [(str(column), str(kind)) for column, kind in rows]
+    return result

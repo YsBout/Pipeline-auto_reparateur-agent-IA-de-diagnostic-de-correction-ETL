@@ -5,7 +5,8 @@ import { BellIcon, GitBranchIcon, PlugIcon, SparkIcon } from "@/components/icons
 import { AppShell } from "@/components/shell";
 import { PageHeader, type TabItem, Tabs } from "@/components/ui";
 
-import { Connectors, GitHub, GitLab } from "./connectors";
+import { Bitbucket, Connectors, GitHub, GitLab } from "./connectors";
+import { Contracts } from "./contracts";
 import { LlmProfiles } from "./llm";
 import { NotificationChannels, Webhooks } from "./outbound";
 
@@ -29,10 +30,21 @@ function Integrations({ tenantId }: { tenantId: string }) {
           <div className="grid gap-6 xl:grid-cols-2">
             <GitHub tenantId={tenantId} />
             <GitLab tenantId={tenantId} />
+            <Bitbucket tenantId={tenantId} />
           </div>
         ),
       },
-      { id: "connectors", label: t.tabConnectors, icon: PlugIcon, content: <Connectors tenantId={tenantId} /> },
+      {
+        id: "connectors",
+        label: t.tabConnectors,
+        icon: PlugIcon,
+        content: (
+          <div className="space-y-6">
+            <Connectors tenantId={tenantId} />
+            <Contracts tenantId={tenantId} />
+          </div>
+        ),
+      },
     );
   }
   if (can("llm:manage")) {

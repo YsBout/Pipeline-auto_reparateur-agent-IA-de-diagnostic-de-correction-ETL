@@ -25,6 +25,7 @@ def test_me_creates_profile_on_first_visit(client: TestClient, make_token: Token
     assert body == {
         "user": {"id": str(user_id), "email": email, "display_name": None},
         "tenants": [],
+        "assurance": {"aal": "aal1", "sso": False},
     }
 
 

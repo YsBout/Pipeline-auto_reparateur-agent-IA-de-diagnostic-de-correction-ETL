@@ -109,10 +109,11 @@ async def list_user_tenants(db: Database, user_id: UUID) -> list[TenantMembershi
         cur = await conn.execute(
             """
             select t.id, t.name, t.slug, t.agent_paused, t.deletion_scheduled_for, t.created_at,
-                   r.key as role_key, r.permissions
+                   r.key as role_key, r.permissions, sec.require_mfa, sec.require_sso
             from app.memberships m
             join app.tenants t on t.id = m.tenant_id
             join app.roles r on r.id = m.role_id
+            join app.my_tenant_security() sec on sec.tenant_id = m.tenant_id
             where m.user_id = app.current_user_id()
             order by t.name
             """
@@ -126,10 +127,11 @@ async def get_membership(db: Database, tenant_id: UUID, user_id: UUID) -> Tenant
         cur = await conn.execute(
             """
             select t.id, t.name, t.slug, t.agent_paused, t.deletion_scheduled_for, t.created_at,
-                   r.key as role_key, r.permissions
+                   r.key as role_key, r.permissions, sec.require_mfa, sec.require_sso
             from app.memberships m
             join app.tenants t on t.id = m.tenant_id
             join app.roles r on r.id = m.role_id
+            join app.my_tenant_security() sec on sec.tenant_id = m.tenant_id
             where m.user_id = app.current_user_id()
             """
         )
@@ -448,4 +450,6 @@ def _membership(row: DictRow) -> TenantMembership:
         tenant=Tenant.model_validate(row),
         role_key=str(row["role_key"]),
         permissions=frozenset(row["permissions"]),
+        require_mfa=bool(row.get("require_mfa")),
+        require_sso=bool(row.get("require_sso")),
     )

@@ -129,6 +129,96 @@ export function GitLab({ tenantId }: { tenantId: string }) {
   );
 }
 
+// Connexion Bitbucket Cloud (F-06) : jeton d'accès de dépôt, de projet ou d'espace de travail.
+export function Bitbucket({ tenantId }: { tenantId: string }) {
+  const { t, locale } = useApp();
+  const path = { tenant_id: tenantId };
+  const { data, error, reload } = useResource(
+    () => api.GET("/v1/tenants/{tenant_id}/git/connections", { params: { path } }).then(unwrap),
+    [tenantId],
+  );
+  const [workspace, setWorkspace] = useState("");
+  const [token, setToken] = useState("");
+  const [webhookToken, setWebhookToken] = useState<string | null>(null);
+  const action = useAction();
+  const connection = data?.find((c) => c.provider === "bitbucket");
+  return (
+    <Card title="Bitbucket">
+      <p className="text-sm text-muted">{t.bitbucketHelp}</p>
+      {error && <ErrorBox message={error} onRetry={reload} />}
+      {connection && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span>
+            {t.gitlabConnected} <strong>{connection.account_login}</strong> · {formatDate(locale, connection.created_at)}
+          </span>
+          <button
+            type="button"
+            className={button}
+            disabled={action.busy}
+            onClick={() =>
+              action.run(async () => {
+                ensureOk(await api.DELETE("/v1/tenants/{tenant_id}/git/bitbucket", { params: { path } }));
+                setWebhookToken(null);
+                reload();
+              })
+            }
+          >
+            {t.remove}
+          </button>
+        </div>
+      )}
+      {webhookToken && (
+        <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <p>{t.bitbucketWebhookOnce}</p>
+          <p>
+            {t.gitlabWebhookUrl} : <code>{`${API_URL}/v1/webhooks/bitbucket/${tenantId}`}</code>
+          </p>
+          <p>
+            {t.gitlabWebhookSecret} : <code>{webhookToken}</code>
+          </p>
+        </div>
+      )}
+      <form
+        className="grid gap-3 md:grid-cols-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          action.run(async () => {
+            const connected = unwrap(
+              await api.PUT("/v1/tenants/{tenant_id}/git/bitbucket", { params: { path }, body: { workspace, token } }),
+            );
+            setToken("");
+            setWebhookToken(connected.webhook_token);
+            reload();
+          });
+        }}
+      >
+        <Field label={t.bitbucketWorkspace}>
+          <input className={`${input} w-full`} required value={workspace} onChange={(e) => setWorkspace(e.target.value)} />
+        </Field>
+        <Field label={t.bitbucketToken}>
+          <input
+            className={`${input} w-full`}
+            type="password"
+            autoComplete="off"
+            required
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+          />
+        </Field>
+        <div className="flex items-end">
+          <button type="submit" className={primary} disabled={action.busy}>
+            {connection ? t.gitlabReplace : t.bitbucketConnect}
+          </button>
+        </div>
+      </form>
+      {action.error !== null && <ActionError error={action.error} />}
+    </Card>
+  );
+}
+
+// Connecteurs scrutés dont on lit les runs ; leurs pipelines y sont rattachés (F-03, F-04).
+const ORCHESTRATOR_KINDS = new Set<string>(["airflow", "prefect", "dagster", "dbt_cloud"]);
+
 const HEALTH_TONES: Record<string, Tone> = { ok: "good", error: "critical", unknown: "neutral" };
 
 // Connecteurs d'orchestrateur (F-03) et sources en lecture seule (F-07), puis leur affectation.
@@ -147,7 +237,7 @@ export function Connectors({ tenantId }: { tenantId: string }) {
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
   const [connectors, pipelines] = data;
-  const airflow = connectors.filter((c) => c.kind === "airflow");
+  const airflow = connectors.filter((c) => ORCHESTRATOR_KINDS.has(c.kind));
   const sources = connectors.filter((c) => c.kind === "postgres" || c.kind === "s3");
 
   const updateRepository = (pipelineId: string, body: Schemas["PipelineUpdate"]) =>
@@ -268,6 +358,7 @@ export function Connectors({ tenantId }: { tenantId: string }) {
                       >
                         <option value="github">{"GitHub"}</option>
                         <option value="gitlab">{"GitLab"}</option>
+                        <option value="bitbucket">{"Bitbucket"}</option>
                       </select>
                       <input
                         className={input}
@@ -332,7 +423,20 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
           ["auth", t.authMode, "basic"],
           ["username", t.username, ""],
         ]
-      : kind === "s3"
+      : kind === "prefect"
+        ? [["api_url", t.prefectApiUrl, "https://api.prefect.cloud/api/accounts/…/workspaces/…"]]
+        : kind === "dagster"
+          ? [
+              ["graphql_url", t.dagsterGraphqlUrl, "https://acme.dagster.cloud/prod/graphql"],
+              ["repository_location", t.dagsterLocation, ""],
+              ["repository_name", t.dagsterRepository, "__repository__"],
+            ]
+          : kind === "dbt_cloud"
+            ? [
+                ["base_url", t.baseUrl, "https://cloud.getdbt.com"],
+                ["account_id", t.dbtAccountId, "12345"],
+              ]
+            : kind === "s3"
         ? [
             ["endpoint", t.s3Endpoint, "https://s3.fr-par.scw.cloud"],
             ["bucket", t.s3Bucket, ""],
@@ -357,7 +461,7 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
           const cleaned = Object.fromEntries(
             Object.entries(config)
               .filter(([, v]) => v.trim() !== "")
-              .map(([k, v]) => [k, k === "port" ? Number(v) : v]),
+              .map(([k, v]) => [k, k === "port" || k === "account_id" ? Number(v) : v]),
           );
           unwrap(
             await api.POST("/v1/tenants/{tenant_id}/connectors", {
@@ -384,6 +488,9 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
             }}
           >
             <option value="airflow">{"Airflow"}</option>
+            <option value="prefect">{"Prefect"}</option>
+            <option value="dagster">{"Dagster"}</option>
+            <option value="dbt_cloud">{"dbt Cloud"}</option>
             <option value="postgres">{`PostgreSQL (${t.readOnlySource})`}</option>
             <option value="s3">{`${t.s3Files} (${t.readOnlySource})`}</option>
           </select>
@@ -402,7 +509,15 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
           </Field>
         ))}
         <Field
-          label={kind === "airflow" ? t.secretAirflow : kind === "s3" ? t.s3SecretKey : t.password}
+          label={
+            kind === "s3"
+              ? t.s3SecretKey
+              : kind === "postgres"
+                ? t.password
+                : kind === "airflow"
+                  ? t.secretAirflow
+                  : t.secretOrchestrator
+          }
         >
           <input
             className={`${input} w-full`}
@@ -415,6 +530,9 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
       </div>
       <p className="text-xs text-muted">{t.secretHelp}</p>
       {kind === "s3" && <p className="text-xs text-muted">{t.s3Help}</p>}
+      {ORCHESTRATOR_KINDS.has(kind) && kind !== "airflow" && (
+        <p className="text-xs text-muted">{t[`${kind}Help` as "prefectHelp"]}</p>
+      )}
       <button type="submit" className={primary} disabled={action.busy}>
         {t.create}
       </button>

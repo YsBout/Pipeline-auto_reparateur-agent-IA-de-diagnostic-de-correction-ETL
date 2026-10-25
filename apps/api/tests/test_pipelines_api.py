@@ -1,6 +1,8 @@
 from api_testing import TokenFactory, auth, create_tenant
 from fastapi.testclient import TestClient
 
+from autorepair_core.events import RecordingPublisher
+
 
 def test_pipeline_management_and_kill_switch(client: TestClient, make_token: TokenFactory) -> None:
     owner, owner_id, owner_email = make_token()
@@ -46,3 +48,32 @@ def test_pipeline_management_and_kill_switch(client: TestClient, make_token: Tok
     assert paused.status_code == 204
     me = client.get("/v1/me", headers=auth(owner)).json()
     assert me["tenants"][0]["tenant"]["agent_paused"] is True
+
+
+def test_bench_is_queued_once_per_pipeline(
+    client: TestClient, make_token: TokenFactory, publisher: RecordingPublisher
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    pipeline = client.post(
+        f"/v1/tenants/{tenant_id}/pipelines",
+        json={"name": "Essai", "orchestrator": "dbt", "external_id": "essai"},
+        headers=auth(owner),
+    ).json()
+
+    queued = client.post(
+        f"/v1/tenants/{tenant_id}/pipelines/{pipeline['id']}/bench", headers=auth(owner)
+    )
+    assert queued.status_code == 202, queued.text
+    run = queued.json()
+    assert run["status"] == "queued"
+    assert publisher.events[-1] == (
+        "autorepair/bench.requested",
+        {"tenant_id": str(tenant_id), "run_id": run["id"]},
+    )
+    again = client.post(
+        f"/v1/tenants/{tenant_id}/pipelines/{pipeline['id']}/bench", headers=auth(owner)
+    )
+    assert again.status_code == 409
+    listed = client.get(f"/v1/tenants/{tenant_id}/bench-runs", headers=auth(owner)).json()
+    assert [r["id"] for r in listed] == [run["id"]]

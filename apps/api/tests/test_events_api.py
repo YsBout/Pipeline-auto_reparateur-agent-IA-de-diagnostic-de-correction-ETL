@@ -137,3 +137,58 @@ def test_incident_detail_shows_diagnosis(
 
     stranger, _, _ = make_token()
     assert client.get(path, headers=auth(stranger)).status_code == 404
+
+
+def lineage(job: str, inputs: list[str], outputs: list[str]) -> dict[str, object]:
+    return {
+        "eventType": "COMPLETE",
+        "eventTime": "2026-10-25T06:00:00Z",
+        "producer": "https://github.com/OpenLineage/OpenLineage/tree/1.0.0/integration/airflow",
+        "run": {"runId": "0192d1f0-0000-7000-8000-000000000000", "facets": {}},
+        "job": {"namespace": "airflow-prod", "name": job, "facets": {}},
+        "inputs": [
+            {"namespace": "postgres://db", "name": n, "facets": {"schema": {}}} for n in inputs
+        ],
+        "outputs": [{"namespace": "postgres://db", "name": n} for n in outputs],
+    }
+
+
+def test_openlineage_events_feed_the_downstream_impact(
+    client: TestClient, make_token: TokenFactory
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    key = create_ingest_key(client, owner, tenant_id)
+
+    for event in (
+        lineage("orders_daily", ["raw.orders"], ["analytics.fct_orders"]),
+        lineage("revenue", ["analytics.fct_orders"], ["analytics.fct_revenue"]),
+        lineage("finance_export", ["analytics.fct_revenue"], []),
+        lineage("autre", ["raw.customers"], ["analytics.dim_customers"]),
+    ):
+        response = client.post("/v1/events/lineage", json=event, headers=auth(key))
+        assert response.status_code == 202, response.text
+    assert (
+        client.post(
+            "/v1/events/lineage", json=lineage("x", [], []), headers=auth(owner)
+        ).status_code
+        == 401
+    )
+
+    incident = client.post("/v1/events/runs", json=FAILED_RUN, headers=auth(key)).json()[
+        "incident_id"
+    ]
+    impact = client.get(
+        f"/v1/tenants/{tenant_id}/incidents/{incident}/lineage", headers=auth(owner)
+    ).json()
+
+    assert impact["job"] == {"namespace": "airflow-prod", "name": "orders_daily"}
+    assert [(d["name"], d["depth"]) for d in impact["datasets"]] == [
+        ("analytics.fct_orders", 1),
+        ("analytics.fct_revenue", 2),
+    ]
+    assert [(j["name"], j["depth"]) for j in impact["jobs"]] == [
+        ("revenue", 1),
+        ("finance_export", 2),
+    ]
+    assert impact["truncated"] is False

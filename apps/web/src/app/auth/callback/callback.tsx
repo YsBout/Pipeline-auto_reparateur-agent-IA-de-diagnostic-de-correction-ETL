@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/app-context";
 import { saveSession, sessionFromHash } from "@/lib/auth";
 
-// Retour du lien magique : la session arrive dans le fragment de l'URL, jamais envoyé au serveur.
+// Retour du lien magique ou du SSO : la session arrive dans le fragment de l'URL, jamais
+// envoyé au serveur.
 export function Callback() {
   const { t } = useApp();
   const router = useRouter();
@@ -18,7 +19,8 @@ export function Callback() {
     window.history.replaceState(null, "", window.location.pathname);
     if (session) {
       saveSession(session);
-      router.replace("/");
+      // La page de connexion demande le code TOTP si la double authentification est active.
+      router.replace("/login");
     } else {
       // Hors du corps de l'effet : l'échec s'affiche au rendu suivant.
       void Promise.resolve().then(() => setFailed(true));

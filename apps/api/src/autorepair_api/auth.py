@@ -8,6 +8,8 @@ import jwt
 from autorepair_core import Settings
 
 _ASYMMETRIC = ["ES256", "RS256", "EdDSA"]
+# Méthodes de connexion (`amr`) qui passent par le fournisseur d'identité du client.
+SSO_METHODS = frozenset({"sso/saml", "oauth"})
 
 
 class InvalidTokenError(Exception):
@@ -20,6 +22,14 @@ class Identity:
     email: str
     # Date d'émission du jeton : les actions sensibles exigent une authentification récente.
     issued_at: int = 0
+    # Niveau d'assurance (aal2 : double authentification validée) et méthodes de connexion.
+    aal: str = "aal1"
+    methods: frozenset[str] = frozenset()
+
+    @property
+    def sso(self) -> bool:
+        """Connexion par le fournisseur d'identité de l'entreprise (SAML ou OIDC)."""
+        return bool(self.methods & SSO_METHODS)
 
 
 class TokenVerifier:
@@ -61,6 +71,12 @@ class TokenVerifier:
                 user_id=UUID(claims["sub"]),
                 email=str(claims["email"]).lower(),
                 issued_at=int(claims.get("iat", 0)),
+                aal=str(claims.get("aal") or "aal1"),
+                methods=frozenset(
+                    str(entry.get("method"))
+                    for entry in claims.get("amr") or []
+                    if isinstance(entry, dict) and entry.get("method")
+                ),
             )
         except ValueError as exc:
             raise InvalidTokenError("identifiant d'utilisateur invalide") from exc
