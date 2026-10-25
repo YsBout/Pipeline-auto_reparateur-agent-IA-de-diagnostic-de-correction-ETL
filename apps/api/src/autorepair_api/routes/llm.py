@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from autorepair_api.deps import DbDep, IdentityDep, RecentIdentityDep, require
+from autorepair_core.config import Environment
 from autorepair_core.llm import profiles
 from autorepair_core.llm.gateway import LLMClient
 from autorepair_core.llm.profiles import Profile, ProfileSettings, Task
@@ -62,6 +63,9 @@ async def create_profile(
 ) -> Profile:
     """Crée un profil, désactivé jusqu'à sa vérification."""
     settings = ProfileSettings.model_validate(body.model_dump(exclude={"api_key"}))
+    # Préproduction et production : pas de serveur de modèles sur une adresse interne.
+    hosted = request.app.state.settings.app_env is not Environment.DEVELOPMENT
+    profiles.check_endpoint(settings.base_url, hosted=hosted)
     return await profiles.create_profile(
         db,
         _secrets(request),

@@ -40,7 +40,17 @@ _PREFIXES = {
     "openai": "openai", "anthropic": "anthropic", "gemini": "gemini", "mistral": "mistral",
     "cohere": "cohere_chat", "azure": "azure", "bedrock": "bedrock", "vertex_ai": "vertex_ai",
     "openrouter": "openrouter", "openai_compatible": "openai",
+    "ollama": "ollama_chat", "lm_studio": "lm_studio",
 }  # fmt: skip
+# Les vecteurs d'Ollama passent par son point d'entrée d'embeddings, pas par celui du chat.
+_EMBEDDING_PREFIXES = _PREFIXES | {"ollama": "ollama"}
+
+
+def _api_key(profile: Profile, api_key: str | None) -> str | None:
+    # LM Studio parle le protocole d'OpenAI, dont le client exige une clé, même ignorée.
+    if api_key is None and profile.provider == "lm_studio":
+        return "lm-studio"
+    return api_key
 
 
 @dataclass(frozen=True)
@@ -89,7 +99,7 @@ class LiteLLMClient:
         response = await litellm.acompletion(
             model=f"{_PREFIXES[profile.provider]}/{profile.model}",
             messages=messages,
-            api_key=api_key,
+            api_key=_api_key(profile, api_key),
             api_base=profile.base_url,
             temperature=profile.temperature,
             max_tokens=profile.max_tokens,
@@ -118,9 +128,9 @@ class LiteLLMClient:
         litellm.telemetry = False
         litellm.suppress_debug_info = True
         response = await litellm.aembedding(
-            model=f"{_PREFIXES[profile.provider]}/{profile.model}",
+            model=f"{_EMBEDDING_PREFIXES[profile.provider]}/{profile.model}",
             input=texts,
-            api_key=api_key,
+            api_key=_api_key(profile, api_key),
             api_base=profile.base_url,
             timeout=profile.timeout_seconds,
             num_retries=profile.max_retries,

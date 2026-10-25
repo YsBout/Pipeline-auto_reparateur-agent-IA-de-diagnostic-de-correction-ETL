@@ -2186,7 +2186,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "openai" | "anthropic" | "gemini" | "mistral" | "cohere" | "azure" | "bedrock" | "vertex_ai" | "openrouter" | "openai_compatible";
+            provider: "openai" | "anthropic" | "gemini" | "mistral" | "cohere" | "azure" | "bedrock" | "vertex_ai" | "openrouter" | "openai_compatible" | "ollama" | "lm_studio";
             /** Model */
             model: string;
             /** Base Url */
@@ -2258,7 +2258,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "openai" | "anthropic" | "gemini" | "mistral" | "cohere" | "azure" | "bedrock" | "vertex_ai" | "openrouter" | "openai_compatible";
+            provider: "openai" | "anthropic" | "gemini" | "mistral" | "cohere" | "azure" | "bedrock" | "vertex_ai" | "openrouter" | "openai_compatible" | "ollama" | "lm_studio";
             /** Model */
             model: string;
             /** Base Url */

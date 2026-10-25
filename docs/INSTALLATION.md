@@ -170,6 +170,23 @@ Toutes sont facultatives en développement. Les secrets des clients (jetons, cl�
 
 Dans **Intégrations › Modèles de langage** : fournisseur, modèle, clé du client, niveau d'envoi des données (métadonnées, masqué ou brut), budgets. Puis routage par tâche : qualification, génération de correctif, explication, embeddings. Sans profil, l'agent reste déterministe (catalogue de règles).
 
+#### Serveur de modèles local : Ollama ou LM Studio
+
+Les deux fournisseurs **Ollama** et **LM Studio** font tourner les modèles sur votre machine ou votre serveur : aucune clé, aucune donnée envoyée à un tiers.
+
+| | Ollama | LM Studio |
+| --- | --- | --- |
+| Démarrer le serveur | installer Ollama, puis `ollama pull llama3.1` (et `ollama pull nomic-embed-text` pour les embeddings) ; le service écoute seul | charger un modèle, puis onglet *Developer* › *Start Server* |
+| Adresse par défaut | `http://localhost:11434` | `http://localhost:1234/v1` |
+| Nom du modèle | celui de `ollama list`, par exemple `llama3.1` | celui affiché par LM Studio, par exemple `qwen2.5-7b-instruct` |
+| Vérifier que le serveur répond | `curl http://localhost:11434/api/tags` | `curl http://localhost:1234/v1/models` |
+
+Dans **Intégrations › Modèles de langage**, choisir le fournisseur. L'adresse par défaut se remplit seule, la clé peut rester vide. Saisir ensuite le nom du modèle, créer le profil, puis cliquer sur **Vérifier** : le profil n'est activé que si le modèle répond en JSON structuré.
+
+- L'adresse est appelée **depuis le worker**, pas depuis le navigateur. En local, `localhost` désigne votre poste. Si le modèle tourne sur une autre machine, donner son adresse (`http://192.168.1.20:11434`). Pour Ollama, il faut alors le lancer avec `OLLAMA_HOST=0.0.0.0`.
+- Choisir un modèle qui suit bien un schéma JSON. Un modèle de 7 à 8 milliards de paramètres convient pour la qualification et l'explication ; la génération de correctifs profite d'un modèle plus grand.
+- En **préproduction et en production**, la plateforme refuse `localhost`, les adresses privées et le HTTP simple : le serveur de modèles doit être exposé par une adresse publique en HTTPS, par exemple derrière un reverse proxy authentifié.
+
 ### Notifications
 
 - **E-mail** : `EMAIL_API_KEY` (Resend) et `EMAIL_FROM` dans `.env`. Sans eux, les liens d'invitation sont seulement affichés.
@@ -251,6 +268,8 @@ Les tests de base de données créent une base jetable et y appliquent les migra
 | Le téléchargement de uv ou de Node.js échoue | Proxy d'entreprise | renseigner `HTTPS_PROXY` ; uv est aussi cherché sur GitHub, sinon l'installer à la main puis relancer |
 | Windows : `ports are not available … 54322 … access permissions` au démarrage de Supabase | Windows réserve une plage de ports à son réseau virtuel (WinNAT, Hyper-V, WSL), et 54320-54329 y tombe | `install.cmd` le détecte et, lancé en administrateur, redémarre WinNAT lui-même. Sinon, dans un PowerShell administrateur : `net stop winnat` puis `net start winnat`, et relancer. Plages réservées : `netsh interface ipv4 show excludedportrange protocol=tcp`. Si cela revient à chaque redémarrage, déplacer la plage dynamique au-dessus des ports de Supabase (administrateur, puis redémarrer) : `netsh int ipv4 set dynamic tcp start=55000 num=10536` |
 | Windows : port de Supabase « déjà utilisé par un autre programme » | Un PostgreSQL installé localement ou une autre instance écoute sur 5432x | arrêter ce programme, ou `scripts\autorepair.ps1 db-stop` pour une ancienne instance de Supabase |
+| Profil Ollama ou LM Studio : la vérification échoue (`APIConnectionError`) | Serveur de modèles arrêté, mauvais port, ou proxy d'entreprise qui intercepte `localhost` | `curl http://localhost:11434/api/tags` (ou `:1234/v1/models`) ; avec un proxy, `NO_PROXY=localhost,127.0.0.1` dans l'environnement du worker |
+| Profil Ollama ou LM Studio : connexion réussie mais « sortie structurée » refusée | Modèle trop petit pour suivre un schéma JSON | Choisir un modèle plus capable (8B ou plus), puis revérifier |
 | Windows : `docker` introuvable juste après l'installation | Session ouverte avant l'installation | fermer la session, ouvrir Docker Desktop, relancer `install.cmd` |
 | Les écrans de l'interface restent en erreur (« Failed to fetch ») | API arrêtée, ou `NEXT_PUBLIC_API_URL` absente de `apps/web/.env.local` | `make dev-api`, vérifier `apps/web/.env.local`, relancer `make dev-web` |
 | Erreur CORS dans le navigateur | Origine de l'interface absente de `CORS_ORIGINS` | ajouter l'origine exacte (schéma, hôte, port) |
