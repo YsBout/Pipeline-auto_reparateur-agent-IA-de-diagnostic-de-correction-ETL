@@ -85,6 +85,7 @@ Rien à installer à la main : ni `make`, ni bash, ni `openssl`. Le script insta
 | `scripts\autorepair.ps1 bench` | `make bench` |
 | `scripts\autorepair.ps1 simulate -Email vous@exemple.fr` | `make simulate EMAIL=vous@exemple.fr` |
 | `scripts\autorepair.ps1 db-start`, `db-stop`, `db-reset` | `make db-start`… |
+| `scripts\autorepair.ps1 db-migrate` | `make db-migrate` |
 
 Si PowerShell refuse d'exécuter le script (« l'exécution de scripts est désactivée »), passer par `install.cmd` et `dev.cmd`, qui le lancent sans changer la politique du poste. Ou bien, une fois pour toutes : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
@@ -277,4 +278,5 @@ Les tests de base de données créent une base jetable et y appliquent les migra
 | 401 sur toutes les routes | Jeton Supabase non vérifiable | `SUPABASE_JWT_SECRET` en local, ou `SUPABASE_URL` joignable (JWKS) |
 | Rien ne se passe après un échec reçu | Worker ou serveur Inngest arrêté | `make dev-worker` et `make dev-inngest` ; voir le tableau de bord Inngest |
 | Port déjà utilisé | Ancien processus | `lsof -i :8000` (ou le port en cause), puis arrêter le processus |
+| `violates check constraint …` à l'enregistrement (par exemple « llm_profiles_provider_check » en créant un profil Ollama ou LM Studio) | Base locale restée sur une ancienne version : la migration qui autorise la nouvelle valeur n'est pas appliquée | `make db-migrate` (Windows : `scripts\autorepair.ps1 db-migrate`), sans rien effacer. `make dev` et `dev.cmd` le font aussi au démarrage quand Supabase local tourne |
 | Repartir d'une base propre | Données locales à jeter | `make db-reset` (efface la base locale) |
