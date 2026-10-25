@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 
 import { AppProvider } from "@/components/app-context";
+import { THEME_SCRIPT } from "@/lib/theme";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,8 +26,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="fr"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      // La classe du thème est posée avant l'hydratation par THEME_SCRIPT.
+      suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
+        {/* Thème appliqué avant l'hydratation : pas de flash clair en mode sombre. */}
+        <Script id="theme" strategy="beforeInteractive">
+          {THEME_SCRIPT}
+        </Script>
         <AppProvider>{children}</AppProvider>
       </body>
     </html>

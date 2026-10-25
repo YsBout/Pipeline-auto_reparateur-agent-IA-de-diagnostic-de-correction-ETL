@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useApp } from "@/components/app-context";
-import { ErrorBox, LocaleSelect } from "@/components/shell";
+import { button, input, primary } from "@/components/forms";
+import { ErrorBox, LocaleSelect, Logo } from "@/components/shell";
+import { ThemeToggle } from "@/components/theme";
 import { AuthError, sendMagicLink, signInWithPassword } from "@/lib/auth";
 import { hasPendingInvitation } from "@/lib/invitation";
 
@@ -34,69 +36,73 @@ export function LoginForm() {
     }
   }
 
-  const input =
-    "w-full rounded border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700";
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 py-16">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{t.signInTitle}</h1>
+    <main className="relative flex flex-1 items-center justify-center bg-gradient-to-b from-brand-soft/60 to-background px-4 py-16">
+      <div className="absolute right-4 top-4 flex items-center gap-2">
+        <ThemeToggle />
         <LocaleSelect />
       </div>
-      <p className="text-sm text-zinc-500">{t.appName}</p>
-      <form
-        className="space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          run(() => signInWithPassword(email, password));
-        }}
-      >
-        <label className="block space-y-1 text-sm">
-          <span>{t.email}</span>
-          <input
-            className={input}
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <label className="block space-y-1 text-sm">
-          <span>{t.password}</span>
-          <input
-            className={input}
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={busy || !password}
-          className="w-full rounded bg-zinc-900 px-3 py-2 text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+      <div className="w-full max-w-sm space-y-6 rounded-2xl border bg-surface p-8 shadow-xl shadow-indigo-500/5">
+        <div className="space-y-3">
+          <Logo />
+          <h1 className="text-2xl font-semibold tracking-tight">{t.signInTitle}</h1>
+          <p className="text-sm text-muted">{t.appName}</p>
+        </div>
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            run(() => signInWithPassword(email, password));
+          }}
         >
-          {busy ? t.signingIn : t.signInWithPassword}
-        </button>
-      </form>
-      <div className="space-y-2 text-sm">
-        <p className="text-zinc-500">{t.orMagicLink}</p>
-        <button
-          type="button"
-          disabled={busy || !email}
-          className="w-full rounded border border-zinc-300 px-3 py-2 disabled:opacity-50 dark:border-zinc-700"
-          onClick={() =>
-            run(async () => {
-              await sendMagicLink(email, `${window.location.origin}/auth/callback`);
-              setSent(true);
-            })
-          }
-        >
-          {t.sendMagicLink}
-        </button>
-        {sent && <p className="text-emerald-700">{t.magicLinkSent}</p>}
+          <label className="block space-y-1 text-sm">
+            <span>{t.email}</span>
+            <input
+              className={`${input} w-full`}
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span>{t.password}</span>
+            <input
+              className={`${input} w-full`}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={busy || !password}
+            className={`${primary} w-full py-2`}
+          >
+            {busy ? t.signingIn : t.signInWithPassword}
+          </button>
+        </form>
+        <div className="space-y-2 text-sm">
+          <p className="text-muted">{t.orMagicLink}</p>
+          <button
+            type="button"
+            disabled={busy || !email}
+            className={`${button} w-full py-2`}
+            onClick={() =>
+              run(async () => {
+                await sendMagicLink(email, `${window.location.origin}/auth/callback`);
+                setSent(true);
+              })
+            }
+          >
+            {t.sendMagicLink}
+          </button>
+          {sent && <p className="text-emerald-700 dark:text-emerald-300">{t.magicLinkSent}</p>}
+        </div>
+        {error && <ErrorBox message={error} />}
       </div>
-      {error && <ErrorBox message={error} />}
     </main>
   );
 }

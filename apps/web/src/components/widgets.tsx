@@ -4,6 +4,7 @@ import { parseDiff } from "@/lib/diff";
 import { riskLabel } from "@/lib/i18n";
 
 import { useApp } from "./app-context";
+import { Badge, type Tone } from "./ui";
 
 const LINE_STYLE = {
   file: "text-zinc-500",
@@ -15,7 +16,7 @@ const LINE_STYLE = {
 
 export function DiffView({ diff }: { diff: string }) {
   return (
-    <pre className="overflow-x-auto rounded border border-zinc-200 text-xs leading-5 dark:border-zinc-800">
+    <pre className="overflow-x-auto rounded-lg border bg-surface py-1 font-mono text-xs leading-5">
       {parseDiff(diff).map((line, index) => (
         <div key={index} className={`px-3 ${LINE_STYLE[line.kind]}`}>
           {line.text || " "}
@@ -25,22 +26,14 @@ export function DiffView({ diff }: { diff: string }) {
   );
 }
 
-const RISK_STYLE: Record<string, string> = {
-  low: "bg-emerald-100 text-emerald-900",
-  medium: "bg-amber-100 text-amber-900",
-  high: "bg-red-100 text-red-900",
-};
+const RISK_TONES: Record<string, Tone> = { low: "good", medium: "warning", high: "critical" };
 
 export function RiskBadge({ level }: { level: string | null | undefined }) {
   const { t } = useApp();
   return (
-    <span
-      className={`rounded px-2 py-0.5 text-xs font-medium ${
-        RISK_STYLE[level ?? ""] ?? "bg-zinc-100 text-zinc-700"
-      }`}
-    >
+    <Badge tone={RISK_TONES[level ?? ""] ?? "neutral"} dot>
       {t.risk} {riskLabel(t, level)}
-    </span>
+    </Badge>
   );
 }
 
@@ -87,7 +80,7 @@ export function Explanation({ text }: { text: string | null | undefined }) {
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">{title}</h3>
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">{title}</h3>
       {children}
     </section>
   );

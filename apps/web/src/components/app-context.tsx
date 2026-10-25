@@ -180,3 +180,59 @@ export function useResource<T>(load: () => Promise<T>, deps: readonly unknown[])
     reload: () => setVersion((v) => v + 1),
   };
 }
+
+// Ressource rafraîchie à intervalle régulier, onglet visible seulement. Pendant un
+// rechargement, les données précédentes restent affichées ; une erreur ne les efface pas.
+export function useLiveResource<T>(
+  load: () => Promise<T>,
+  deps: readonly unknown[],
+  intervalMs: number,
+) {
+  const [version, setVersion] = useState(0);
+  const target = JSON.stringify(deps);
+  const [result, setResult] = useState<{
+    target: string;
+    version: number;
+    data?: T;
+    error?: string;
+    at: number;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    load()
+      .then((data) => !cancelled && setResult({ target, version, data, at: Date.now() }))
+      .catch(
+        (reason: Error) =>
+          !cancelled &&
+          setResult((previous) => ({
+            target,
+            version,
+            data: previous?.target === target ? previous.data : undefined,
+            error: reason.message,
+            at: previous?.at ?? Date.now(),
+          })),
+      );
+    return () => {
+      cancelled = true;
+    };
+    // `target` et `version` résument les dépendances, comme dans `useResource`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, version]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") setVersion((v) => v + 1);
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+
+  const current = result?.target === target ? result : null;
+  return {
+    data: current?.data ?? null,
+    error: current?.error ?? null,
+    updatedAt: current?.at ?? null,
+    refreshing: !current || current.version !== version,
+    reload: () => setVersion((v) => v + 1),
+  };
+}

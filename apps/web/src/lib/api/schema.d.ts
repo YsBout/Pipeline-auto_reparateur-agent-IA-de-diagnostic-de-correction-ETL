@@ -1453,6 +1453,18 @@ export interface components {
             /** Signing Secret */
             signing_secret: string;
         };
+        /** DailyActivity */
+        DailyActivity: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Opened */
+            opened: number;
+            /** Resolved */
+            resolved: number;
+        };
         /** Dashboard */
         Dashboard: {
             /** Days */
@@ -1489,6 +1501,14 @@ export interface components {
             llm_calls: number;
             /** Llm Cost */
             llm_cost: number;
+            /** Pending Validations */
+            pending_validations: number;
+            /** Daily */
+            daily: components["schemas"]["DailyActivity"][];
+            /** Previous Incidents Opened */
+            previous_incidents_opened: number;
+            /** Previous Repair Rate */
+            previous_repair_rate: number | null;
         };
         /** DeletionRequest */
         DeletionRequest: {
