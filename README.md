@@ -22,7 +22,9 @@ Python est géré par **uv** (workspace, Python 3.12), JavaScript par **pnpm** (
 - [uv](https://docs.astral.sh/uv/) ≥ 0.9 (installe Python 3.12 tout seul)
 - Node.js ≥ 22 et pnpm 10 (`corepack enable`)
 - Docker, uniquement pour Supabase local
-- `make`
+- `make`, pour les commandes du quotidien
+
+`scripts/install.sh` installe lui-même uv, Node.js et pnpm s'ils manquent, dans `~/.local`, sans `sudo` (`--dry-run` pour voir ce qu'il ferait).
 
 ## Installation
 
@@ -31,7 +33,7 @@ scripts/install.sh   # prérequis, dépendances, .env, Supabase local, apps/web/
 make dev             # lance API, worker, Inngest et interface (Ctrl+C arrête tout)
 ```
 
-Sous Windows : double-cliquer sur `install.cmd`, puis `dev.cmd` (ou `scripts\autorepair.ps1 install -InstallPrereqs`). Ni `make` ni bash ne sont nécessaires.
+Sous Windows : double-cliquer sur `install.cmd`, puis `dev.cmd` (ou `scripts\autorepair.ps1 install`, qui installe par winget ce qui manque). Ni `make` ni bash ne sont nécessaires.
 
 Le guide complet est dans [docs/INSTALLATION.md](./docs/INSTALLATION.md) : étapes manuelles, premier parcours, intégrations (GitHub, GitLab, LLM, e-mail, E2B, S3), préproduction et dépannage.
 
