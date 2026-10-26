@@ -5,7 +5,7 @@ import { BellIcon, GitBranchIcon, PlugIcon, SparkIcon } from "@/components/icons
 import { AppShell } from "@/components/shell";
 import { PageHeader, type TabItem, Tabs } from "@/components/ui";
 
-import { Bitbucket, Connectors, GitHub, GitLab } from "./connectors";
+import { Connectors, GitHub } from "./connectors";
 import { Contracts } from "./contracts";
 import { LlmProfiles } from "./llm";
 import { NotificationChannels, Webhooks } from "./outbound";
@@ -29,8 +29,6 @@ function Integrations({ tenantId }: { tenantId: string }) {
         content: (
           <div className="grid gap-6 xl:grid-cols-2">
             <GitHub tenantId={tenantId} />
-            <GitLab tenantId={tenantId} />
-            <Bitbucket tenantId={tenantId} />
           </div>
         ),
       },

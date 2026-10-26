@@ -1,13 +1,10 @@
-"""Rattachement d'un hébergeur Git à un tenant (F-06) : installation de l'application GitHub,
-jeton d'accès de projet ou de groupe GitLab, ou jeton d'accès Bitbucket ; lecture des dépôts
-GitHub pour l'agent."""
+"""Rattachement de GitHub à un tenant (F-06) : installation de l'application GitHub, vérifiée
+par OAuth ; lecture des dépôts pour l'agent."""
 
 import base64
 import hashlib
 import hmac
-import secrets as tokens
 import time
-from collections.abc import Callable
 from datetime import datetime
 from urllib.parse import urlencode
 from uuid import UUID
@@ -16,11 +13,8 @@ from pydantic import BaseModel
 
 from autorepair_core.db import Connection, Database
 from autorepair_core.fixes.workspace import Workspace
-from autorepair_core.git.bitbucket import BitbucketClient, BitbucketError
 from autorepair_core.git.github import GitHubApp, GitHubError
-from autorepair_core.git.gitlab import GitLabClient, GitLabError, check_base_url
 from autorepair_core.pipelines import GitProvider, Pipeline
-from autorepair_core.secrets import SecretStore
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
@@ -107,153 +101,15 @@ async def connect_installation(
 class GitConnection(BaseModel):
     provider: GitProvider
     account_login: str
-    base_url: str | None
     created_at: datetime
-
-
-class GitLabConnected(BaseModel):
-    connection: GitConnection
-    # Secret à saisir dans le webhook du projet ou du groupe GitLab ; affiché une seule fois.
-    webhook_token: str
-
-
-class BitbucketConnected(BaseModel):
-    connection: GitConnection
-    # Secret de signature à saisir dans le webhook Bitbucket ; affiché une seule fois.
-    webhook_token: str
-
-
-GITLAB_VAULT_ENTRY = "git.gitlab"
-BITBUCKET_VAULT_ENTRY = "git.bitbucket"
-BITBUCKET_WEBHOOK_ENTRY = "git.bitbucket.webhook"
-VAULT_ENTRIES = {
-    "gitlab": (GITLAB_VAULT_ENTRY,),
-    "bitbucket": (BITBUCKET_VAULT_ENTRY, BITBUCKET_WEBHOOK_ENTRY),
-}
-
-
-def webhook_token_hash(token: str) -> bytes:
-    return hashlib.sha256(token.encode()).digest()
 
 
 async def list_connections(db: Database, tenant_id: UUID, user_id: UUID) -> list[GitConnection]:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            "select provider, account_login, base_url, created_at from app.git_connections "
-            "order by provider"
+            "select provider, account_login, created_at from app.git_connections order by provider"
         )
         return [GitConnection.model_validate(row) for row in await cur.fetchall()]
-
-
-async def connect_gitlab(
-    db: Database,
-    secrets: SecretStore,
-    tenant_id: UUID,
-    actor: Actor,
-    *,
-    base_url: str,
-    token: str,
-    gitlab: Callable[[str, str], GitLabClient] = GitLabClient,
-) -> GitLabConnected:
-    """Vérifie que le jeton est celui d'un compte robot de projet ou de groupe, le range au
-    coffre et émet le secret du webhook. Remplace une connexion GitLab existante."""
-    try:
-        base_url = check_base_url(base_url)
-        client = gitlab(base_url, token)
-        try:
-            account = await client.bot_account()
-        finally:
-            await client.close()
-    except GitLabError as exc:
-        raise InstallationRejectedError(str(exc)) from exc
-    webhook_token = tokens.token_urlsafe(32)
-    await secrets.put(tenant_id, actor, GITLAB_VAULT_ENTRY, token)
-    async with db.tenant(tenant_id, actor.id) as conn:
-        cur = await conn.execute(
-            """
-            insert into app.git_connections
-              (tenant_id, provider, account_login, base_url, secret_name, webhook_token_hash,
-               created_by)
-            values (app.current_tenant_id(), 'gitlab', %s, %s, %s, %s, %s)
-            on conflict (tenant_id, provider) do update
-              set account_login = excluded.account_login, base_url = excluded.base_url,
-                  secret_name = excluded.secret_name,
-                  webhook_token_hash = excluded.webhook_token_hash,
-                  created_by = excluded.created_by, created_at = now()
-            returning provider, account_login, base_url, created_at
-            """,
-            (account, base_url, GITLAB_VAULT_ENTRY, webhook_token_hash(webhook_token), actor.id),
-        )
-        connection = GitConnection.model_validate(await cur.fetchone())
-        await audit.record(
-            conn, actor, "git.connected", "git_connection", "gitlab",
-            {"account": account, "base_url": base_url},
-        )  # fmt: skip
-    return GitLabConnected(connection=connection, webhook_token=webhook_token)
-
-
-async def connect_bitbucket(
-    db: Database,
-    secrets: SecretStore,
-    tenant_id: UUID,
-    actor: Actor,
-    *,
-    workspace: str,
-    token: str,
-    bitbucket: Callable[[str], BitbucketClient] = BitbucketClient,
-) -> BitbucketConnected:
-    """Vérifie que le jeton d'accès ouvre un dépôt de l'espace de travail, le range au coffre
-    avec le secret de signature des webhooks, émis ici. Remplace une connexion existante."""
-    try:
-        client = bitbucket(token)
-        try:
-            account = await client.check_access(workspace)
-        finally:
-            await client.close()
-    except BitbucketError as exc:
-        raise InstallationRejectedError(str(exc)) from exc
-    webhook_token = tokens.token_urlsafe(32)
-    await secrets.put(tenant_id, actor, BITBUCKET_VAULT_ENTRY, token)
-    await secrets.put(tenant_id, actor, BITBUCKET_WEBHOOK_ENTRY, webhook_token)
-    async with db.tenant(tenant_id, actor.id) as conn:
-        cur = await conn.execute(
-            """
-            insert into app.git_connections
-              (tenant_id, provider, account_login, secret_name, created_by)
-            values (app.current_tenant_id(), 'bitbucket', %s, %s, %s)
-            on conflict (tenant_id, provider) do update
-              set account_login = excluded.account_login,
-                  secret_name = excluded.secret_name,
-                  created_by = excluded.created_by, created_at = now()
-            returning provider, account_login, base_url, created_at
-            """,
-            (account, BITBUCKET_VAULT_ENTRY, actor.id),
-        )
-        connection = GitConnection.model_validate(await cur.fetchone())
-        await audit.record(
-            conn, actor, "git.connected", "git_connection", "bitbucket", {"account": account}
-        )
-    return BitbucketConnected(connection=connection, webhook_token=webhook_token)
-
-
-async def disconnect_token_host(
-    db: Database, secrets: SecretStore, tenant_id: UUID, actor: Actor, provider: GitProvider
-) -> bool:
-    """Retire la connexion GitLab ou Bitbucket et son jeton du coffre."""
-    async with db.tenant(tenant_id, actor.id) as conn:
-        cur = await conn.execute("delete from app.git_connections where provider = %s", (provider,))
-        if cur.rowcount == 0:
-            return False
-        await audit.record(conn, actor, "git.disconnected", "git_connection", provider)
-    for entry in VAULT_ENTRIES[provider]:
-        await secrets.delete(tenant_id, actor, entry)
-    return True
-
-
-async def disconnect_gitlab(
-    db: Database, secrets: SecretStore, tenant_id: UUID, actor: Actor
-) -> bool:
-    return await disconnect_token_host(db, secrets, tenant_id, actor, "gitlab")
 
 
 async def installation_id(conn: Connection) -> int | None:

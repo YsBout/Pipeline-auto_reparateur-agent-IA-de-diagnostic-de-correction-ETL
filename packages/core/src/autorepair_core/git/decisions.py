@@ -1,5 +1,5 @@
 """Approbation et rejet depuis l'interface (F-23) : la décision passe par la Pull Request
-(GitHub) ou la Merge Request (GitLab) du correctif."""
+GitHub du correctif."""
 
 from uuid import UUID
 

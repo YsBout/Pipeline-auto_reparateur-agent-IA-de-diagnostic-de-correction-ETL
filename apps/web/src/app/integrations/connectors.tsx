@@ -6,7 +6,7 @@ import { useApp, useResource } from "@/components/app-context";
 import { button, Card, DataTable, ensureOk, Field, input, primary, td, th, thead, tr, useAction } from "@/components/forms";
 import { ActionError, ErrorBox } from "@/components/shell";
 import { Badge, CardSkeleton, type Tone } from "@/components/ui";
-import { API_URL, api, type Schemas, unwrap } from "@/lib/api/client";
+import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate } from "@/lib/i18n";
 
 // Connexion Git (F-06) : l'App GitHub s'installe chez GitHub, qui renvoie vers /git/github/callback.
@@ -33,184 +33,6 @@ export function GitHub({ tenantId }: { tenantId: string }) {
       >
         {t.connectGithub}
       </button>
-      {action.error !== null && <ActionError error={action.error} />}
-    </Card>
-  );
-}
-
-// Connexion GitLab (F-06) : jeton d'accès de projet ou de groupe (compte robot aux droits limités).
-export function GitLab({ tenantId }: { tenantId: string }) {
-  const { t, locale } = useApp();
-  const path = { tenant_id: tenantId };
-  const { data, error, reload } = useResource(
-    () => api.GET("/v1/tenants/{tenant_id}/git/connections", { params: { path } }).then(unwrap),
-    [tenantId],
-  );
-  const [baseUrl, setBaseUrl] = useState("https://gitlab.com");
-  const [token, setToken] = useState("");
-  const [webhookToken, setWebhookToken] = useState<string | null>(null);
-  const action = useAction();
-  const connection = data?.find((c) => c.provider === "gitlab");
-  return (
-    <Card title="GitLab">
-      <p className="text-sm text-muted">{t.gitlabHelp}</p>
-      {error && <ErrorBox message={error} onRetry={reload} />}
-      {connection && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span>
-            {t.gitlabConnected} <strong>{connection.account_login}</strong> · {connection.base_url} ·{" "}
-            {formatDate(locale, connection.created_at)}
-          </span>
-          <button
-            type="button"
-            className={button}
-            disabled={action.busy}
-            onClick={() =>
-              action.run(async () => {
-                ensureOk(await api.DELETE("/v1/tenants/{tenant_id}/git/gitlab", { params: { path } }));
-                setWebhookToken(null);
-                reload();
-              })
-            }
-          >
-            {t.remove}
-          </button>
-        </div>
-      )}
-      {webhookToken && (
-        <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
-          <p>{t.gitlabWebhookOnce}</p>
-          <p>
-            {t.gitlabWebhookUrl} : <code>{`${API_URL}/v1/webhooks/gitlab`}</code>
-          </p>
-          <p>
-            {t.gitlabWebhookSecret} : <code>{webhookToken}</code>
-          </p>
-        </div>
-      )}
-      <form
-        className="grid gap-3 md:grid-cols-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          action.run(async () => {
-            const connected = unwrap(
-              await api.PUT("/v1/tenants/{tenant_id}/git/gitlab", {
-                params: { path },
-                body: { base_url: baseUrl, token },
-              }),
-            );
-            setToken("");
-            setWebhookToken(connected.webhook_token);
-            reload();
-          });
-        }}
-      >
-        <Field label={t.gitlabUrl}>
-          <input className={`${input} w-full`} required value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-        </Field>
-        <Field label={t.gitlabToken}>
-          <input
-            className={`${input} w-full`}
-            type="password"
-            autoComplete="off"
-            required
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-          />
-        </Field>
-        <div className="flex items-end">
-          <button type="submit" className={primary} disabled={action.busy}>
-            {connection ? t.gitlabReplace : t.gitlabConnect}
-          </button>
-        </div>
-      </form>
-      {action.error !== null && <ActionError error={action.error} />}
-    </Card>
-  );
-}
-
-// Connexion Bitbucket Cloud (F-06) : jeton d'accès de dépôt, de projet ou d'espace de travail.
-export function Bitbucket({ tenantId }: { tenantId: string }) {
-  const { t, locale } = useApp();
-  const path = { tenant_id: tenantId };
-  const { data, error, reload } = useResource(
-    () => api.GET("/v1/tenants/{tenant_id}/git/connections", { params: { path } }).then(unwrap),
-    [tenantId],
-  );
-  const [workspace, setWorkspace] = useState("");
-  const [token, setToken] = useState("");
-  const [webhookToken, setWebhookToken] = useState<string | null>(null);
-  const action = useAction();
-  const connection = data?.find((c) => c.provider === "bitbucket");
-  return (
-    <Card title="Bitbucket">
-      <p className="text-sm text-muted">{t.bitbucketHelp}</p>
-      {error && <ErrorBox message={error} onRetry={reload} />}
-      {connection && (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span>
-            {t.gitlabConnected} <strong>{connection.account_login}</strong> · {formatDate(locale, connection.created_at)}
-          </span>
-          <button
-            type="button"
-            className={button}
-            disabled={action.busy}
-            onClick={() =>
-              action.run(async () => {
-                ensureOk(await api.DELETE("/v1/tenants/{tenant_id}/git/bitbucket", { params: { path } }));
-                setWebhookToken(null);
-                reload();
-              })
-            }
-          >
-            {t.remove}
-          </button>
-        </div>
-      )}
-      {webhookToken && (
-        <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
-          <p>{t.bitbucketWebhookOnce}</p>
-          <p>
-            {t.gitlabWebhookUrl} : <code>{`${API_URL}/v1/webhooks/bitbucket/${tenantId}`}</code>
-          </p>
-          <p>
-            {t.gitlabWebhookSecret} : <code>{webhookToken}</code>
-          </p>
-        </div>
-      )}
-      <form
-        className="grid gap-3 md:grid-cols-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          action.run(async () => {
-            const connected = unwrap(
-              await api.PUT("/v1/tenants/{tenant_id}/git/bitbucket", { params: { path }, body: { workspace, token } }),
-            );
-            setToken("");
-            setWebhookToken(connected.webhook_token);
-            reload();
-          });
-        }}
-      >
-        <Field label={t.bitbucketWorkspace}>
-          <input className={`${input} w-full`} required value={workspace} onChange={(e) => setWorkspace(e.target.value)} />
-        </Field>
-        <Field label={t.bitbucketToken}>
-          <input
-            className={`${input} w-full`}
-            type="password"
-            autoComplete="off"
-            required
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-          />
-        </Field>
-        <div className="flex items-end">
-          <button type="submit" className={primary} disabled={action.busy}>
-            {connection ? t.gitlabReplace : t.bitbucketConnect}
-          </button>
-        </div>
-      </form>
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
   );
@@ -345,25 +167,10 @@ export function Connectors({ tenantId }: { tenantId: string }) {
                   <td className={td}>{pipeline.name}</td>
                   <td className={td}>
                     <div className="flex gap-1">
-                      <select
-                        className={input}
-                        aria-label={t.gitProvider}
-                        defaultValue={pipeline.git_provider}
-                        disabled={action.busy}
-                        onChange={(e) =>
-                          updateRepository(pipeline.id, {
-                            git_provider: e.target.value as Schemas["PipelineUpdate"]["git_provider"],
-                          })
-                        }
-                      >
-                        <option value="github">{"GitHub"}</option>
-                        <option value="gitlab">{"GitLab"}</option>
-                        <option value="bitbucket">{"Bitbucket"}</option>
-                      </select>
                       <input
                         className={input}
                         aria-label={t.repository}
-                        placeholder="groupe/projet"
+                        placeholder="organisation/depot"
                         defaultValue={pipeline.repository ?? ""}
                         disabled={action.busy}
                         onBlur={(e) => {

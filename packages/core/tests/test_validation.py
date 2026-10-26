@@ -227,7 +227,7 @@ async def test_approve_from_interface_merges(
     tid, owner = created.tenant.id, created.owner.id
     fix = await fix_of(db, tid, owner, incident_id)
 
-    await decisions.approve(db, GitHosting(db, github, None), tid, owner, fix.id)
+    await decisions.approve(db, GitHosting(db, github), tid, owner, fix.id)
 
     assert fake.merges[0]["path"] == f"/repos/acme/shop/pulls/{fix.pr_number}/merge"
     assert fake.merges[0]["merge_method"] == "squash"
@@ -242,7 +242,7 @@ async def test_approve_from_interface_merges(
         ).fetchall()
     assert rows == [("web", owner)]
     with pytest.raises(FixNotSubmittedError):
-        await decisions.approve(db, GitHosting(db, github, None), tid, owner, fix.id)
+        await decisions.approve(db, GitHosting(db, github), tid, owner, fix.id)
 
 
 async def test_reject_from_interface_requires_comment(
@@ -253,12 +253,12 @@ async def test_reject_from_interface_requires_comment(
     fix = await fix_of(db, tid, owner, incident_id)
 
     with pytest.raises(ValidationError):
-        await decisions.reject(db, GitHosting(db, github, None), tid, owner, fix.id, "   ")
+        await decisions.reject(db, GitHosting(db, github), tid, owner, fix.id, "   ")
     assert fake.closed == []
 
     await decisions.reject(
         db,
-        GitHosting(db, github, None),
+        GitHosting(db, github),
         tid,
         owner,
         fix.id,
@@ -319,7 +319,7 @@ async def test_validation_queue_shows_what_a_validator_needs(
     ).total == 0
 
     # Une fois décidé, le correctif quitte la file.
-    await decisions.reject(db, GitHosting(db, github, None), tid, owner, fix.id, "Pas maintenant")
+    await decisions.reject(db, GitHosting(db, github), tid, owner, fix.id, "Pas maintenant")
     assert (await validation.pending_fixes(db, tid, owner, can_decide=True)).items == []
 
 
@@ -330,7 +330,7 @@ async def test_decision_from_the_email_link_is_recorded_as_email(
     tid, owner = created.tenant.id, created.owner.id
     fix = await fix_of(db, tid, owner, incident_id)
 
-    await decisions.approve(db, GitHosting(db, github, None), tid, owner, fix.id, channel="email")
+    await decisions.approve(db, GitHosting(db, github), tid, owner, fix.id, channel="email")
 
     with psycopg.connect(admin_url) as conn:
         row = conn.execute(
@@ -362,5 +362,5 @@ async def test_reminders_run_until_the_fix_is_decided(
         25,
     )
 
-    await decisions.approve(db, GitHosting(db, github, None), tid, owner, fix.id)
+    await decisions.approve(db, GitHosting(db, github), tid, owner, fix.id)
     assert not await validation.remind_pending(db, tid, incident_id, 2)

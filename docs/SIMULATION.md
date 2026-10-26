@@ -61,7 +61,7 @@ Si vous avez plusieurs tenants, ajoutez `--tenant <identifiant>` (Windows : `-Te
 
 Le correctif de la simulation vient du catalogue de règles : aucun modèle de langage n'est nécessaire. Pour voir aussi l'explication rédigée par un modèle, sans clé ni service externe, branchez Ollama ou LM Studio (section « Serveur de modèles local » d'[INSTALLATION.md](INSTALLATION.md)) et affectez le profil à la tâche « explication ».
 
-Sans hébergeur Git (GitHub ou GitLab), le parcours s'arrête au correctif **testé**. L'agent ne modifie jamais les fichiers locaux, et la soumission en Pull Request, qui alimente la **File de validation**, demande un dépôt hébergé : voir la section 6 ci-dessous.
+Sans dépôt GitHub, le parcours s'arrête au correctif **testé**. L'agent ne modifie jamais les fichiers locaux, et la soumission en Pull Request, qui alimente la **File de validation**, demande un dépôt hébergé : voir la section 6 ci-dessous.
 
 ## 4. Se connecter soi-même à la base locale
 
@@ -118,6 +118,11 @@ Avec une App GitHub, le correctif testé devient une vraie Pull Request sur un d
    ```
 
 ### 6.2 Créer l'App GitHub
+
+**En un clic (recommandé)** : `make github-app` (Windows : `scripts\autorepair.ps1 github-app`). Le navigateur s'ouvre sur GitHub, réglages préremplis ; cliquez sur **Create GitHub App**. Le script remplit `.env` lui-même : passez directement à la fin de la section 6.3 (redémarrer les services).
+
+**À la main**, si vous préférez :
+
 
 Sur GitHub : **Settings › Developer settings › GitHub Apps › New GitHub App**.
 

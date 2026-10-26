@@ -2238,338 +2238,6 @@
         }
       }
     },
-    "/v1/tenants/{tenant_id}/git/gitlab": {
-      "put": {
-        "tags": [
-          "dépôts Git"
-        ],
-        "summary": "Connect Gitlab",
-        "description": "Rattache GitLab par un jeton d'accès de projet ou de groupe (compte robot, droits\nlimités à ce projet ou ce groupe) ; un jeton personnel est refusé. Le secret du webhook\nn'est affiché qu'une fois : à saisir dans GitLab, événements « Merge request ».",
-        "operationId": "connect_gitlab_v1_tenants__tenant_id__git_gitlab_put",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "tenant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tenant Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GitLabConnect"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GitLabConnected"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "dépôts Git"
-        ],
-        "summary": "Disconnect Gitlab",
-        "operationId": "disconnect_gitlab_v1_tenants__tenant_id__git_gitlab_delete",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "tenant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tenant Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/webhooks/gitlab": {
-      "post": {
-        "tags": [
-          "dépôts Git"
-        ],
-        "summary": "Gitlab Webhook",
-        "description": "Webhook GitLab : fusion ou fermeture d'une Merge Request de l'agent. Authentifié par le\nsecret propre au tenant, émis à la connexion.",
-        "operationId": "gitlab_webhook_v1_webhooks_gitlab_post",
-        "parameters": [
-          {
-            "name": "x-gitlab-event",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Gitlab-Event"
-            }
-          },
-          {
-            "name": "x-gitlab-token",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Gitlab-Token"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Gitlab Webhook V1 Webhooks Gitlab Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/tenants/{tenant_id}/git/bitbucket": {
-      "put": {
-        "tags": [
-          "dépôts Git"
-        ],
-        "summary": "Connect Bitbucket",
-        "description": "Rattache Bitbucket Cloud par un jeton d'accès de dépôt, de projet ou d'espace de travail\n(compte robot aux droits limités). Le secret de signature du webhook n'est affiché qu'une\nfois : à saisir dans Bitbucket avec l'adresse du tenant, événements « Merged » et\n« Declined ».",
-        "operationId": "connect_bitbucket_v1_tenants__tenant_id__git_bitbucket_put",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "tenant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tenant Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BitbucketConnect"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BitbucketConnected"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "dépôts Git"
-        ],
-        "summary": "Disconnect Bitbucket",
-        "operationId": "disconnect_bitbucket_v1_tenants__tenant_id__git_bitbucket_delete",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "tenant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tenant Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/webhooks/bitbucket/{tenant_id}": {
-      "post": {
-        "tags": [
-          "dépôts Git"
-        ],
-        "summary": "Bitbucket Webhook",
-        "description": "Webhook Bitbucket : fusion ou refus d'une Pull Request de l'agent. L'adresse désigne le\ntenant ; le corps doit être signé avec son secret, émis à la connexion.",
-        "operationId": "bitbucket_webhook_v1_webhooks_bitbucket__tenant_id__post",
-        "parameters": [
-          {
-            "name": "tenant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Tenant Id"
-            }
-          },
-          {
-            "name": "x-event-key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Event-Key"
-            }
-          },
-          {
-            "name": "x-hub-signature",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Hub-Signature"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Bitbucket Webhook V1 Webhooks Bitbucket  Tenant Id  Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/webhooks/github": {
       "post": {
         "tags": [
@@ -5795,45 +5463,6 @@
         ],
         "title": "BenchSummary"
       },
-      "BitbucketConnect": {
-        "properties": {
-          "workspace": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Workspace"
-          },
-          "token": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 10,
-            "title": "Token"
-          }
-        },
-        "type": "object",
-        "required": [
-          "workspace",
-          "token"
-        ],
-        "title": "BitbucketConnect"
-      },
-      "BitbucketConnected": {
-        "properties": {
-          "connection": {
-            "$ref": "#/components/schemas/GitConnection"
-          },
-          "webhook_token": {
-            "type": "string",
-            "title": "Webhook Token"
-          }
-        },
-        "type": "object",
-        "required": [
-          "connection",
-          "webhook_token"
-        ],
-        "title": "BitbucketConnected"
-      },
       "Category": {
         "type": "string",
         "enum": [
@@ -7162,27 +6791,12 @@
         "properties": {
           "provider": {
             "type": "string",
-            "enum": [
-              "github",
-              "gitlab",
-              "bitbucket"
-            ],
+            "const": "github",
             "title": "Provider"
           },
           "account_login": {
             "type": "string",
             "title": "Account Login"
-          },
-          "base_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Base Url"
           },
           "created_at": {
             "type": "string",
@@ -7194,7 +6808,6 @@
         "required": [
           "provider",
           "account_login",
-          "base_url",
           "created_at"
         ],
         "title": "GitConnection"
@@ -7226,45 +6839,6 @@
           "state"
         ],
         "title": "GitHubCallback"
-      },
-      "GitLabConnect": {
-        "properties": {
-          "base_url": {
-            "type": "string",
-            "maxLength": 300,
-            "minLength": 9,
-            "title": "Base Url",
-            "default": "https://gitlab.com"
-          },
-          "token": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 10,
-            "title": "Token"
-          }
-        },
-        "type": "object",
-        "required": [
-          "token"
-        ],
-        "title": "GitLabConnect"
-      },
-      "GitLabConnected": {
-        "properties": {
-          "connection": {
-            "$ref": "#/components/schemas/GitConnection"
-          },
-          "webhook_token": {
-            "type": "string",
-            "title": "Webhook Token"
-          }
-        },
-        "type": "object",
-        "required": [
-          "connection",
-          "webhook_token"
-        ],
-        "title": "GitLabConnected"
       },
       "HTTPValidationError": {
         "properties": {
@@ -8177,11 +7751,7 @@
           },
           "git_provider": {
             "type": "string",
-            "enum": [
-              "github",
-              "gitlab",
-              "bitbucket"
-            ],
+            "const": "github",
             "title": "Git Provider",
             "default": "github"
           },
@@ -8384,11 +7954,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "github",
-                  "gitlab",
-                  "bitbucket"
-                ]
+                "const": "github"
               },
               {
                 "type": "null"

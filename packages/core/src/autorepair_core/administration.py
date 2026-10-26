@@ -207,7 +207,7 @@ EXPORTED: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("data_contracts", ()),
     ("lineage_edges", ()),
     ("bench_runs", ()),
-    ("git_connections", ("webhook_token_hash",)),
+    ("git_connections", ()),
     ("tenant_policies", ()),
     ("llm_profiles", ()),
     ("llm_assignments", ()),

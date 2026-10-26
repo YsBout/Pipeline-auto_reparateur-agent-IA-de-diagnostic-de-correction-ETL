@@ -59,7 +59,7 @@ async def test_demo_keeps_a_hosted_repository(db: Database, admin_url: str, tmp_
     # Essai GitHub : le pipeline de démonstration pointe vers un vrai dépôt.
     await pipelines.update_pipeline(
         db, tid, Actor(type="user", id=owner), first.pipeline_id,
-        repository="acme/shop", git_provider="github",
+        repository="acme/shop",
     )  # fmt: skip
     await demo.run_demo(db, store, tid, owner, admin_url=admin_url, workspaces=tmp_path)
 

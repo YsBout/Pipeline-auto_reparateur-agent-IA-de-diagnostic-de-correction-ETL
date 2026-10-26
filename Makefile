@@ -7,7 +7,7 @@ API_PORT ?= 8000
 WORKER_PORT ?= 8001
 
 .PHONY: help setup dev dev-api dev-worker dev-inngest dev-web db-start db-stop db-migrate db-reset \
-	gen-api lint format typecheck test check bench bench-baseline simulate
+	gen-api lint format typecheck test check bench bench-baseline simulate github-app
 
 help: ## Affiche cette aide
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -69,6 +69,9 @@ check: lint typecheck test ## Tous les contrôles, comme la CI
 
 simulate: ## Simulation locale d'une panne réparée par l'agent (EMAIL=vous@exemple.fr)
 	uv run python scripts/simulate.py --email $(EMAIL)
+
+github-app: ## Crée l'App GitHub en un clic et remplit .env (ORG=organisation, facultatif)
+	uv run python scripts/github_app.py $(if $(ORG),--org $(ORG))
 
 bench: ## Banc d'injection de pannes, comparé à la référence
 	uv run autorepair-bench --baseline bench/baseline.json

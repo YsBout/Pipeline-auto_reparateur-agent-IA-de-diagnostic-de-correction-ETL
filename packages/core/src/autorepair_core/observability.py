@@ -14,7 +14,7 @@ import sentry_sdk
 from autorepair_core.config import Settings
 from autorepair_core.privacy.masking import Masker
 
-_DROPPED_HEADERS = {"authorization", "cookie", "x-api-key", "x-hub-signature-256", "x-gitlab-token"}
+_DROPPED_HEADERS = {"authorization", "cookie", "x-api-key", "x-hub-signature-256"}
 
 
 def _mask(value: Any) -> Any:

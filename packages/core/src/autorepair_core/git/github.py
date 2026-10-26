@@ -257,7 +257,7 @@ def read_tarball(content: bytes) -> dict[str, str]:
                 break
             if not member.isfile() or member.size > MAX_FILE_BYTES:
                 continue
-            # Le premier segment est le dossier racine ajouté par GitHub ou GitLab.
+            # Le premier segment est le dossier racine ajouté par GitHub.
             parts = member.name.split("/")[1:]
             if not parts or any(p in {"", ".", ".."} or p.startswith(".") for p in parts):
                 continue

@@ -13,7 +13,7 @@ from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
 Orchestrator = Literal["airflow", "prefect", "dagster", "dbt", "webhook"]
-GitProvider = Literal["github", "gitlab", "bitbucket"]
+GitProvider = Literal["github"]
 
 
 class AutonomyLevel(IntEnum):
@@ -50,8 +50,7 @@ class Pipeline(BaseModel):
     orchestrator: Orchestrator
     external_id: str
     repository: str | None
-    # Hébergeur du dépôt (F-06) : chemin `owner/repo` sur GitHub, `groupe/projet` sur GitLab,
-    # `espace/dépôt` sur Bitbucket.
+    # Hébergeur du dépôt (F-06) : GitHub, chemin `owner/repo`.
     git_provider: GitProvider = "github"
     autonomy_level: AutonomyLevel
     agent_paused: bool

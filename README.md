@@ -37,7 +37,7 @@ Sous Windows : double-cliquer sur `install.cmd`, puis `dev.cmd` (ou `scripts\aut
 
 Pour voir l'agent réparer une panne réelle en local (base PostgreSQL locale, dépôt dbt, sandbox) : bouton **« Lancer une démo »** du tableau de bord, ou `make simulate EMAIL=vous@exemple.fr` ; voir [docs/SIMULATION.md](./docs/SIMULATION.md).
 
-Le guide complet est dans [docs/INSTALLATION.md](./docs/INSTALLATION.md) : étapes manuelles, premier parcours, intégrations (GitHub, GitLab, LLM, e-mail, E2B, S3), préproduction et dépannage.
+Le guide complet est dans [docs/INSTALLATION.md](./docs/INSTALLATION.md) : étapes manuelles, premier parcours, intégrations (GitHub, LLM, e-mail, E2B, S3), préproduction et dépannage.
 
 ## Lancer les services
 

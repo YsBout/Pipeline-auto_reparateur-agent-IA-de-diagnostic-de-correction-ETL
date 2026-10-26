@@ -31,10 +31,8 @@ from autorepair_api.routes import (
 from autorepair_core import Environment, Settings, get_settings
 from autorepair_core.db import Database
 from autorepair_core.events import EventPublisher, InngestPublisher, make_inngest_client
-from autorepair_core.git.bitbucket import BitbucketClient
 from autorepair_core.git.github import GitHubApp, github_app_from_settings
-from autorepair_core.git.gitlab import GitLabClient
-from autorepair_core.git.hosting import BitbucketFactory, GitHosting, GitLabFactory
+from autorepair_core.git.hosting import GitHosting
 from autorepair_core.llm.gateway import LiteLLMClient, LLMClient
 from autorepair_core.logging import configure_logging
 from autorepair_core.notifications.senders import HttpSender, Sender
@@ -56,8 +54,6 @@ def create_app(
     github: GitHubApp | None = None,
     llm_client: LLMClient | None = None,
     sender: Sender | None = None,
-    gitlab: GitLabFactory = GitLabClient,
-    bitbucket: BitbucketFactory = BitbucketClient,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
@@ -81,10 +77,8 @@ def create_app(
             app.state.secrets = SecretStore(db, key_provider_from_settings(settings))
         except RuntimeError:
             app.state.secrets = None  # coffre non configuré : routes LLM indisponibles
-        app.state.gitlab = gitlab
-        app.state.bitbucket = bitbucket
-        # Hébergeurs Git des tenants : GitHub (application), GitLab et Bitbucket (jeton au coffre).
-        app.state.hosting = GitHosting(db, app.state.github, app.state.secrets, gitlab, bitbucket)
+        # Hébergement Git des tenants : l'application GitHub.
+        app.state.hosting = GitHosting(db, app.state.github)
         try:
             yield
         finally:

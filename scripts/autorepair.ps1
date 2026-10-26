@@ -12,6 +12,8 @@
   scripts\autorepair.ps1 simulate -Email vous@exemple.fr [-Tenant slug]
                                              simulation locale d'une panne (docs\SIMULATION.md)
   scripts\autorepair.ps1 db-migrate         applique les migrations en attente (sans rien effacer)
+  scripts\autorepair.ps1 github-app [-Org mon-organisation]
+                                             crée l'App GitHub en un clic et remplit .env
   scripts\autorepair.ps1 test | lint | gen-api | bench | db-start | db-stop | db-reset
 
   Les prérequis absents (uv, Node.js 22, pnpm, Git, Docker Desktop) sont installés par winget ;
@@ -23,7 +25,7 @@
 param(
   [Parameter(Position = 0)]
   [ValidateSet("install", "dev", "check", "test", "lint", "typecheck", "format", "gen-api",
-    "bench", "simulate", "db-start", "db-stop", "db-migrate", "db-reset", "help")]
+    "bench", "simulate", "github-app", "db-start", "db-stop", "db-migrate", "db-reset", "help")]
   [string]$Command = "install",
   [switch]$InstallPrereqs,  # accepté pour compatibilité : l'installation est désormais le défaut
   [switch]$NoInstall,
@@ -32,6 +34,7 @@ param(
   # Simulation locale : adresse de connexion à l'interface, et tenant s'il y en a plusieurs.
   [string]$Email,
   [string]$Tenant,
+  [string]$Org,
   [Parameter(ValueFromRemainingArguments = $true)]
   [string[]]$Rest = @()
 )
@@ -399,6 +402,11 @@ switch ($Command) {
     $simulation = @("run", "python", "scripts/simulate.py", "--email", $Email)
     if ($Tenant) { $simulation += @("--tenant", $Tenant) }
     Run "uv" $simulation
+  }
+  "github-app" {
+    $creation = @("run", "python", "scripts/github_app.py")
+    if ($Org) { $creation += @("--org", $Org) }
+    Run "uv" $creation
   }
   "bench" { Run "uv" @("run", "autorepair-bench", "--baseline", "bench/baseline.json") }
   "db-start" { Start-Supabase }

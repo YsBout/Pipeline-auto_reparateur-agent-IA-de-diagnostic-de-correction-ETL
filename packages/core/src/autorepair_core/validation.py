@@ -20,7 +20,7 @@ from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
 Decision = Literal["approved", "rejected"]
-Channel = Literal["web", "github", "gitlab", "bitbucket", "email"]
+Channel = Literal["web", "github", "email"]
 ApprovalOutcome = Literal["approved", "awaiting_second_approval"]
 _RISK_RANK = {"low": 0, "medium": 1, "high": 2}
 

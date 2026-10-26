@@ -1,7 +1,6 @@
-"""Connexion des hébergeurs Git à un tenant (F-06) : application GitHub, jetons GitLab et
-Bitbucket ; décisions prises dans l'interface et webhooks des hébergeurs."""
+"""Connexion de GitHub à un tenant (F-06) par son application ; décisions prises dans
+l'interface et webhook de l'application."""
 
-import json
 import logging
 from typing import Annotated, Literal
 from uuid import UUID
@@ -9,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
-from autorepair_api.deps import DbDep, IdentityDep, RecentIdentityDep, require
+from autorepair_api.deps import DbDep, IdentityDep, require
 from autorepair_core import Settings
 from autorepair_core.events import FIX_APPLIED, EventPublisher
 from autorepair_core.git import connections, decisions, webhooks
@@ -18,7 +17,7 @@ from autorepair_core.git.github import GitHubApp
 from autorepair_core.git.hosting import GitHosting
 from autorepair_core.secrets import SecretStore
 from autorepair_core.tenancy import service
-from autorepair_core.tenancy.models import Actor, TenantMembership
+from autorepair_core.tenancy.models import TenantMembership
 from autorepair_core.tenancy.permissions import Permission
 from autorepair_core.validation import (
     AlreadyApprovedError,
@@ -50,16 +49,6 @@ class GitHubCallback(BaseModel):
 
 class GitConnected(BaseModel):
     tenant_id: UUID
-
-
-class GitLabConnect(BaseModel):
-    base_url: str = Field(default="https://gitlab.com", min_length=9, max_length=300)
-    token: str = Field(min_length=10, max_length=500)
-
-
-class BitbucketConnect(BaseModel):
-    workspace: str = Field(min_length=1, max_length=100)
-    token: str = Field(min_length=10, max_length=2000)
 
 
 class Rejection(BaseModel):
@@ -137,120 +126,6 @@ async def list_git_connections(
     tenant_id: UUID, membership: ManageConnectors, identity: IdentityDep, db: DbDep
 ) -> list[connections.GitConnection]:
     return await connections.list_connections(db, tenant_id, identity.user_id)
-
-
-@router.put("/tenants/{tenant_id}/git/gitlab")
-async def connect_gitlab(
-    tenant_id: UUID,
-    body: GitLabConnect,
-    membership: ManageConnectors,
-    identity: RecentIdentityDep,
-    db: DbDep,
-    request: Request,
-) -> connections.GitLabConnected:
-    """Rattache GitLab par un jeton d'accès de projet ou de groupe (compte robot, droits
-    limités à ce projet ou ce groupe) ; un jeton personnel est refusé. Le secret du webhook
-    n'est affiché qu'une fois : à saisir dans GitLab, événements « Merge request »."""
-    try:
-        return await connections.connect_gitlab(
-            db, _vault(request), tenant_id, Actor(type="user", id=identity.user_id),
-            base_url=body.base_url, token=body.token, gitlab=request.app.state.gitlab,
-        )  # fmt: skip
-    except InstallationRejectedError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-
-
-@router.delete("/tenants/{tenant_id}/git/gitlab", status_code=status.HTTP_204_NO_CONTENT)
-async def disconnect_gitlab(
-    tenant_id: UUID,
-    membership: ManageConnectors,
-    identity: RecentIdentityDep,
-    db: DbDep,
-    request: Request,
-) -> Response:
-    actor = Actor(type="user", id=identity.user_id)
-    if not await connections.disconnect_gitlab(db, _vault(request), tenant_id, actor):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "GitLab non connecté")
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post("/webhooks/gitlab", status_code=status.HTTP_202_ACCEPTED)
-async def gitlab_webhook(
-    request: Request,
-    db: DbDep,
-    x_gitlab_event: Annotated[str, Header()],
-    x_gitlab_token: Annotated[str | None, Header()] = None,
-) -> dict[str, str]:
-    """Webhook GitLab : fusion ou fermeture d'une Merge Request de l'agent. Authentifié par le
-    secret propre au tenant, émis à la connexion."""
-    tenant_id = await webhooks.gitlab_tenant(db, x_gitlab_token)
-    if tenant_id is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "secret de webhook invalide")
-    result, approved = await webhooks.handle_gitlab(
-        db, tenant_id, x_gitlab_event, await request.json()
-    )
-    if approved is not None:
-        await _announce_applied(request, tenant_id, approved)
-    return {"result": result}
-
-
-@router.put("/tenants/{tenant_id}/git/bitbucket")
-async def connect_bitbucket(
-    tenant_id: UUID,
-    body: BitbucketConnect,
-    membership: ManageConnectors,
-    identity: RecentIdentityDep,
-    db: DbDep,
-    request: Request,
-) -> connections.BitbucketConnected:
-    """Rattache Bitbucket Cloud par un jeton d'accès de dépôt, de projet ou d'espace de travail
-    (compte robot aux droits limités). Le secret de signature du webhook n'est affiché qu'une
-    fois : à saisir dans Bitbucket avec l'adresse du tenant, événements « Merged » et
-    « Declined »."""
-    try:
-        return await connections.connect_bitbucket(
-            db, _vault(request), tenant_id, Actor(type="user", id=identity.user_id),
-            workspace=body.workspace, token=body.token, bitbucket=request.app.state.bitbucket,
-        )  # fmt: skip
-    except InstallationRejectedError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-
-
-@router.delete("/tenants/{tenant_id}/git/bitbucket", status_code=status.HTTP_204_NO_CONTENT)
-async def disconnect_bitbucket(
-    tenant_id: UUID,
-    membership: ManageConnectors,
-    identity: RecentIdentityDep,
-    db: DbDep,
-    request: Request,
-) -> Response:
-    actor = Actor(type="user", id=identity.user_id)
-    if not await connections.disconnect_token_host(
-        db, _vault(request), tenant_id, actor, "bitbucket"
-    ):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bitbucket non connecté")
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.post("/webhooks/bitbucket/{tenant_id}", status_code=status.HTTP_202_ACCEPTED)
-async def bitbucket_webhook(
-    tenant_id: UUID,
-    request: Request,
-    db: DbDep,
-    x_event_key: Annotated[str, Header()],
-    x_hub_signature: Annotated[str | None, Header()] = None,
-) -> dict[str, str]:
-    """Webhook Bitbucket : fusion ou refus d'une Pull Request de l'agent. L'adresse désigne le
-    tenant ; le corps doit être signé avec son secret, émis à la connexion."""
-    body = await request.body()
-    if request.app.state.secrets is None or not await webhooks.bitbucket_signed(
-        db, request.app.state.secrets, tenant_id, body, x_hub_signature
-    ):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "signature de webhook invalide")
-    result, approved = await webhooks.handle_bitbucket(db, tenant_id, x_event_key, json.loads(body))
-    if approved is not None:
-        await _announce_applied(request, tenant_id, approved)
-    return {"result": result}
 
 
 @router.post("/webhooks/github", status_code=status.HTTP_202_ACCEPTED)

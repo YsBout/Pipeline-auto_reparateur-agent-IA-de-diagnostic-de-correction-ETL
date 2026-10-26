@@ -119,10 +119,11 @@ async def prepare_tenant(
     existing = await pipelines.list_pipelines(db, tenant_id, user_id)
     found = [p for p in existing if p.external_id == PIPELINE]
     if found:
-        # Pipeline relié à un dépôt hébergé (essai GitHub ou GitLab) : on garde ce dépôt.
+        # Pipeline déjà relié à un dépôt (le dossier local, ou un dépôt GitHub pour l'essai de
+        # l'App) : on le garde.
         pipeline = await pipelines.update_pipeline(
             db, tenant_id, actor, found[0].id,
-            repository=None if found[0].git_provider else REPOSITORY,
+            repository=None if found[0].repository else REPOSITORY,
             autonomy_level=pipelines.AutonomyLevel.SUGGESTION,
         )  # fmt: skip
     else:

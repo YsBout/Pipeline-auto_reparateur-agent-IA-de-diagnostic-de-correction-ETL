@@ -150,23 +150,16 @@ Toutes sont facultatives en développement. Les secrets des clients (jetons, cl�
 
 ### GitHub (application installée)
 
-1. Créer une App GitHub avec les permissions **Contents** et **Pull requests** en écriture. Cocher *Request user authorization (OAuth) during installation*. URL de retour : `{APP_URL}/git/github/callback`.
-2. Abonner l'App aux événements **Pull request** et **Installation**, avec l'URL `{API}/v1/webhooks/github` et un secret.
-3. Renseigner dans `.env` : `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` et `GITHUB_WEBHOOK_SECRET`.
-4. Dans **Intégrations › Dépôts Git**, cliquer sur « Connecter GitHub » et installer l'App sur le seul dépôt du pipeline.
+GitHub est le seul hébergeur Git pris en charge. L'App se crée en un clic :
 
-### GitLab (jeton de projet ou de groupe)
+```bash
+make github-app                          # Windows : scripts\autorepair.ps1 github-app
+make github-app ORG=mon-organisation     # pour une organisation (Windows : -Org mon-organisation)
+```
 
-1. Dans GitLab, créer un jeton d'accès **de projet ou de groupe** : rôle Developer, portée `api`. Un jeton personnel est refusé.
-2. Dans **Intégrations › Dépôts Git**, carte GitLab, saisir l'adresse (gitlab.com ou instance https) et le jeton.
-3. Ajouter au projet ou au groupe le webhook affiché une seule fois : URL `{API}/v1/webhooks/gitlab`, secret fourni, événements **Merge request**.
+Le navigateur s'ouvre sur GitHub avec tous les réglages préremplis : permissions **Contents** et **Pull requests** en écriture, autorisation OAuth à l'installation, URL de retour `{APP_URL}/git/github/callback`. Cliquez sur **Create GitHub App** : le script écrit dans `.env` l'identifiant, le nom court, la clé privée, les identifiants OAuth et le secret du webhook. Redémarrez les services, puis, dans **Intégrations › Dépôts Git**, cliquez sur « Connecter GitHub » et installez l'App sur le seul dépôt du pipeline.
 
-### Bitbucket Cloud (jeton d'accès)
-
-1. Dans Bitbucket, créer un jeton d'accès **de dépôt, de projet ou d'espace de travail** (*Repository settings › Access tokens*), avec les droits **Repositories : Write** et **Pull requests : Write**. Son compte robot n'a de droits que sur ce périmètre. Un mot de passe d'application, lié à un compte humain, n'est pas accepté.
-2. Dans **Intégrations › Dépôts Git**, carte Bitbucket, saisir l'espace de travail (la première partie de `bitbucket.org/<espace>/<dépôt>`) et le jeton.
-3. Ajouter au dépôt le webhook affiché une seule fois (*Repository settings › Webhooks*) : URL `{API}/v1/webhooks/bitbucket/{tenant}`, le secret fourni, événements **Pull request › Merged** et **Declined**. Bitbucket signe chaque envoi avec ce secret.
-4. Dans **Intégrations › Orchestrateurs et sources**, choisir l'hébergeur **Bitbucket** et saisir le dépôt `espace/dépôt` du pipeline.
+Le webhook (fusion ou fermeture faites directement sur GitHub) est inactif par défaut, car GitHub doit pouvoir joindre l'API. Avec une adresse publique : `uv run python scripts/github_app.py --webhook-url {API}/v1/webhooks/github`. Création à la main, si besoin : [SIMULATION.md](SIMULATION.md), section 6.2.
 
 ### Orchestrateur et sources
 
@@ -250,7 +243,7 @@ Puis `SANDBOX_PROVIDER=e2b`, `E2B_API_KEY` et `E2B_TEMPLATE=autorepair-sandbox`.
 3. **Inngest** : `INNGEST_DEV=false`, avec `INNGEST_EVENT_KEY` et `INNGEST_SIGNING_KEY` d'Inngest Cloud. Enregistrer l'URL `{worker}/api/inngest` dans Inngest.
 4. **Services** : déployer l'API (`uvicorn autorepair_api.main:app`) et le worker (`uvicorn autorepair_worker.main:app`) derrière HTTPS. Déployer l'interface, par exemple sur Vercel, avec les trois variables `NEXT_PUBLIC_*`.
 5. **Supabase Auth** : URL du site = `APP_URL`, et URL de redirection `{APP_URL}/auth/callback`.
-6. **Hébergeurs Git** : URL de webhook définitives (`{API}/v1/webhooks/github`, `{API}/v1/webhooks/gitlab`).
+6. **GitHub** : créer l'App de préproduction avec `scripts/github_app.py --app-url {APP_URL} --webhook-url {API}/v1/webhooks/github`.
 
 ### Clé maître des secrets : AWS KMS
 

@@ -28,7 +28,7 @@ Une plateforme SaaS multi-clients qui **détecte** la panne d'un pipeline ETL, *
 | Pannes | Schéma (renommage, ajout, suppression, type), format date/nombre, nulls/aberrantes, doublons, encodage, contrainte | Infrastructure (cluster, réseau, quotas) |
 | Pipelines | Batch Python, SQL, dbt, versionnés dans Git | Streaming (Kafka, Flink) |
 | Orchestrateurs | Airflow, Prefect, Dagster, dbt Cloud/Core, webhook générique | Pilotage complet de l'orchestrateur |
-| Validation | Web, PR GitHub/GitLab, Slack, Teams, e-mail | Application sans trace d'audit |
+| Validation | Web, PR GitHub, Slack, Teams, e-mail | Application sans trace d'audit |
 
 **MVP réel (premier client payant) :** Airflow + webhook générique, GitHub, PostgreSQL et fichiers en lecture seule, validation web + e-mail, niveaux d'autonomie 0 et 1.
 

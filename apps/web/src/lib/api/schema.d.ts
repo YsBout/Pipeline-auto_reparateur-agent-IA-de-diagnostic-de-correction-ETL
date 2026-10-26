@@ -679,95 +679,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/tenants/{tenant_id}/git/gitlab": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Connect Gitlab
-         * @description Rattache GitLab par un jeton d'accès de projet ou de groupe (compte robot, droits
-         *     limités à ce projet ou ce groupe) ; un jeton personnel est refusé. Le secret du webhook
-         *     n'est affiché qu'une fois : à saisir dans GitLab, événements « Merge request ».
-         */
-        put: operations["connect_gitlab_v1_tenants__tenant_id__git_gitlab_put"];
-        post?: never;
-        /** Disconnect Gitlab */
-        delete: operations["disconnect_gitlab_v1_tenants__tenant_id__git_gitlab_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/webhooks/gitlab": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Gitlab Webhook
-         * @description Webhook GitLab : fusion ou fermeture d'une Merge Request de l'agent. Authentifié par le
-         *     secret propre au tenant, émis à la connexion.
-         */
-        post: operations["gitlab_webhook_v1_webhooks_gitlab_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/tenants/{tenant_id}/git/bitbucket": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Connect Bitbucket
-         * @description Rattache Bitbucket Cloud par un jeton d'accès de dépôt, de projet ou d'espace de travail
-         *     (compte robot aux droits limités). Le secret de signature du webhook n'est affiché qu'une
-         *     fois : à saisir dans Bitbucket avec l'adresse du tenant, événements « Merged » et
-         *     « Declined ».
-         */
-        put: operations["connect_bitbucket_v1_tenants__tenant_id__git_bitbucket_put"];
-        post?: never;
-        /** Disconnect Bitbucket */
-        delete: operations["disconnect_bitbucket_v1_tenants__tenant_id__git_bitbucket_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/webhooks/bitbucket/{tenant_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Bitbucket Webhook
-         * @description Webhook Bitbucket : fusion ou refus d'une Pull Request de l'agent. L'adresse désigne le
-         *     tenant ; le corps doit être signé avec son secret, émis à la connexion.
-         */
-        post: operations["bitbucket_webhook_v1_webhooks_bitbucket__tenant_id__post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/webhooks/github": {
         parameters: {
             query?: never;
@@ -1717,19 +1628,6 @@ export interface components {
             /** Skipped */
             skipped: string[];
         };
-        /** BitbucketConnect */
-        BitbucketConnect: {
-            /** Workspace */
-            workspace: string;
-            /** Token */
-            token: string;
-        };
-        /** BitbucketConnected */
-        BitbucketConnected: {
-            connection: components["schemas"]["GitConnection"];
-            /** Webhook Token */
-            webhook_token: string;
-        };
         /**
          * Category
          * @enum {string}
@@ -2241,13 +2139,11 @@ export interface components {
         GitConnection: {
             /**
              * Provider
-             * @enum {string}
+             * @constant
              */
-            provider: "github" | "gitlab" | "bitbucket";
+            provider: "github";
             /** Account Login */
             account_login: string;
-            /** Base Url */
-            base_url: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2262,22 +2158,6 @@ export interface components {
             code: string;
             /** State */
             state: string;
-        };
-        /** GitLabConnect */
-        GitLabConnect: {
-            /**
-             * Base Url
-             * @default https://gitlab.com
-             */
-            base_url: string;
-            /** Token */
-            token: string;
-        };
-        /** GitLabConnected */
-        GitLabConnected: {
-            connection: components["schemas"]["GitConnection"];
-            /** Webhook Token */
-            webhook_token: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2622,9 +2502,9 @@ export interface components {
             /**
              * Git Provider
              * @default github
-             * @enum {string}
+             * @constant
              */
-            git_provider: "github" | "gitlab" | "bitbucket";
+            git_provider: "github";
             autonomy_level: components["schemas"]["AutonomyLevel"];
             /** Agent Paused */
             agent_paused: boolean;
@@ -2687,7 +2567,7 @@ export interface components {
             /** Repository */
             repository?: string | null;
             /** Git Provider */
-            git_provider?: ("github" | "gitlab" | "bitbucket") | null;
+            git_provider?: "github" | null;
             autonomy_level?: components["schemas"]["AutonomyLevel"] | null;
             /** Agent Paused */
             agent_paused?: boolean | null;
@@ -4528,204 +4408,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitConnection"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    connect_gitlab_v1_tenants__tenant_id__git_gitlab_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tenant_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GitLabConnect"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GitLabConnected"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    disconnect_gitlab_v1_tenants__tenant_id__git_gitlab_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tenant_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    gitlab_webhook_v1_webhooks_gitlab_post: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-gitlab-event": string;
-                "x-gitlab-token"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    connect_bitbucket_v1_tenants__tenant_id__git_bitbucket_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tenant_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BitbucketConnect"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BitbucketConnected"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    disconnect_bitbucket_v1_tenants__tenant_id__git_bitbucket_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                tenant_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    bitbucket_webhook_v1_webhooks_bitbucket__tenant_id__post: {
-        parameters: {
-            query?: never;
-            header: {
-                "x-event-key": string;
-                "x-hub-signature"?: string | null;
-            };
-            path: {
-                tenant_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
                 };
             };
             /** @description Validation Error */

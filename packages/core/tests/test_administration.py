@@ -109,7 +109,7 @@ async def test_samples_kept_when_the_policy_asks(
     )
     [fix] = await list_fixes(db, tid, owner, incident_id)
 
-    await decisions.reject(db, GitHosting(db, github, None), tid, owner, fix.id, "Pas maintenant")
+    await decisions.reject(db, GitHosting(db, github), tid, owner, fix.id, "Pas maintenant")
 
     [(count,)] = admin_sql(
         admin_url,

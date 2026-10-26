@@ -62,7 +62,7 @@ async def test_high_risk_fix_needs_two_distinct_validators(
 ) -> None:
     tid, owner, fix = await high_risk_fix(db, github)
     second = await validator(db, tid, owner)
-    hosting = GitHosting(db, github, None)
+    hosting = GitHosting(db, github)
 
     assert await decisions.approve(db, hosting, tid, owner, fix.id) == "awaiting_second_approval"
     assert fake.merges == []
@@ -88,7 +88,7 @@ async def test_a_rejection_needs_no_second_validator(
     db: Database, github: GitHubApp, fake: FakeGitHub
 ) -> None:
     tid, owner, fix = await high_risk_fix(db, github)
-    await decisions.reject(db, GitHosting(db, github, None), tid, owner, fix.id, "Pas ainsi")
+    await decisions.reject(db, GitHosting(db, github), tid, owner, fix.id, "Pas ainsi")
     assert fake.closed and (await list_fixes(db, tid, owner, fix.incident_id))[0].status == (
         "rejected"
     )
@@ -102,9 +102,7 @@ async def test_policy_can_lower_or_disable_dual_approval(
     await administration.update_policy(
         db, tid, actor, administration.Policy(dual_approval_risk=None)
     )
-    assert await decisions.approve(db, GitHosting(db, github, None), tid, owner, fix.id) == (
-        "approved"
-    )
+    assert await decisions.approve(db, GitHosting(db, github), tid, owner, fix.id) == ("approved")
 
 
 async def test_four_eyes_forbids_the_author_of_the_incident(
@@ -122,7 +120,7 @@ async def test_four_eyes_forbids_the_author_of_the_incident(
         db, tid, Actor(type="user", id=owner), administration.Policy(four_eyes=True)
     )
     [fix] = await list_fixes(db, tid, owner, incident_id)
-    hosting = GitHosting(db, github, None)
+    hosting = GitHosting(db, github)
 
     with pytest.raises(FourEyesError):
         await decisions.approve(db, hosting, tid, author, fix.id)

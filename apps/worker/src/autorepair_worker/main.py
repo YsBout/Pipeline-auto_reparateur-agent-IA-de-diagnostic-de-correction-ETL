@@ -38,8 +38,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         secrets: SecretStore | None = SecretStore(db, key_provider_from_settings(settings))
     except RuntimeError:
         secrets = None
-    # GitHub par son application, GitLab par le jeton rangé au coffre du tenant (F-06).
-    hosting = GitHosting(db, github, secrets) if github is not None or secrets is not None else None
+    # Dépôts lus et Pull Requests ouvertes par l'application GitHub (F-06).
+    hosting = GitHosting(db, github) if github is not None else None
     workspaces: WorkspaceProvider
     if github is None and settings.dev_workspaces_dir and not settings.is_production:
         workspaces = LocalDirectories(Path(settings.dev_workspaces_dir))

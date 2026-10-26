@@ -44,7 +44,7 @@ async def test_feedback_reorders_memory(db: Database, github: GitHubApp) -> None
 
     with pytest.raises(FixNotSubmittedError):
         await validation.record_feedback(db, tid, owner, fix.id, "good")
-    await decisions.approve(db, GitHosting(db, github, None), tid, owner, fix.id)
+    await decisions.approve(db, GitHosting(db, github), tid, owner, fix.id)
     with pytest.raises(ValidationError):
         await validation.record_feedback(db, tid, owner, fix.id, "bad", "  ")
 
@@ -99,7 +99,7 @@ async def rejected_incident(db: Database, github: GitHubApp, tid: UUID, owner: U
     assert fixed.fix is not None
     await verify.test_step(db, tid, incident_id, LocalRunner(timeout=60))
     await submit.submit_step(db, tid, incident_id, submit.GitHubSubmitter(db, github))
-    await decisions.reject(db, GitHosting(db, github, None), tid, owner, fixed.fix.id, "Non")
+    await decisions.reject(db, GitHosting(db, github), tid, owner, fixed.fix.id, "Non")
     return fixed.fix.confidence
 
 
@@ -107,7 +107,7 @@ async def test_a_disowned_rule_loses_confidence(db: Database, github: GitHubApp)
     created, incident_id = await submitted_fix(db, github)
     tid, owner = created.tenant.id, created.owner.id
     [first] = await list_fixes(db, tid, owner, incident_id)
-    await decisions.reject(db, GitHosting(db, github, None), tid, owner, first.id, "Non")
+    await decisions.reject(db, GitHosting(db, github), tid, owner, first.id, "Non")
 
     second = await rejected_incident(db, github, tid, owner)
     assert second == first.confidence  # un seul désaveu : rien ne change encore
