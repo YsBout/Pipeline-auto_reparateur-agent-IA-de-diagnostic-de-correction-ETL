@@ -159,7 +159,7 @@ make github-app ORG=mon-organisation     # pour une organisation (Windows : -Org
 
 Le navigateur s'ouvre sur GitHub avec tous les réglages préremplis : permissions **Contents** et **Pull requests** en écriture, autorisation OAuth à l'installation, URL de retour `{APP_URL}/git/github/callback`. Cliquez sur **Create GitHub App** : le script écrit dans `.env` l'identifiant, le nom court, la clé privée, les identifiants OAuth et le secret du webhook. Redémarrez les services, puis, dans **Intégrations › Dépôts Git**, cliquez sur « Connecter GitHub » et installez l'App sur le seul dépôt du pipeline.
 
-Le webhook (fusion ou fermeture faites directement sur GitHub) est inactif par défaut, car GitHub doit pouvoir joindre l'API. Avec une adresse publique : `uv run python scripts/github_app.py --webhook-url {API}/v1/webhooks/github`. Création à la main, si besoin : [SIMULATION.md](SIMULATION.md), section 6.2.
+Sans adresse publique, l'App est créée sans webhook : GitHub refuse une adresse `localhost`, même inactive. Les décisions prises dans l'interface n'en ont pas besoin ; seules la fusion ou la fermeture faites directement sur GitHub remontent par le webhook. Avec une adresse publique : `uv run python scripts/github_app.py --webhook-url {API}/v1/webhooks/github`. Création à la main, si besoin : [SIMULATION.md](SIMULATION.md), section 6.2.
 
 ### Orchestrateur et sources
 

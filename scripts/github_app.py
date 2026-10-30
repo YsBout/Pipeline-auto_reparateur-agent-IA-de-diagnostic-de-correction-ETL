@@ -32,6 +32,12 @@ def main() -> None:
     parser.add_argument("--webhook-url", help="adresse publique de l'API + /v1/webhooks/github")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
+    hook_host = urlparse(args.webhook_url).hostname if args.webhook_url else None
+    if hook_host in {"localhost", "127.0.0.1", "::1"}:
+        sys.exit(
+            "GitHub refuse un webhook sur localhost : donnez l'adresse publique d'un tunnel "
+            "(docs/SIMULATION.md, section 6.5), ou omettez --webhook-url."
+        )
 
     name = args.name or f"autorepair-{secrets.token_hex(3)}"
     state = manifest.new_state()
@@ -103,7 +109,7 @@ def main() -> None:
     print("  2. Interface, Intégrations, onglet Dépôts Git, « Connecter GitHub » :")
     print("     installez l'App sur le seul dépôt de votre pipeline.")
     if not args.webhook_url:
-        print("  Webhook inactif : les décisions se prennent dans l'interface.")
+        print("  Sans webhook : les décisions se prennent dans l'interface.")
         print("  Pour celles prises sur GitHub, voir docs/SIMULATION.md, section 6.5.")
 
 

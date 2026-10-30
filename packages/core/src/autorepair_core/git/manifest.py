@@ -34,26 +34,27 @@ def build_manifest(
     *, name: str, app_url: str, redirect_url: str, webhook_url: str | None = None
 ) -> dict[str, Any]:
     """Manifeste de l'App : contenu et Pull Requests en écriture, rien d'autre ; installation
-    vérifiée par OAuth ; webhook actif seulement si une adresse publique est donnée."""
+    vérifiée par OAuth ; webhook seulement si une adresse publique est donnée."""
     app_url = app_url.rstrip("/")
-    return {
+    built: dict[str, Any] = {
         "name": name,
         "url": app_url,
         "redirect_url": redirect_url,
         "callback_urls": [f"{app_url}/git/github/callback"],
         "request_oauth_on_install": True,
         "public": False,
-        "hook_attributes": {
-            "url": webhook_url or f"{app_url}/webhook-inactif",
-            "active": webhook_url is not None,
-        },
-        "default_events": ["pull_request"] if webhook_url else [],
         "default_permissions": {
             "contents": "write",
             "pull_requests": "write",
             "metadata": "read",
         },
     }
+    # GitHub refuse toute adresse de webhook non joignable depuis Internet, même inactive :
+    # sans adresse publique, l'App est créée sans webhook (décisions prises dans l'interface).
+    if webhook_url:
+        built["hook_attributes"] = {"url": webhook_url, "active": True}
+        built["default_events"] = ["pull_request"]
+    return built
 
 
 def creation_url(state: str, organization: str | None = None) -> str:

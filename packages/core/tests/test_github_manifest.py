@@ -25,7 +25,11 @@ def test_manifest_asks_only_what_the_agent_needs() -> None:
     }
     assert built["callback_urls"] == ["http://localhost:3000/git/github/callback"]
     assert built["request_oauth_on_install"] is True and built["public"] is False
-    assert built["hook_attributes"]["active"] is False and built["default_events"] == []
+    # Sans adresse publique, aucun webhook : GitHub refuse localhost, même inactif.
+    assert "hook_attributes" not in built and "default_events" not in built
+    assert "localhost" not in str(
+        {k: v for k, v in built.items() if k not in {"url", "callback_urls"}}
+    )
     with_hook = manifest.build_manifest(
         name="x",
         app_url="http://localhost:3000",
