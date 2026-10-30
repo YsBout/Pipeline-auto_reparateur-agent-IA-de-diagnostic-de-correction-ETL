@@ -170,6 +170,38 @@ class SubmitResult(BaseModel):
     outcome: SubmitOutcome
     risk: Risk | None = None
     pr_url: str | None = None
+    # Sans Pull Request (politique du tenant, pas de dépôt GitHub), le correctif testé entre
+    # quand même dans la file de validation : la décision humaine reste possible.
+    queued: bool = False
+
+
+async def _queue_without_pull_request(
+    db: Database, tenant_id: UUID, incident_id: UUID, fix_id: UUID, risk: Risk, reason: str
+) -> None:
+    async with db.tenant(tenant_id) as conn:
+        await conn.execute(
+            "update app.fixes set status = 'submitted', risk = %s, updated_at = now() "
+            "where id = %s and status = 'tested'",
+            (Jsonb(risk.model_dump()), fix_id),
+        )
+        await conn.execute(
+            "update app.incidents set status = 'awaiting_validation', updated_at = now() "
+            "where id = %s",
+            (incident_id,),
+        )
+        await audit.record(
+            conn,
+            AGENT,
+            "fix.submitted",
+            "fix",
+            fix_id,
+            {
+                "pr_url": None,
+                "risk": risk.level,
+                "confidence": risk.confidence,
+                "without_pull_request": reason,
+            },
+        )
 
 
 def _origin_label(fix: dict[str, Any]) -> str:
@@ -241,8 +273,10 @@ def pull_request_body(fix: dict[str, Any], risk: Risk, checks: list[dict[str, An
 
 
 async def submit_step(
-    db: Database, tenant_id: UUID, incident_id: UUID, submitter: Submitter
+    db: Database, tenant_id: UUID, incident_id: UUID, submitter: Submitter | None
 ) -> SubmitResult:
+    """Étape 7 : Pull Request du correctif testé, puis attente de la décision humaine. Sans
+    Pull Request possible, le correctif attend la décision dans la file de validation."""
     async with db.tenant(tenant_id) as conn:
         cur = await conn.execute(
             """
@@ -307,9 +341,21 @@ async def submit_step(
             await audit.record(
                 conn, AGENT, "fix.held_by_policy", "fix", fix["id"], {"reasons": held}
             )
-        return SubmitResult(outcome="held_by_policy", risk=risk)
-    if not fix["repository"] or not fix["base_branch"] or not fix["base_revision"]:
-        return SubmitResult(outcome="no_git_connection", risk=risk)
+        await _queue_without_pull_request(
+            db, tenant_id, incident_id, fix["id"], risk, "held_by_policy"
+        )
+        return SubmitResult(outcome="held_by_policy", risk=risk, queued=True)
+    if (
+        submitter is None
+        or not fix["repository"]
+        or not fix["base_branch"]
+        or not fix["base_revision"]
+    ):
+        # Dépôt local (développement) ou pas de connexion GitHub : rien à ouvrir.
+        await _queue_without_pull_request(
+            db, tenant_id, incident_id, fix["id"], risk, "no_git_connection"
+        )
+        return SubmitResult(outcome="no_git_connection", risk=risk, queued=True)
 
     branch = f"autorepair/incident-{str(incident_id)[:8]}-{fix['attempt']}"
     pull = await submitter.open(
@@ -327,7 +373,10 @@ async def submit_step(
         fix["git_provider"],
     )
     if pull is None:
-        return SubmitResult(outcome="no_git_connection", risk=risk)
+        await _queue_without_pull_request(
+            db, tenant_id, incident_id, fix["id"], risk, "no_git_connection"
+        )
+        return SubmitResult(outcome="no_git_connection", risk=risk, queued=True)
 
     async with db.tenant(tenant_id) as conn:
         await conn.execute(

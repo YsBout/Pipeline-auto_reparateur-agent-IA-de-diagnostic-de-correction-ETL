@@ -105,8 +105,6 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
 
     async def send() -> dict[str, Any]:
         resources = state.get()
-        if resources.submitter is None:
-            return {"outcome": "no_git_connection"}
         result = await submit.submit_step(resources.db, tenant_id, incident_id, resources.submitter)
         return result.model_dump(mode="json")
 
@@ -183,7 +181,7 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
         steps[f"test-{attempt}"] = tested
         if tested["outcome"] in {"passed", "already_handled"}:
             steps["soumission"] = await ctx.step.run("soumettre", watched("soumettre", send))
-            if steps["soumission"]["outcome"] == "submitted":
+            if steps["soumission"]["outcome"] == "submitted" or steps["soumission"].get("queued"):
                 await await_decision()
             return steps
         if tested["outcome"] != "failed":

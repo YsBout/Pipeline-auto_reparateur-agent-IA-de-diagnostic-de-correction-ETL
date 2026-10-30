@@ -60,7 +60,7 @@ Si vous avez plusieurs tenants, ajoutez `--tenant <identifiant>` (Windows : `-Te
 
 Le correctif de la simulation vient du catalogue de règles : aucun modèle de langage n'est nécessaire. Pour voir aussi l'explication rédigée par un modèle, sans clé ni service externe, branchez Ollama ou LM Studio (section « Serveur de modèles local » d'[INSTALLATION.md](INSTALLATION.md)) et affectez le profil à la tâche « explication ».
 
-Sans dépôt GitHub, le parcours s'arrête au correctif **testé**. L'agent ne modifie jamais les fichiers locaux, et la soumission en Pull Request, qui alimente la **File de validation**, demande un dépôt hébergé : voir la section 6 ci-dessous.
+Sans dépôt GitHub, le correctif **testé** arrive quand même dans la **File de validation**, sans Pull Request : on y lit la cause, le diff, la preuve de test et le risque, puis on approuve ou on rejette. L'agent ne modifie jamais les fichiers locaux : approuver enregistre la décision, le diff reste à appliquer à la main. Pour une vraie Pull Request, voir la section 6 ci-dessous.
 
 ## 4. Se connecter soi-même à la base locale
 
@@ -192,7 +192,7 @@ Dans l'App, cocher **Webhook › Active**, avec l'URL `https://<adresse-du-tunne
 | Diagnostic présent, mais pas de correctif | Dépôt du pipeline introuvable : ni dossier local, ni `organisation/dépôt` GitHub | Remettre `shop` (dossier local) ou le dépôt GitHub dans Intégrations › Orchestrateurs et sources |
 | « Connecter GitHub » ne ramène pas à l'interface | Callback URL de l'App différente de `http://localhost:3000/git/github/callback`, ou case OAuth décochée | Corriger les réglages de l'App (section 6.2) |
 | `401` ou « clé privée invalide » dans les logs du worker | Clé collée sans guillemets ou tronquée | Recopier tout le `.pem` entre guillemets (section 6.3) |
-| Correctif testé, mais pas de Pull Request | App installée sur un autre dépôt, ou permissions en lecture seule | Réinstaller sur le bon dépôt ; Contents et Pull requests en écriture |
+| Correctif dans la file de validation, mais pas de Pull Request | Dépôt local, App installée sur un autre dépôt, permissions en lecture seule, ou correctif retenu par la politique du tenant | Pour la démonstration locale, c'est normal. Sinon : réinstaller l'App sur le bon dépôt (Contents et Pull requests en écriture), ou revoir le seuil de confiance dans Administration › Politique |
 | Pas de correctif, pipeline en « observation » | Niveau d'autonomie 0 | Le script remet le niveau 1 ; sinon Administration › Agent et pipelines |
 | Source « en erreur » | Base arrêtée ou mot de passe changé à la main | `scripts\autorepair.ps1 db-start`, puis relancer la simulation (le connecteur est recréé) |
 

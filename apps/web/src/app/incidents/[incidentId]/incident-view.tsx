@@ -270,7 +270,9 @@ function RepairProgress({
   const steps = repairProgress(incident, diagnosis, fixes);
   const working = agentWorking(incident, steps);
   const latest = [...fixes].sort((a, b) => b.attempt - a.attempt)[0];
-  const testedLocally = steps[3].state === "done" && latest && !latest.pr_url;
+  const testedLocally = steps[3].state === "done" && latest?.status === "tested" && !latest.pr_url;
+  // Sans Pull Request (dépôt local, politique du tenant), le correctif attend dans la file.
+  const queuedWithoutPr = latest?.status === "submitted" && !latest.pr_url;
   return (
     <Panel
       title={t.repairProgress}
@@ -310,7 +312,15 @@ function RepairProgress({
           <p className="text-red-700 dark:text-red-300">{t[ESCALATION_LABELS[incident.escalation_reason ?? "attempts"]]}</p>
         </div>
       )}
-      {(demo || testedLocally) && (
+      {queuedWithoutPr && (
+        <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
+          {t.queuedWithoutPrHelp}{" "}
+          <Link className="font-medium text-brand hover:underline" href={`/validations?fix=${latest.id}`}>
+            {t.openValidationQueue}
+          </Link>
+        </p>
+      )}
+      {(demo || testedLocally) && !queuedWithoutPr && (
         <p className="mt-4 rounded-lg bg-surface-muted/60 px-3 py-2 text-sm text-muted">
           {testedLocally ? t.testedLocallyHelp : t.demoWatchHelp}
         </p>

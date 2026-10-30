@@ -283,6 +283,9 @@ function FixDetail({
             <ArrowRightIcon className="size-3.5" />
           </Link>
         </div>
+        {!item.pr_url && (
+          <p className="rounded-lg bg-surface-muted/60 px-3 py-2 text-sm text-muted">{t.noPullRequestHelp}</p>
+        )}
       </header>
 
       <div className="space-y-6 p-5">

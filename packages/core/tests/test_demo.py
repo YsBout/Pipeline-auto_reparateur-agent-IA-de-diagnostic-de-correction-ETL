@@ -5,8 +5,8 @@ from pathlib import Path
 
 from core_factories import make_tenant
 
-from autorepair_core import demo, pipelines
-from autorepair_core.agent import diagnosis, repair, verify
+from autorepair_core import demo, pipelines, validation
+from autorepair_core.agent import diagnosis, repair, submit, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.db import Database
 from autorepair_core.fixes.repository import LocalDirectories
@@ -48,6 +48,14 @@ async def test_demo_repairs_the_renamed_column(
     assert fixed.fix is not None and "amount" in fixed.fix.diff
     tested = await verify.test_step(db, tid, incident, LocalRunner(timeout=60))
     assert tested.outcome == "passed", tested
+
+    # Dépôt local, pas de Pull Request : le correctif attend quand même la décision humaine.
+    sent = await submit.submit_step(db, tid, incident, None)
+    assert (sent.outcome, sent.queued, sent.pr_url) == ("no_git_connection", True, None)
+    queue = await validation.pending_fixes(db, tid, owner, can_decide=True)
+    [item] = queue.items
+    assert item.incident_id == incident and item.pr_url is None
+    assert (await submit.submit_step(db, tid, incident, None)).outcome == "already_handled"
 
 
 async def test_demo_keeps_a_hosted_repository(db: Database, admin_url: str, tmp_path: Path) -> None:

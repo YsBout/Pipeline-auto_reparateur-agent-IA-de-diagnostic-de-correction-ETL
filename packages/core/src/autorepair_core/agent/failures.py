@@ -2,7 +2,7 @@
 
 Une exception dans une étape (sandbox injoignable, dépôt illisible, modèle en erreur) est
 notée sur l'incident avec l'étape en cause, puis relancée pour qu'Inngest réessaie. Un arrêt
-sans exception (dépôt introuvable, correctif impossible à tester, pas de connexion Git) est
+sans exception (dépôt introuvable, correctif impossible à tester) est
 noté de même. La note disparaît dès que l'étape réussit. Le message passe par le masqueur :
 il peut citer une valeur (un log, une chaîne de connexion).
 """
@@ -18,7 +18,6 @@ MAX_MESSAGE = 2000
 # Étapes terminées sans exception, mais qui arrêtent la réparation.
 _BLOCKING = {
     "no_repository": "dépôt du pipeline introuvable : vérifiez le dépôt indiqué sur le pipeline",
-    "no_git_connection": "aucune connexion GitHub : la Pull Request n'a pas pu être ouverte",
     "unsupported": "correctif impossible à tester en sandbox",
 }
 

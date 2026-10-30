@@ -13,7 +13,7 @@ from core_factories import make_tenant
 from fake_github import FakeGitHub, private_key_pem
 from pydantic import ValidationError
 
-from autorepair_core import administration, metrics
+from autorepair_core import administration, metrics, validation
 from autorepair_core.administration import AdministrationError, Policy
 from autorepair_core.agent import submit
 from autorepair_core.agent.assist import qualification_payload
@@ -93,10 +93,16 @@ async def test_a_fix_beyond_the_policy_is_held(db: Database, github: GitHubApp) 
 
     assert result.outcome == "held_by_policy"
     [fix] = await list_fixes(db, tid, created.owner.id, incident_id)
-    assert fix.status == "tested" and fix.pr_url is None
+    # Pas de Pull Request, mais le correctif attend la décision dans la file de validation.
+    assert result.queued is True
+    assert fix.status == "submitted" and fix.pr_url is None
     events = await audit.list_events(db, tid, created.owner.id)
-    assert events[-1].action == "fix.held_by_policy"
-    assert "sous le seuil du tenant" in events[-1].data["reasons"][0]
+    held = next(e for e in events if e.action == "fix.held_by_policy")
+    assert "sous le seuil du tenant" in held.data["reasons"][0]
+    assert events[-1].action == "fix.submitted"
+    assert events[-1].data["without_pull_request"] == "held_by_policy"
+    queue = await validation.pending_fixes(db, tid, created.owner.id, can_decide=True)
+    assert [item.fix_id for item in queue.items] == [fix.id]
 
 
 async def test_samples_kept_when_the_policy_asks(
