@@ -247,6 +247,20 @@ function PolicyFields({ tenantId, policy }: { tenantId: string; policy: Schemas[
           });
         }}
       >
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>{t.agentEngine}</span>
+          <select
+            className={input}
+            value={draft.agent_engine ?? "state_graph"}
+            onChange={(e) =>
+              setDraft({ ...draft, agent_engine: e.target.value as Schemas["Policy"]["agent_engine"] })
+            }
+          >
+            <option value="state_graph">{t.agentEngineStateGraph}</option>
+            <option value="llm">{t.agentEngineLlm}</option>
+          </select>
+        </label>
+        <p className="text-xs text-muted">{t.agentEngineHelp}</p>
         {number("min_fix_confidence", t.minFixConfidence, "0.05", 0, 1)}
         {number("max_changed_files", t.maxChangedFiles, "1", 1, 100)}
         {number("runs_retention_days", t.runsRetention, "1", 1, 90)}

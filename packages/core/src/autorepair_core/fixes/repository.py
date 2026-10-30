@@ -1,7 +1,8 @@
 """Accès en lecture seule au dépôt Git d'un pipeline.
 
-Le connecteur GitHub (F-06) fournira la copie de travail. En attendant, deux fournisseurs :
-aucun dépôt, ou un dossier local pour le développement.
+En production, l'application GitHub (F-06) fournit la copie de travail. En développement, un
+dossier local peut s'y substituer, et les deux coexistent : un dépôt `organisation/dépôt` est
+lu sur GitHub, un nom simple désigne un sous-dossier local (la démonstration).
 """
 
 from pathlib import Path
@@ -49,3 +50,16 @@ class LocalDirectories:
             ):
                 files[path.relative_to(base).as_posix()] = path.read_text(errors="replace")
         return Workspace(files)
+
+
+class DevRouting:
+    """Développement : dossier local pour un nom simple, GitHub pour `organisation/dépôt`."""
+
+    def __init__(self, local: WorkspaceProvider, hosted: WorkspaceProvider) -> None:
+        self._local = local
+        self._hosted = hosted
+
+    async def load(self, tenant_id: UUID, pipeline: Pipeline) -> Workspace | None:
+        if pipeline.repository and "/" in pipeline.repository:
+            return await self._hosted.load(tenant_id, pipeline)
+        return await self._local.load(tenant_id, pipeline)

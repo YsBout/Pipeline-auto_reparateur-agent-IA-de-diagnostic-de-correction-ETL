@@ -8,6 +8,8 @@ from uuid import UUID
 import pytest
 from core_factories import TenantWithOwner, make_tenant
 
+from autorepair_core import administration
+from autorepair_core.administration import Policy
 from autorepair_core.agent import assist, diagnosis, repair, verify
 from autorepair_core.db import Database
 from autorepair_core.detection import service as detection
@@ -437,3 +439,66 @@ async def test_a_validated_fix_is_reused_for_the_same_failure(db: Database) -> N
     await diagnosis.qualify_incident(db, tid, third)
     fresh = await repair.fix_step(db, tid, third, REPO, gateway=gateway)
     assert fresh.fix is not None and fresh.fix.origin == "llm"
+
+
+RENAME_LOGS = "\n".join(
+    [
+        "12:00:02  Database Error in model fct_orders (models/marts/fct_orders.sql)",
+        '  column "amount_eur" does not exist',
+        '  HINT:  Perhaps you meant to reference the column "stg_orders.amount".',
+    ]
+)
+
+
+async def llm_engine(db: Database, client: ScriptedLLM) -> tuple[TenantWithOwner, Gateway]:
+    created, gateway = await llm_tenant(db, client)
+    actor = Actor(type="user", id=created.owner.id)
+    await administration.update_policy(db, created.tenant.id, actor, Policy(agent_engine="llm"))
+    return created, gateway
+
+
+async def test_llm_engine_asks_the_model_first_even_for_a_known_failure(db: Database) -> None:
+    renamed = MODEL.replace("    amount_eur\n", "    amount as amount_eur\n")
+    client = ScriptedLLM(
+        {
+            "category": "schema",
+            "subcategory": "renamed_column",
+            "cause": "La colonne amount_eur s'appelle désormais amount.",
+            "confidence": 0.9,
+            "evidence": {"column": "amount_eur"},
+        },
+        {
+            "summary": "Lire la colonne renommée.",
+            "confidence": 0.9,
+            "files": [{"path": "models/marts/fct_orders.sql", "content": renamed}],
+            "notes": [],
+        },
+    )
+    created, gateway = await llm_engine(db, client)
+    incident_id = await incident(db, created, RENAME_LOGS)
+
+    result = await diagnosis.qualify_incident(db, created.tenant.id, incident_id, gateway=gateway)
+    fixed = await repair.fix_step(db, created.tenant.id, incident_id, REPO, gateway=gateway)
+
+    assert result.diagnosis is not None and result.diagnosis.method == "llm"
+    assert fixed.fix is not None and (fixed.fix.origin, fixed.fix.rule_id) == ("llm", None)
+    assert len(client.prompts) == 2
+
+
+async def test_llm_engine_falls_back_on_rules_and_catalogue(db: Database) -> None:
+    created, gateway = await llm_engine(db, ScriptedLLM('{"category": "nimporte"}', "{}"))
+    incident_id = await incident(db, created, RENAME_LOGS)
+
+    result = await diagnosis.qualify_incident(db, created.tenant.id, incident_id, gateway=gateway)
+    fixed = await repair.fix_step(db, created.tenant.id, incident_id, REPO, gateway=gateway)
+
+    assert result.diagnosis is not None and result.diagnosis.method == "rules"
+    assert fixed.fix is not None and fixed.fix.rule_id == "fix.rename_column"
+
+
+async def test_state_graph_is_the_default_engine(db: Database) -> None:
+    created = await make_tenant(db)
+    policy = await administration.get_policy(db, created.tenant.id, created.owner.id)
+    assert policy.agent_engine == "state_graph"
+    with pytest.raises(ValueError):
+        Policy.model_validate({"agent_engine": "autre"})

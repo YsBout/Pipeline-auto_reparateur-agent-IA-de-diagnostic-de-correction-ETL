@@ -4431,6 +4431,53 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "démonstration"
+        ],
+        "summary": "Clean Demo",
+        "description": "Efface la démonstration : pipeline, incidents, correctifs, source, base locale et dépôt\nlocal. Développement uniquement ; le journal d'audit est conservé.",
+        "operationId": "clean_demo_v1_tenants__tenant_id__demo_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoCleanup"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/tenants/{tenant_id}/contracts": {
@@ -6234,6 +6281,39 @@
           "created_at"
         ],
         "title": "Delivery"
+      },
+      "DemoCleanup": {
+        "properties": {
+          "pipelines": {
+            "type": "integer",
+            "title": "Pipelines"
+          },
+          "incidents": {
+            "type": "integer",
+            "title": "Incidents"
+          },
+          "connectors": {
+            "type": "integer",
+            "title": "Connectors"
+          },
+          "service_accounts": {
+            "type": "integer",
+            "title": "Service Accounts"
+          },
+          "source_dropped": {
+            "type": "boolean",
+            "title": "Source Dropped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pipelines",
+          "incidents",
+          "connectors",
+          "service_accounts",
+          "source_dropped"
+        ],
+        "title": "DemoCleanup"
       },
       "DemoRun": {
         "properties": {
@@ -8119,6 +8199,15 @@
             "type": "boolean",
             "title": "Require Sso",
             "default": false
+          },
+          "agent_engine": {
+            "type": "string",
+            "enum": [
+              "state_graph",
+              "llm"
+            ],
+            "title": "Agent Engine",
+            "default": "state_graph"
           }
         },
         "type": "object",

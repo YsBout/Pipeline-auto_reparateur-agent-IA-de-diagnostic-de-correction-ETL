@@ -46,6 +46,20 @@ def test_demo_opens_an_incident_on_the_local_database(
         assert again["incident_id"] == body["incident_id"] and not again["incident_created"]
         assert len(publisher.events) == 1
 
+        # Nettoyage : pipeline, incident, source, base locale et dépôt local disparaissent.
+        cleaned = client.delete(f"/v1/tenants/{tenant_id}/demo", headers=auth(token))
+        assert cleaned.status_code == 200, cleaned.text
+        assert cleaned.json() == {
+            "pipelines": 1, "incidents": 1, "connectors": 1, "service_accounts": 0,
+            "source_dropped": True,
+        }  # fmt: skip
+        assert client.get(f"/v1/tenants/{tenant_id}/connectors", headers=auth(token)).json() == []
+        assert client.get(f"/v1/tenants/{tenant_id}/incidents", headers=auth(token)).json() == []
+        assert not (tmp_path / "shop").exists()
+        # La démonstration se relance ensuite comme au premier jour.
+        fresh = client.post(f"/v1/tenants/{tenant_id}/demo", headers=auth(token)).json()
+        assert fresh["incident_created"]
+
 
 def test_demo_needs_its_settings(app_url: str, make_token: TokenFactory) -> None:
     with demo_client(app_url, RecordingPublisher()) as client:
@@ -66,3 +80,6 @@ def test_demo_does_not_exist_outside_development(
         token, _, _ = make_token()
         tenant_id = create_tenant(client, token)
         assert client.post(f"/v1/tenants/{tenant_id}/demo", headers=auth(token)).status_code == 404
+        assert (
+            client.delete(f"/v1/tenants/{tenant_id}/demo", headers=auth(token)).status_code == 404
+        )

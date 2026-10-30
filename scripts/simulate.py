@@ -25,7 +25,7 @@ from autorepair_core.tenancy import service_accounts
 from autorepair_core.tenancy.permissions import Permission
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVICE_ACCOUNT = "simulation-locale"
+SERVICE_ACCOUNT = demo.SERVICE_ACCOUNT
 
 
 def find_member(admin_url: str, email: str, slug: str | None) -> tuple[UUID, UUID]:
@@ -84,9 +84,6 @@ def check_settings(settings: Settings) -> tuple[str, Path]:
             ".env complété pour la démonstration : redémarrez les services (make dev ou "
             "dev.cmd), puis relancez cette commande."
         )
-    if settings.github_app_id:
-        # Avec une App GitHub, le worker lit les dépôts sur GitHub, pas les dossiers locaux.
-        print("  ! GITHUB_APP_ID est renseigné : videz-le dans .env pour la simulation locale")
     return settings.demo_admin_database_url or "", Path(settings.dev_workspaces_dir)
 
 

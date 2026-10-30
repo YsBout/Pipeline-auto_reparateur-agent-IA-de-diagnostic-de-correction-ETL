@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { api, unwrap } from "@/lib/api/client";
 
@@ -25,6 +26,21 @@ export function DemoPanel({ tenantId, onClose }: { tenantId: string; onClose?: (
   const { t } = useApp();
   const router = useRouter();
   const action = useAction();
+
+  const [cleaned, setCleaned] = useState<string | null>(null);
+  const clean = () => {
+    if (!window.confirm(t.demoCleanConfirm)) return;
+    action.run(async () => {
+      const result = unwrap(
+        await api.DELETE("/v1/tenants/{tenant_id}/demo", { params: { path: { tenant_id: tenantId } } }),
+      );
+      setCleaned(
+        t.demoCleaned
+          .replace("{incidents}", String(result.incidents))
+          .replace("{pipelines}", String(result.pipelines)),
+      );
+    });
+  };
 
   const launch = () =>
     action.run(async () => {
@@ -54,12 +70,16 @@ export function DemoPanel({ tenantId, onClose }: { tenantId: string; onClose?: (
               <SparkIcon className="size-4" />
               {action.busy ? t.demoRunning : t.demoLaunch}
             </button>
+            <button type="button" className={button} disabled={action.busy} onClick={clean}>
+              {t.demoClean}
+            </button>
             {onClose && (
               <button type="button" className={button} onClick={onClose}>
                 {t.cancel}
               </button>
             )}
           </div>
+          {cleaned && <p className="text-sm text-emerald-700 dark:text-emerald-300">{cleaned}</p>}
           {action.error !== null && <ActionError error={action.error} />}
         </div>
       </div>

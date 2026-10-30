@@ -3,7 +3,7 @@
 > Suivi de l'avancement par rapport au [cahier des charges](./Cahier%20des%20charges%20—%20Pipeline%20auto-réparateur%20(SaaS).md). Contexte résumé : [CONTEXTE.md](./CONTEXTE.md).
 > Mettre à jour ce fichier à chaque Pull Request fusionnée.
 
-**Dernière mise à jour :** 24/10/2026
+**Dernière mise à jour :** 30/10/2026
 **Phase en cours :** Phase 3 — MVP complet (interface web) ; phase 2 en attente des essais réels (App GitHub, clé E2B)
 **État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Banc d'injection de pannes : 81,7 % de réparations, cible de 70 % atteinte. Reste pour la phase 2 : essais avec une vraie App GitHub et une vraie clé E2B.
 
@@ -121,7 +121,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 ### Prises (cahier des charges)
 
 - Supabase (base, auth, stockage, vecteurs), Inngest (workflows), FastAPI + Next.js, LiteLLM, Langfuse, Sentry.
-- Agent en graphe d'états Python maison plutôt que LangGraph.
+- Agent en graphe d'états Python maison plutôt que LangGraph. Le tenant choisit son moteur (Administration › Politique) : graphe d'états par défaut (règles, catalogue et mémoire d'abord, LLM pour l'inconnu) ou LLM d'abord, avec repli sur les règles et le catalogue ; mêmes étapes, sandbox, budgets et validation.
 - Correctifs livrés uniquement par branche + Pull Request.
 - SaaS mutualisé, une région UE.
 
@@ -271,3 +271,4 @@ Reste, sans urgence :
 | 25/10/2026 | Outil de rechiffrement des clés des tenants (`scripts/rewrap_keys.py`) : de la clé maître locale vers AWS KMS, sans toucher aux secrets, en une transaction, avec simulation ; refus d'un coffre mixte. |
 | 26/10/2026 | GitHub seul hébergeur Git : GitLab et Bitbucket retirés (code, API, interface, documentation ; migration `20261026000100` qui supprime leurs connexions et secrets, l'historique des décisions étant gardé). Création de l'App GitHub en un clic par manifeste : `make github-app` / `scripts\autorepair.ps1 github-app`, réglages préremplis, `.env` complété par le script. |
 | 30/10/2026 | Création de l'App GitHub : sans adresse publique, le manifeste ne déclare plus de webhook (GitHub refusait l'adresse `localhost`, même inactive) ; un webhook sur `localhost` est refusé par le script avec la marche à suivre. |
+| 30/10/2026 | Simulation locale : la sandbox locale lance son processus dans un fil (sous Windows, la boucle de `uvicorn --reload` ne crée pas de sous-processus asyncio et l'agent restait bloqué à l'étape de test) ; en développement, un dépôt sans « / » reste un dossier local même quand l'App GitHub est configurée (le banc échouait sur « dépôt GitHub invalide ») ; bouton « Nettoyer la démo » et `DELETE /v1/tenants/{id}/demo`. Moteur de l'agent au choix du tenant (migration `20261030000100`) : graphe d'états (défaut) ou LLM d'abord. |

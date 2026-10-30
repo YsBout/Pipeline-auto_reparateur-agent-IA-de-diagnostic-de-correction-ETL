@@ -46,7 +46,8 @@ class QualifyResult(BaseModel):
 async def qualify_incident(
     db: Database, tenant_id: UUID, incident_id: UUID, gateway: Gateway | None = None
 ) -> QualifyResult:
-    """Qualifie un incident ouvert : règles d'abord, LLM seulement pour une panne inconnue.
+    """Qualifie un incident ouvert. Moteur « graphe d'états » (défaut) : règles d'abord, LLM
+    seulement pour une panne inconnue. Moteur « LLM » : le modèle d'abord, les règles en repli.
     Rejouable sans effet : Inngest peut relancer l'étape."""
     async with db.tenant(tenant_id) as conn:
         cur = await conn.execute(_INCIDENT, (incident_id,))
@@ -73,7 +74,8 @@ async def qualify_incident(
     explanation, explanation_profile = None, None
     # Hors transaction : l'appel au modèle peut durer, l'incident n'est pas verrouillé.
     error = {k: incident[k] for k in ("error_type", "error_message", "traceback", "logs")}
-    if result.category is Category.UNKNOWN and gateway is not None:
+    llm_first = policy.agent_engine == "llm"
+    if (llm_first or result.category is Category.UNKNOWN) and gateway is not None:
         answer = await llm_qualify(
             gateway, tenant_id, incident_id, error, tables, policy.sensitive_columns
         )

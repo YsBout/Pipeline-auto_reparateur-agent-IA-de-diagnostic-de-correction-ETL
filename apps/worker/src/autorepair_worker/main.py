@@ -9,7 +9,12 @@ from fastapi import FastAPI
 
 from autorepair_core import get_settings
 from autorepair_core.db import Database
-from autorepair_core.fixes.repository import LocalDirectories, NoRepository, WorkspaceProvider
+from autorepair_core.fixes.repository import (
+    DevRouting,
+    LocalDirectories,
+    NoRepository,
+    WorkspaceProvider,
+)
 from autorepair_core.git.github import github_app_from_settings
 from autorepair_core.git.hosting import GitHosting
 from autorepair_core.llm.gateway import Gateway, LiteLLMClient
@@ -40,13 +45,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         secrets = None
     # Dépôts lus et Pull Requests ouvertes par l'application GitHub (F-06).
     hosting = GitHosting(db, github) if github is not None else None
-    workspaces: WorkspaceProvider
-    if github is None and settings.dev_workspaces_dir and not settings.is_production:
-        workspaces = LocalDirectories(Path(settings.dev_workspaces_dir))
-    elif hosting is not None:
-        workspaces = hosting
-    else:
-        workspaces = NoRepository()
+    workspaces: WorkspaceProvider = hosting or NoRepository()
+    if settings.dev_workspaces_dir and not settings.is_production:
+        # Développement : dossiers locaux (la démonstration), à côté de GitHub s'il est configuré.
+        local = LocalDirectories(Path(settings.dev_workspaces_dir))
+        workspaces = DevRouting(local, hosting) if hosting is not None else local
     # Sans coffre de secrets, ni clé LLM ni connecteur : l'agent reste en mode déterministe.
     tracer = tracer_from_settings(settings)
     gateway = Gateway(db, secrets, LiteLLMClient(), tracer=tracer) if secrets is not None else None

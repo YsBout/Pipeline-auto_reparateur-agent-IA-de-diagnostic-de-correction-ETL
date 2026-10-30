@@ -9,6 +9,7 @@ démo » de l'interface et par `scripts/simulate.py`.
 
 import asyncio
 import secrets
+import shutil
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -20,10 +21,11 @@ from pydantic import BaseModel
 
 from autorepair_core import pipelines
 from autorepair_core.connectors import service as connectors
-from autorepair_core.db import Database
+from autorepair_core.db import Database, fetch_one
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import IngestResult, RunEvent
 from autorepair_core.secrets import SecretStore
+from autorepair_core.tenancy import audit, service_accounts
 from autorepair_core.tenancy.models import Actor
 
 SCHEMA = "demo_shop"
@@ -32,6 +34,8 @@ REPOSITORY = "shop"
 PIPELINE = "simulation-shop"
 PIPELINE_NAME = "Commandes (démo)"
 CONNECTOR = "Base locale de démonstration"
+# Compte de service de la variante en ligne de commande (scripts/simulate.py).
+SERVICE_ACCOUNT = "simulation-locale"
 
 # Le dépôt du client : le modèle lit `amount_eur`, que la source a renommée `amount`.
 FILES = {
@@ -119,11 +123,12 @@ async def prepare_tenant(
     existing = await pipelines.list_pipelines(db, tenant_id, user_id)
     found = [p for p in existing if p.external_id == PIPELINE]
     if found:
-        # Pipeline déjà relié à un dépôt (le dossier local, ou un dépôt GitHub pour l'essai de
-        # l'App) : on le garde.
+        # Pipeline relié à un dépôt GitHub (essai de l'App) : on le garde ; sinon, retour au
+        # dossier local de la démonstration, quoi qu'on y ait saisi.
+        hosted = "/" in (found[0].repository or "")
         pipeline = await pipelines.update_pipeline(
             db, tenant_id, actor, found[0].id,
-            repository=None if found[0].repository else REPOSITORY,
+            repository=None if hosted else REPOSITORY,
             autonomy_level=pipelines.AutonomyLevel.SUGGESTION,
         )  # fmt: skip
     else:
@@ -179,3 +184,89 @@ async def run_demo(
         incident_id=result.incident_id,
         incident_created=result.incident_created,
     )
+
+
+class DemoCleanup(BaseModel):
+    pipelines: int
+    incidents: int
+    connectors: int
+    service_accounts: int
+    source_dropped: bool
+
+
+def drop_source(admin_url: str) -> bool:
+    """Retire la base « client » de démonstration et son rôle de lecture ; False s'il n'y avait
+    rien à retirer."""
+    with psycopg.connect(admin_url, autocommit=True, connect_timeout=5) as conn:
+        schema = conn.execute("select 1 from pg_namespace where nspname = %s", (SCHEMA,)).fetchone()
+        role = conn.execute("select 1 from pg_roles where rolname = %s", (READER,)).fetchone()
+        if schema:
+            # Nom constant du module, échappé comme identifiant.
+            conn.execute(  # nosemgrep: sqlalchemy-execute-raw-query, formatted-sql-query
+                sql.SQL("drop schema {} cascade").format(sql.Identifier(SCHEMA))
+            )
+        if role:
+            conn.execute(  # nosemgrep: sqlalchemy-execute-raw-query, formatted-sql-query
+                sql.SQL("drop role {}").format(sql.Identifier(READER))
+            )
+    return bool(schema or role)
+
+
+async def cleanup(
+    db: Database,
+    store: SecretStore,
+    tenant_id: UUID,
+    user_id: UUID,
+    *,
+    admin_url: str | None,
+    workspaces: Path | None,
+) -> DemoCleanup:
+    """Efface tout ce que la démonstration a créé : pipeline, incidents, correctifs et souvenirs
+    associés, connecteur de la base locale, compte de service de la simulation ; puis la base
+    « client » locale et le dépôt local. Le journal d'audit, lui, est conservé."""
+    actor = Actor(type="user", id=user_id)
+    async with db.tenant(tenant_id, user_id) as conn:
+        cur = await conn.execute(
+            "select count(*) as incidents from app.incidents i "
+            "join app.pipelines p on p.id = i.pipeline_id where p.external_id = %s",
+            (PIPELINE,),
+        )
+        incidents = int((await fetch_one(cur))["incidents"])
+        # Souvenirs : sans eux, la prochaine démonstration repart du catalogue, pas de la mémoire.
+        await conn.execute(
+            "delete from app.incident_memories where incident_id in ("
+            "select i.id from app.incidents i join app.pipelines p on p.id = i.pipeline_id "
+            "where p.external_id = %s)",
+            (PIPELINE,),
+        )
+        cur = await conn.execute("delete from app.pipelines where external_id = %s", (PIPELINE,))
+        removed_pipelines = cur.rowcount
+    connectors_removed = 0
+    for connector in await connectors.list_connectors(db, tenant_id, user_id):
+        if connector.name == CONNECTOR:
+            await connectors.delete_connector(db, store, tenant_id, actor, connector.id)
+            connectors_removed += 1
+    accounts_disabled = 0
+    for account in await service_accounts.list_service_accounts(db, tenant_id, user_id):
+        if account.name == SERVICE_ACCOUNT and not account.disabled_at:
+            await service_accounts.disable_service_account(db, tenant_id, user_id, account.id)
+            accounts_disabled += 1
+    dropped = bool(admin_url) and await asyncio.to_thread(drop_source, admin_url or "")
+    if workspaces is not None:
+        await asyncio.to_thread(_remove_workspace, workspaces)
+    result = DemoCleanup(
+        pipelines=removed_pipelines,
+        incidents=incidents,
+        connectors=connectors_removed,
+        service_accounts=accounts_disabled,
+        source_dropped=dropped,
+    )
+    async with db.tenant(tenant_id, user_id) as conn:
+        await audit.record(conn, actor, "demo.cleaned", "tenant", tenant_id, result.model_dump())
+    return result
+
+
+def _remove_workspace(root: Path) -> None:
+    target = (root / REPOSITORY).resolve()
+    if target.is_relative_to(root.resolve()) and target.is_dir():
+        shutil.rmtree(target)

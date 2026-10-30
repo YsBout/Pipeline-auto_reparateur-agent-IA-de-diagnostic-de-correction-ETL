@@ -68,3 +68,32 @@ async def run_demo(
             # L'incident est enregistré : la reprise planifiée le relancera.
             logger.exception("publication de la démonstration impossible")
     return result
+
+
+@router.delete("")
+async def clean_demo(
+    tenant_id: UUID,
+    membership: ManageConnectors,
+    identity: IdentityDep,
+    db: DbDep,
+    request: Request,
+) -> demo.DemoCleanup:
+    """Efface la démonstration : pipeline, incidents, correctifs, source, base locale et dépôt
+    local. Développement uniquement ; le journal d'audit est conservé."""
+    settings: Settings = request.app.state.settings
+    if settings.app_env is not Environment.DEVELOPMENT:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
+    store: SecretStore | None = request.app.state.secrets
+    if store is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "coffre de secrets non configuré")
+    try:
+        return await demo.cleanup(
+            db, store, tenant_id, identity.user_id,
+            admin_url=settings.demo_admin_database_url,
+            workspaces=Path(settings.dev_workspaces_dir) if settings.dev_workspaces_dir else None,
+        )  # fmt: skip
+    except psycopg.OperationalError as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "PostgreSQL local injoignable : démarrez Supabase (make db-start)",
+        ) from exc

@@ -124,8 +124,9 @@ async def fix_step(
     sampler: Sampler | None = None,
     file_reader: FileReader | None = None,
 ) -> FixResult:
-    """Propose un correctif : catalogue d'abord, LLM sinon. Les tentatives 2 et 3 reprennent
-    l'échec de la précédente en sandbox (chapitre 4). Rejouable sans effet."""
+    """Propose un correctif. Moteur « graphe d'états » (défaut) : catalogue et mémoire d'abord,
+    LLM sinon. Moteur « LLM » : le modèle d'abord, catalogue et mémoire en repli. Les tentatives
+    2 et 3 reprennent l'échec de la précédente en sandbox (chapitre 4). Rejouable sans effet."""
     if not 1 <= attempt <= MAX_ATTEMPTS:
         raise ValueError("trois tentatives au plus")
     async with db.tenant(tenant_id) as conn:
@@ -191,8 +192,29 @@ async def fix_step(
         evidence=row["evidence"],
         confidence=row["confidence"],
     )
+
+    async def ask_llm(llm: Gateway) -> FixProposal | None:
+        return await llm_fix(
+            llm,
+            tenant_id,
+            incident_id,
+            problem=problem,
+            cause=row["cause"] or "",
+            error={k: row[k] for k in ("error_type", "error_message", "traceback")},
+            workspace=workspace,
+            tables=tables,
+            feedback=feedback,
+            sensitive_columns=policy.sensitive_columns,
+        )
+
+    proposal: FixProposal | None = None
+    # Moteur « LLM » : le modèle propose d'abord ; sans profil LLM, le graphe d'états s'applique.
+    llm_first = policy.agent_engine == "llm"
+    if llm_first and gateway is not None:
+        proposal = await ask_llm(gateway)
     # Le catalogue est déterministe : le rejouer après un échec redonnerait le même correctif.
-    proposal = catalogue.propose(problem, workspace, context) if attempt == 1 else None
+    if proposal is None and attempt == 1:
+        proposal = catalogue.propose(problem, workspace, context)
     if proposal is None and attempt == 1 and policy.reuse_min_similarity is not None:
         # Puis un correctif déjà validé pour une panne semblable (F-29), avant tout LLM.
         found = await recall_step(db, tenant_id, incident_id, gateway)
@@ -202,25 +224,15 @@ async def fix_step(
     if proposal is not None and proposal.rule_id:
         async with db.tenant(tenant_id) as conn:
             proposal = await _weigh_by_track_record(conn, proposal, proposal.rule_id)
-    if proposal is None:
+    if proposal is None and attempt > 1:
         if gateway is None:
-            if attempt > 1:
-                return FixResult(outcome="no_llm")
-        else:
-            proposal = await llm_fix(
-                gateway,
-                tenant_id,
-                incident_id,
-                problem=problem,
-                cause=row["cause"] or "",
-                error={k: row[k] for k in ("error_type", "error_message", "traceback")},
-                workspace=workspace,
-                tables=tables,
-                feedback=feedback,
-                sensitive_columns=policy.sensitive_columns,
-            )
-            if proposal is None and attempt > 1:
-                return FixResult(outcome="no_llm_fix")
+            return FixResult(outcome="no_llm")
+        if llm_first:
+            return FixResult(outcome="no_llm_fix")
+    if proposal is None and gateway is not None and not llm_first:
+        proposal = await ask_llm(gateway)
+        if proposal is None and attempt > 1:
+            return FixResult(outcome="no_llm_fix")
 
     try:
         return await _record(db, tenant_id, incident_id, row, proposal, workspace, attempt)

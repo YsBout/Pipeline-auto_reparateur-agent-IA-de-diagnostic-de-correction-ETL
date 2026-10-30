@@ -65,3 +65,36 @@ async def test_demo_keeps_a_hosted_repository(db: Database, admin_url: str, tmp_
 
     [pipeline] = await pipelines.list_pipelines(db, tid, owner)
     assert (pipeline.repository, pipeline.git_provider) == ("acme/shop", "github")
+
+
+async def test_dev_routing_keeps_local_folders_next_to_github(tmp_path: Path) -> None:
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from autorepair_core.fixes.repository import DevRouting
+    from autorepair_core.fixes.workspace import Workspace as Copy
+    from autorepair_core.pipelines import Pipeline
+
+    demo.prepare_workspace(tmp_path)
+    hosted: list[str] = []
+
+    class GitHub:
+        async def load(self, tenant_id, pipeline):  # type: ignore[no-untyped-def]
+            hosted.append(pipeline.repository)
+            return Copy({"README.md": "github"})
+
+    routing = DevRouting(LocalDirectories(tmp_path), GitHub())
+
+    def pipeline(repository: str) -> Pipeline:
+        now = datetime.now(UTC)
+        return Pipeline.model_validate(
+            {"id": uuid4(), "name": "p", "orchestrator": "dbt", "external_id": "p",
+             "repository": repository, "autonomy_level": 1, "agent_paused": False,
+             "created_at": now, "updated_at": now}
+        )  # fmt: skip
+
+    local = await routing.load(uuid4(), pipeline(demo.REPOSITORY))
+    assert local is not None and "models/marts/fct_orders.sql" in local
+    assert await routing.load(uuid4(), pipeline("acme/shop")) is not None
+    assert hosted == ["acme/shop"]
+    assert await routing.load(uuid4(), pipeline("absent")) is None

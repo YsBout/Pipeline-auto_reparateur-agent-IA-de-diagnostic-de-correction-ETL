@@ -167,7 +167,7 @@ Ces valeurs restent dans `.env`, qui n'est jamais versionné : ne les collez ni 
 3. **Tableau de bord › Lancer une démo**. La démonstration garde désormais ce dépôt : l'agent lit le modèle sur GitHub, teste le correctif en sandbox, puis ouvre la Pull Request.
 4. **File de validation** : le correctif y apparaît avec son diff, sa preuve et sa confiance. **Approuver** fusionne la Pull Request sur GitHub ; **Rejeter** la ferme.
 
-Avec l'App configurée, le worker lit **tous** les dépôts sur GitHub : un pipeline encore relié à un dossier local ne trouve plus son modèle. Pour revenir à la démonstration purement locale, videz `GITHUB_APP_ID` et redémarrez.
+En développement, les deux coexistent : un dépôt `organisation/dépôt` est lu sur GitHub, un nom simple (`shop`) désigne un dossier local de `.simulation/workspaces`. Pour revenir à la démonstration locale, il suffit de remettre `shop` comme dépôt du pipeline.
 
 ### 6.5 Recevoir les décisions prises sur GitHub (facultatif)
 
@@ -189,11 +189,11 @@ Dans l'App, cocher **Webhook › Active**, avec l'URL `https://<adresse-du-tunne
 | « PostgreSQL local injoignable » | Supabase arrêté | `make db-start` (Windows : `scripts\autorepair.ps1 db-start`) |
 | Pas de bouton « Lancer une démo » | Hors développement, ou sans la permission de gérer les intégrations | Vérifier `APP_ENV=development` ; se connecter avec un compte administrateur ou propriétaire |
 | L'incident reste « ouvert », rien dans Inngest | Serveur Inngest ou worker arrêté | Vérifier http://127.0.0.1:8288 ; relancer `make dev` |
-| Diagnostic présent, mais pas de correctif | `GITHUB_APP_ID` renseigné : le worker lit alors les dépôts sur GitHub, pas le dossier local | Relier le pipeline au dépôt GitHub (section 6.4), ou vider `GITHUB_APP_ID` dans `.env` et redémarrer |
+| Diagnostic présent, mais pas de correctif | Dépôt du pipeline introuvable : ni dossier local, ni `organisation/dépôt` GitHub | Remettre `shop` (dossier local) ou le dépôt GitHub dans Intégrations › Orchestrateurs et sources |
 | « Connecter GitHub » ne ramène pas à l'interface | Callback URL de l'App différente de `http://localhost:3000/git/github/callback`, ou case OAuth décochée | Corriger les réglages de l'App (section 6.2) |
 | `401` ou « clé privée invalide » dans les logs du worker | Clé collée sans guillemets ou tronquée | Recopier tout le `.pem` entre guillemets (section 6.3) |
 | Correctif testé, mais pas de Pull Request | App installée sur un autre dépôt, ou permissions en lecture seule | Réinstaller sur le bon dépôt ; Contents et Pull requests en écriture |
 | Pas de correctif, pipeline en « observation » | Niveau d'autonomie 0 | Le script remet le niveau 1 ; sinon Administration › Agent et pipelines |
 | Source « en erreur » | Base arrêtée ou mot de passe changé à la main | `make db-start`, puis relancer la simulation (le connecteur est recréé) |
 
-Pour tout effacer : supprimer le dossier `.simulation/`, le connecteur et le pipeline de simulation dans l'interface, et `drop schema demo_shop cascade; drop role autorepair_demo_reader;` en `postgres`. Autre possibilité, `make db-reset`, qui efface toute la base locale.
+Pour tout effacer : bouton « Nettoyer la démo » de la page d'accueil (ou `DELETE /v1/tenants/{id}/demo`, en développement seulement). Il supprime le pipeline de simulation avec ses incidents, correctifs et mémoire, le connecteur, le dossier du dépôt local, la base source `demo_shop` et son rôle de lecture, et désactive le compte de service de la simulation ; les autres pipelines du tenant ne sont pas touchés et l'action est journalisée. Une nouvelle simulation repart de zéro. Autre possibilité, `make db-reset`, qui efface toute la base locale.

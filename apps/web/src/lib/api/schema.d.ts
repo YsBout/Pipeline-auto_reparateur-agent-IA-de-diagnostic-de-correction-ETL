@@ -1270,7 +1270,12 @@ export interface paths {
          *     Développement uniquement : ailleurs, la route n'existe pas (404).
          */
         post: operations["run_demo_v1_tenants__tenant_id__demo_post"];
-        delete?: never;
+        /**
+         * Clean Demo
+         * @description Efface la démonstration : pipeline, incidents, correctifs, source, base locale et dépôt
+         *     local. Développement uniquement ; le journal d'audit est conservé.
+         */
+        delete: operations["clean_demo_v1_tenants__tenant_id__demo_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1913,6 +1918,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** DemoCleanup */
+        DemoCleanup: {
+            /** Pipelines */
+            pipelines: number;
+            /** Incidents */
+            incidents: number;
+            /** Connectors */
+            connectors: number;
+            /** Service Accounts */
+            service_accounts: number;
+            /** Source Dropped */
+            source_dropped: boolean;
         };
         /** DemoRun */
         DemoRun: {
@@ -2646,6 +2664,12 @@ export interface components {
              * @default false
              */
             require_sso: boolean;
+            /**
+             * Agent Engine
+             * @default state_graph
+             * @enum {string}
+             */
+            agent_engine: "state_graph" | "llm";
         };
         /** Profile */
         Profile: {
@@ -5649,6 +5673,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DemoRun"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clean_demo_v1_tenants__tenant_id__demo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoCleanup"];
                 };
             };
             /** @description Validation Error */

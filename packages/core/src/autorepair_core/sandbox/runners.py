@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Protocol
@@ -43,22 +44,26 @@ class LocalRunner:
         self._timeout = timeout
 
     async def run(self, job: dict[str, Any]) -> dict[str, Any]:
-        process = await asyncio.create_subprocess_exec(
-            sys.executable, "-I", "-c", RUNNER_SOURCE,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )  # fmt: skip
+        # Sous-processus lancé dans un fil, pas par asyncio : sous Windows, la boucle de
+        # `uvicorn --reload` ne sait pas créer de sous-processus (NotImplementedError).
+        return await asyncio.to_thread(self._run, json.dumps(job, default=str))
+
+    def _run(self, payload: str) -> dict[str, Any]:
         try:
-            stdout, stderr = await asyncio.wait_for(
-                process.communicate(json.dumps(job, default=str).encode()), self._timeout
+            completed = subprocess.run(  # noqa: S603 (interpréteur courant, script du produit)
+                [sys.executable, "-I", "-c", RUNNER_SOURCE],
+                input=payload.encode(),
+                capture_output=True,
+                timeout=self._timeout,
+                check=False,
             )
-        except TimeoutError as exc:
-            process.kill()
+        except subprocess.TimeoutExpired as exc:
             raise SandboxError("durée maximale dépassée") from exc
-        if process.returncode != 0:
-            raise SandboxError(stderr.decode(errors="replace")[-2000:])
-        return _report(stdout.decode())
+        except OSError as exc:
+            raise SandboxError(f"sandbox locale impossible à lancer : {exc}") from exc
+        if completed.returncode != 0:
+            raise SandboxError(completed.stderr.decode(errors="replace")[-2000:])
+        return _report(completed.stdout.decode())
 
 
 class E2BRunner:

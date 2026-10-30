@@ -1,4 +1,6 @@
 # ruff: noqa: E501
+import asyncio
+
 import pytest
 
 from autorepair_core.fixes.models import FixForm
@@ -165,3 +167,18 @@ async def test_outliers_are_checked_against_the_type_bounds(kept_filter: str, pa
     checks = {c["name"]: c for c in report["checks"]}
     assert checks["within_bounds"]["passed"] is passed
     assert report["passed"] is passed
+
+
+async def test_local_runner_works_without_asyncio_subprocesses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sous Windows, la boucle de `uvicorn --reload` ne crée pas de sous-processus : la sandbox
+    locale ne doit pas en dépendre (sinon l'agent reste bloqué à l'étape de test)."""
+
+    def unsupported(*args: object, **kwargs: object) -> None:
+        raise NotImplementedError
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", unsupported)
+    report = await LocalRunner(timeout=60).run(rename_job())
+    checks = {c["name"]: c["passed"] for c in report["checks"]}
+    assert checks["reproduction"] is True and checks["corrected_model_runs"] is True

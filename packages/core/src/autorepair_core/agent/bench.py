@@ -408,7 +408,10 @@ async def execute_run(
     try:
         workspace = await workspaces.load(tenant_id, pipeline)
         if workspace is None:
-            error = "dépôt du pipeline introuvable"
+            error = (
+                f"dépôt du pipeline introuvable : « {pipeline.repository or ''} » "
+                "(organisation/dépôt sur GitHub, ou dossier local en développement)"
+            )
         else:
             summary = await run_bench(
                 workspace, lambda relations: sampler(pipeline.id, relations), sandbox
