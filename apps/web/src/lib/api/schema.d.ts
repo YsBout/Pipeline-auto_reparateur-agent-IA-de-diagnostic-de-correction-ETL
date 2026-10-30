@@ -711,9 +711,10 @@ export interface paths {
         put?: never;
         /**
          * Approve Fix
-         * @description Approuve un correctif soumis : sa Pull Request (ou Merge Request) est fusionnée (F-23,
-         *     F-25), sauf s'il exige un second validateur (F-24). `channel=email` quand la décision suit
-         *     le lien de l'e-mail de notification.
+         * @description Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25), sauf s'il
+         *     exige un second validateur (F-24). Sans Pull Request (dépôt local, politique du tenant), la
+         *     décision est seulement enregistrée. `channel=email` quand la décision suit le lien de
+         *     l'e-mail de notification.
          */
         post: operations["approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post"];
         delete?: never;
@@ -733,7 +734,8 @@ export interface paths {
         put?: never;
         /**
          * Reject Fix
-         * @description Rejette un correctif soumis, commentaire obligatoire : la Pull Request est fermée.
+         * @description Rejette un correctif soumis, commentaire obligatoire : la Pull Request, s'il en a une,
+         *     est fermée.
          */
         post: operations["reject_fix_v1_tenants__tenant_id__fixes__fix_id__reject_post"];
         delete?: never;

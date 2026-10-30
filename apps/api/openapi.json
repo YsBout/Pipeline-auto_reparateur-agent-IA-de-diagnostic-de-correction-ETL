@@ -2307,7 +2307,7 @@
           "dépôts Git"
         ],
         "summary": "Approve Fix",
-        "description": "Approuve un correctif soumis : sa Pull Request (ou Merge Request) est fusionnée (F-23,\nF-25), sauf s'il exige un second validateur (F-24). `channel=email` quand la décision suit\nle lien de l'e-mail de notification.",
+        "description": "Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25), sauf s'il\nexige un second validateur (F-24). Sans Pull Request (dépôt local, politique du tenant), la\ndécision est seulement enregistrée. `channel=email` quand la décision suit le lien de\nl'e-mail de notification.",
         "operationId": "approve_fix_v1_tenants__tenant_id__fixes__fix_id__approve_post",
         "security": [
           {
@@ -2380,7 +2380,7 @@
           "dépôts Git"
         ],
         "summary": "Reject Fix",
-        "description": "Rejette un correctif soumis, commentaire obligatoire : la Pull Request est fermée.",
+        "description": "Rejette un correctif soumis, commentaire obligatoire : la Pull Request, s'il en a une,\nest fermée.",
         "operationId": "reject_fix_v1_tenants__tenant_id__fixes__fix_id__reject_post",
         "security": [
           {

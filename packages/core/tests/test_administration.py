@@ -104,6 +104,15 @@ async def test_a_fix_beyond_the_policy_is_held(db: Database, github: GitHubApp) 
     queue = await validation.pending_fixes(db, tid, created.owner.id, can_decide=True)
     assert [item.fix_id for item in queue.items] == [fix.id]
 
+    # Sans Pull Request, le rejet se fait dans l'interface seule.
+    class NoHosting:
+        async def close(self, *args: object) -> None:
+            raise AssertionError("pas de Pull Request à fermer")
+
+    await decisions.reject(db, NoHosting(), tid, created.owner.id, fix.id, "trop risqué")  # type: ignore[arg-type]
+    [rejected] = await list_fixes(db, tid, created.owner.id, incident_id)
+    assert rejected.status == "rejected"
+
 
 async def test_samples_kept_when_the_policy_asks(
     db: Database, github: GitHubApp, admin_url: str

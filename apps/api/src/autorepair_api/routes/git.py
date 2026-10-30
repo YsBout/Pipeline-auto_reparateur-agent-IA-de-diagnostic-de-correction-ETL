@@ -173,9 +173,10 @@ async def approve_fix(
     request: Request,
     channel: DecisionChannel = "web",
 ) -> Approval:
-    """Approuve un correctif soumis : sa Pull Request (ou Merge Request) est fusionnée (F-23,
-    F-25), sauf s'il exige un second validateur (F-24). `channel=email` quand la décision suit
-    le lien de l'e-mail de notification."""
+    """Approuve un correctif soumis : sa Pull Request est fusionnée (F-23, F-25), sauf s'il
+    exige un second validateur (F-24). Sans Pull Request (dépôt local, politique du tenant), la
+    décision est seulement enregistrée. `channel=email` quand la décision suit le lien de
+    l'e-mail de notification."""
     hosting: GitHosting = request.app.state.hosting
     try:
         outcome = await decisions.approve(db, hosting, tenant_id, identity.user_id, fix_id, channel)
@@ -203,7 +204,8 @@ async def reject_fix(
     request: Request,
     channel: DecisionChannel = "web",
 ) -> Response:
-    """Rejette un correctif soumis, commentaire obligatoire : la Pull Request est fermée."""
+    """Rejette un correctif soumis, commentaire obligatoire : la Pull Request, s'il en a une,
+    est fermée."""
     hosting: GitHosting = request.app.state.hosting
     try:
         await decisions.reject(

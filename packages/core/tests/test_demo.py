@@ -10,6 +10,7 @@ from autorepair_core.agent import diagnosis, repair, submit, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.db import Database
 from autorepair_core.fixes.repository import LocalDirectories
+from autorepair_core.git import decisions
 from autorepair_core.sandbox.runners import LocalRunner
 from autorepair_core.secrets import LocalKeyProvider, SecretStore
 from autorepair_core.tenancy.models import Actor
@@ -56,6 +57,15 @@ async def test_demo_repairs_the_renamed_column(
     [item] = queue.items
     assert item.incident_id == incident and item.pr_url is None
     assert (await submit.submit_step(db, tid, incident, None)).outcome == "already_handled"
+
+    # La décision se prend dans l'interface seule : rien à fusionner chez GitHub.
+    class NoHosting:
+        async def merge(self, *args: object) -> None:
+            raise AssertionError("pas de Pull Request à fusionner")
+
+    outcome = await decisions.approve(db, NoHosting(), tid, owner, item.fix_id)  # type: ignore[arg-type]
+    assert outcome == "approved"
+    assert (await validation.pending_fixes(db, tid, owner, can_decide=True)).items == []
 
 
 async def test_demo_keeps_a_hosted_repository(db: Database, admin_url: str, tmp_path: Path) -> None:
