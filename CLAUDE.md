@@ -3,6 +3,7 @@
 - Spécification : `Cahier des charges — Pipeline auto-réparateur (SaaS).md`. Synthèse : `CONTEXTE.md`. Suivi : `AVANCEMENT.md`, à mettre à jour à chaque changement livré.
 - Langue : documentation, commentaires et messages de commit en français.
 - Commandes : `make setup`, `make check` (doit passer avant tout commit), `make gen-api` après un changement d'API.
+- L'utilisateur travaille sous Windows, sans `make` : dans la documentation et les messages qui lui sont destinés, donner uniquement les commandes Windows (`install.cmd`, `dev.cmd`, `scripts\autorepair.ps1 …`), jamais de commande `make`. Le Makefile reste réservé à la CI et aux assistants.
 
 ## Commits et Pull Requests
 

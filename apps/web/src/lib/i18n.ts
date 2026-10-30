@@ -250,6 +250,15 @@ const fr = {
   validationReminderHours: "Rappel des validateurs sans décision (heures)",
   noLimit: "aucun",
   escalatedTitle: "Confié à un humain",
+  agentFailures: "Réparations en panne",
+  agentFailureTitle: "Panne de l'agent à l'étape « {step} »",
+  agentFailureHelp: "L'agent réessaie seul ; corrigez la cause si l'erreur persiste.",
+  agentStepQualify: "Qualifier",
+  agentStepRecall: "Chercher en mémoire",
+  agentStepFix: "Corriger",
+  agentStepTest: "Tester en sandbox",
+  agentStepSubmit: "Soumettre la Pull Request",
+  agentStepEscalate: "Confier à un humain",
   escalationAttempts: "L'agent a épuisé ses tentatives de correction.",
   escalationTokens: "Le plafond de jetons LLM de l'incident est atteint.",
   escalationDuration: "La durée maximale de travail de l'agent sur l'incident est atteinte.",
@@ -699,6 +708,15 @@ const en: Messages = {
   validationReminderHours: "Remind validators without a decision (hours)",
   noLimit: "none",
   escalatedTitle: "Handed over to a human",
+  agentFailures: "Failing repairs",
+  agentFailureTitle: "Agent failure at step “{step}”",
+  agentFailureHelp: "The agent retries on its own; fix the cause if the error persists.",
+  agentStepQualify: "Qualify",
+  agentStepRecall: "Search memory",
+  agentStepFix: "Fix",
+  agentStepTest: "Test in sandbox",
+  agentStepSubmit: "Submit the pull request",
+  agentStepEscalate: "Hand over to a human",
   escalationAttempts: "The agent ran out of fix attempts.",
   escalationTokens: "The incident's LLM token ceiling was reached.",
   escalationDuration: "The agent's maximum working time on the incident was reached.",
@@ -961,6 +979,23 @@ const RISK_KEYS = { low: "riskLow", medium: "riskMedium", high: "riskHigh" } as 
 export function riskLabel(messages: Messages, level: string | null | undefined): string {
   const key = level ? RISK_KEYS[level as keyof typeof RISK_KEYS] : undefined;
   return key ? messages[key] : messages.riskUnknown;
+}
+
+// Nom d'étape Inngest (« tester-2 ») vers son libellé, tentative comprise.
+const AGENT_STEP_LABELS: Record<string, keyof Messages> = {
+  qualifier: "agentStepQualify",
+  "chercher-en-memoire": "agentStepRecall",
+  corriger: "agentStepFix",
+  tester: "agentStepTest",
+  soumettre: "agentStepSubmit",
+  escalader: "agentStepEscalate",
+};
+
+export function agentStepLabel(t: Messages, step: string | null | undefined): string {
+  const match = /^(.*?)(?:-(\d+))?$/.exec(step ?? "");
+  const key = match ? AGENT_STEP_LABELS[match[1]] : undefined;
+  if (!key) return step ?? "";
+  return match?.[2] ? `${t[key]} (${t.attemptOf.replace("{n}", match[2])})` : t[key];
 }
 
 export function formatDate(locale: Locale, value: string): string {

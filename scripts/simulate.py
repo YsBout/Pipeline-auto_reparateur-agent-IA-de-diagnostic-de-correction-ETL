@@ -76,13 +76,13 @@ def send_failure(api_url: str, key: str) -> dict[str, object]:
 def check_settings(settings: Settings) -> tuple[str, Path]:
     """Base superutilisateur et dossier des dépôts, renseignés par l'installation."""
     sys.path.insert(0, str(ROOT / "scripts"))
-    # Script voisin : mêmes réglages par défaut que l'installation et `make dev`.
+    # Script voisin : mêmes réglages par défaut que l'installation et `dev.cmd`.
     from configure import ensure_dev_defaults
 
     if ensure_dev_defaults() or not settings.dev_workspaces_dir:
         sys.exit(
-            ".env complété pour la démonstration : redémarrez les services (make dev ou "
-            "dev.cmd), puis relancez cette commande."
+            ".env complété pour la démonstration : redémarrez les services (dev.cmd), "
+            "puis relancez cette commande."
         )
     return settings.demo_admin_database_url or "", Path(settings.dev_workspaces_dir)
 
@@ -124,7 +124,7 @@ async def main() -> None:
     try:
         result = send_failure(args.api_url, key)
     except httpx.HTTPError as exc:
-        sys.exit(f"API injoignable ({exc}) : lancez les services avec `make dev`, puis relancez.")
+        sys.exit(f"API injoignable ({exc}) : lancez les services avec dev.cmd, puis relancez.")
     incident = result.get("incident_id")
     print(f"  ✓ incident {incident}")
     print()

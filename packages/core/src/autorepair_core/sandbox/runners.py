@@ -50,8 +50,10 @@ class LocalRunner:
 
     def _run(self, payload: str) -> dict[str, Any]:
         try:
+            # `-X utf8` : sous Windows, stdin et stdout suivent sinon la page de code du poste
+            # (cp1252), et le rapport accentué ne se relit plus (UnicodeDecodeError).
             completed = subprocess.run(  # noqa: S603 (interpréteur courant, script du produit)
-                [sys.executable, "-I", "-c", RUNNER_SOURCE],
+                [sys.executable, "-I", "-X", "utf8", "-c", RUNNER_SOURCE],
                 input=payload.encode(),
                 capture_output=True,
                 timeout=self._timeout,
@@ -63,7 +65,7 @@ class LocalRunner:
             raise SandboxError(f"sandbox locale impossible à lancer : {exc}") from exc
         if completed.returncode != 0:
             raise SandboxError(completed.stderr.decode(errors="replace")[-2000:])
-        return _report(completed.stdout.decode())
+        return _report(completed.stdout.decode("utf-8"))
 
 
 class E2BRunner:

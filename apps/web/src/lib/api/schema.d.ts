@@ -2279,6 +2279,12 @@ export interface components {
             escalated_at?: string | null;
             /** Escalation Reason */
             escalation_reason?: ("attempts" | "tokens" | "duration") | null;
+            /** Agent Error */
+            agent_error?: string | null;
+            /** Agent Error Step */
+            agent_error_step?: string | null;
+            /** Agent Error At */
+            agent_error_at?: string | null;
         };
         /** IncidentDetail */
         IncidentDetail: {

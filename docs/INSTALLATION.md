@@ -23,7 +23,7 @@ Le script d'installation installe lui-même ce qui manque ; il suffit d'avoir `b
 | Node.js | 22 ou plus | dernière 22.x de nodejs.org, **somme SHA-256 vérifiée**, extraite dans `~/.local/share/autorepair` ; un Node.js plus ancien du système reste en place |
 | pnpm | celle de `package.json` (10.28) | activé par corepack dans `~/.local/bin`, sinon `npm install --prefix ~/.local` |
 | Docker | récent, démarré | jamais installé par le script (droits d'administrateur) : la commande à lancer est affichée ; sinon `--no-db`. Sous macOS, Docker Desktop arrêté est démarré |
-| git, make | — | simple avertissement : ni l'un ni l'autre n'est nécessaire à l'installation |
+| git | — | simple avertissement : il n'est pas nécessaire à l'installation |
 
 Tout reste dans le dossier de l'utilisateur : ni `sudo`, ni paquet du système. Si `~/.local/bin` n'était pas dans le `PATH`, une ligne repérée par un commentaire `# autorepair` est ajoutée une seule fois au profil du shell (`~/.bashrc`, `~/.zshrc`, `~/.bash_profile` sous macOS, sinon `~/.profile`) ; pour désinstaller, supprimer cette ligne, `~/.local/share/autorepair` et les liens `node`, `npm`, `npx`, `corepack`, `pnpm` de `~/.local/bin`.
 
@@ -39,7 +39,7 @@ scripts/install.sh --no-install  # échouer plutôt qu'installer un prérequis m
 git clone https://github.com/KIRaDV777/Pipeline-auto-r-parateur-agent-IA-de-diagnostic-et-de-correction-d-ETL.git
 cd Pipeline-auto-r-parateur-agent-IA-de-diagnostic-et-de-correction-d-ETL
 scripts/install.sh
-make dev
+uv run python scripts/dev.py
 ```
 
 Le script :
@@ -53,11 +53,11 @@ Le script :
 
 On peut le relancer sans risque : il ne remplace jamais une valeur déjà renseignée et n'efface jamais la base. Avec un PostgreSQL fourni à part, utiliser `scripts/install.sh --no-db`.
 
-`make dev` lance les quatre services dans le même terminal, chaque ligne préfixée du service qui l'écrit ; Ctrl+C arrête tout.
+`uv run python scripts/dev.py` lance les quatre services dans le même terminal, chaque ligne préfixée du service qui l'écrit ; Ctrl+C arrête tout.
 
 ## 3 bis. Installation sous Windows
 
-Rien à installer à la main : ni `make`, ni bash, ni `openssl`. Le script installe ce qui manque par winget, présent sur Windows 10 et 11.
+Rien à installer à la main : ni bash, ni `openssl`. Le script installe ce qui manque par winget, présent sur Windows 10 et 11.
 
 1. Installer [Git pour Windows](https://git-scm.com/download/win) (ou `winget install Git.Git`).
 2. Cloner le dépôt **dans un dossier court**. Les dépendances JavaScript créent des chemins profonds, et Windows limite les chemins à 260 caractères :
@@ -75,17 +75,18 @@ Rien à installer à la main : ni `make`, ni bash, ni `openssl`. Le script insta
    `-DryRun` montre ce qui serait installé sans rien modifier ; `-NoInstall` échoue au lieu d'installer. L'ancien `-InstallPrereqs` reste accepté.
 4. Double-cliquer sur **`dev.cmd`** (ou `scripts\autorepair.ps1 dev`) pour lancer les services, puis ouvrir http://localhost:3000.
 
-| Commande Windows | Équivalent `make` |
+| Commande Windows | Rôle |
 | --- | --- |
-| `scripts\autorepair.ps1 install` (`-NoDb` sans Supabase local) | `scripts/install.sh` |
-| `scripts\autorepair.ps1 dev` | `make dev` |
-| `scripts\autorepair.ps1 check` | `make check` |
-| `scripts\autorepair.ps1 test`, `lint`, `typecheck`, `format` | `make test`, `make lint`… |
-| `scripts\autorepair.ps1 gen-api` | `make gen-api` |
-| `scripts\autorepair.ps1 bench` | `make bench` |
-| `scripts\autorepair.ps1 simulate -Email vous@exemple.fr` | `make simulate EMAIL=vous@exemple.fr` |
-| `scripts\autorepair.ps1 db-start`, `db-stop`, `db-reset` | `make db-start`… |
-| `scripts\autorepair.ps1 db-migrate` | `make db-migrate` |
+| `scripts\autorepair.ps1 install` (`-NoDb` sans Supabase local) | installation |
+| `dev.cmd` ou `scripts\autorepair.ps1 dev` | lance les services (applique aussi les migrations en attente) |
+| `scripts\autorepair.ps1 check` | lint, types et tests, comme la CI |
+| `scripts\autorepair.ps1 test`, `lint`, `typecheck`, `format` | un contrôle à la fois |
+| `scripts\autorepair.ps1 gen-api` | régénère le schéma OpenAPI et le client TypeScript |
+| `scripts\autorepair.ps1 bench` | banc d'injection de pannes |
+| `scripts\autorepair.ps1 simulate -Email vous@exemple.fr` | simulation locale d'une panne |
+| `scripts\autorepair.ps1 github-app` | crée l'App GitHub et remplit `.env` |
+| `scripts\autorepair.ps1 db-start`, `db-stop`, `db-reset` | Supabase local |
+| `scripts\autorepair.ps1 db-migrate` | applique les migrations en attente, sans rien effacer |
 
 Si PowerShell refuse d'exécuter le script (« l'exécution de scripts est désactivée »), passer par `install.cmd` et `dev.cmd`, qui le lancent sans changer la politique du poste. Ou bien, une fois pour toutes : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
@@ -98,7 +99,8 @@ La CI installe le projet par ce script sur un Windows réel (Windows PowerShell 
 Pour faire les mêmes étapes à la main :
 
 ```bash
-make setup                        # dépendances + .env avec secrets locaux générés (scripts/configure.py)
+uv sync && pnpm install          # dépendances
+uv run python scripts/configure.py  # .env avec secrets locaux générés
 pnpm supabase start               # Supabase local (Docker)
 pnpm supabase status -o env       # clés à reporter dans .env
 ```
@@ -111,7 +113,7 @@ NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé anon>
 ```
 
-Lancer les services, tous ensemble (`make dev`, ou `uv run python scripts/dev.py` sans `make`) ou un par terminal : `make dev-api`, `make dev-worker`, `make dev-inngest`, `make dev-web`. Pour reporter les clés de Supabase local sans le script : `uv run python scripts/configure.py --from-supabase`.
+Lancer les services, tous ensemble : `dev.cmd` sous Windows, `uv run python scripts/dev.py` ailleurs. Pour reporter les clés de Supabase local sans le script : `uv run python scripts/configure.py --from-supabase`.
 
 ## 5. Premier parcours
 
@@ -121,6 +123,8 @@ Pour voir l'agent réparer une vraie panne sans aucun compte externe : bouton **
 2. Créer le premier tenant : vous en devenez propriétaire. Le **Tableau de bord** propose alors trois premiers pas : brancher le dépôt, relier l'orchestrateur, inviter les validateurs.
 3. Dans **Administration › Équipe et rôles**, inviter les validateurs. Dans **Intégrations › Dépôts Git**, brancher le dépôt (section 6), puis, dans **Intégrations › Orchestrateurs et sources**, choisir l'hébergeur et le dépôt de chaque pipeline.
    Les limites de l'agent se règlent dans **Administration › Politique** : plafond de jetons LLM par incident (200 000 par défaut, vide pour aucun), durée maximale de travail par incident (30 minutes) et délai de rappel des validateurs quand un correctif soumis attend une décision (24 heures, trois rappels au plus, vide pour aucun). Au-delà d'une limite, l'agent s'arrête et confie l'incident à un humain, avec le motif.
+   Le **moteur de l'agent** se choisit en tête du même formulaire : *graphe d'états* (par défaut : règles, catalogue et mémoire d'abord, LLM pour l'inconnu) ou *LLM d'abord* (le modèle qualifie et propose, règles et catalogue en repli ; un profil LLM actif est nécessaire).
+   Si une étape de la réparation tombe en panne (sandbox, dépôt, modèle, GitHub), l'étape et le message s'affichent en rouge sur la page de l'incident et en tête de la **File de validation**, sous « Réparations en panne ». L'agent réessaie seul ; le message disparaît quand l'étape réussit.
 4. Créer un compte de service portant `events:ingest` et sa clé (affichée une seule fois) :
    `POST /v1/tenants/{id}/service-accounts`, puis `POST /v1/tenants/{id}/service-accounts/{sa}/keys`.
 5. Envoyer un échec de test :
@@ -152,9 +156,9 @@ Toutes sont facultatives en développement. Les secrets des clients (jetons, cl�
 
 GitHub est le seul hébergeur Git pris en charge. L'App se crée en un clic :
 
-```bash
-make github-app                          # Windows : scripts\autorepair.ps1 github-app
-make github-app ORG=mon-organisation     # pour une organisation (Windows : -Org mon-organisation)
+```powershell
+scripts\autorepair.ps1 github-app                       # votre compte
+scripts\autorepair.ps1 github-app -Org mon-organisation  # une organisation
 ```
 
 Le navigateur s'ouvre sur GitHub avec tous les réglages préremplis : permissions **Contents** et **Pull requests** en écriture, autorisation OAuth à l'installation, URL de retour `{APP_URL}/git/github/callback`. Cliquez sur **Create GitHub App** : le script écrit dans `.env` l'identifiant, le nom court, la clé privée, les identifiants OAuth et le secret du webhook. Redémarrez les services, puis, dans **Intégrations › Dépôts Git**, cliquez sur « Connecter GitHub » et installez l'App sur le seul dépôt du pipeline.
@@ -295,10 +299,10 @@ Tout est facultatif : sans ces variables, rien ne part. Chaque signal est étiqu
 
 ## 8. Contrôles et tests
 
-```bash
-make check        # lint, types et tests, comme la CI ; à faire passer avant chaque commit
-make bench        # banc d'injection de pannes (120 pannes), comparé à la référence
-TEST_ADMIN_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres uv run pytest
+```powershell
+scripts\autorepair.ps1 check   # lint, types et tests, comme la CI ; à faire passer avant chaque commit
+scripts\autorepair.ps1 bench   # banc d'injection de pannes (120 pannes), comparé à la référence
+$env:TEST_ADMIN_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"; uv run pytest
 ```
 
 Les tests de base de données créent une base jetable et y appliquent les migrations. Sans PostgreSQL disponible, ils sont ignorés en local.
@@ -317,11 +321,11 @@ Les tests de base de données créent une base jetable et y appliquent les migra
 | Profil Ollama ou LM Studio : la vérification échoue (`APIConnectionError`) | Serveur de modèles arrêté, mauvais port, ou proxy d'entreprise qui intercepte `localhost` | `curl http://localhost:11434/api/tags` (ou `:1234/v1/models`) ; avec un proxy, `NO_PROXY=localhost,127.0.0.1` dans l'environnement du worker |
 | Profil Ollama ou LM Studio : connexion réussie mais « sortie structurée » refusée | Modèle trop petit pour suivre un schéma JSON | Choisir un modèle plus capable (8B ou plus), puis revérifier |
 | Windows : `docker` introuvable juste après l'installation | Session ouverte avant l'installation | fermer la session, ouvrir Docker Desktop, relancer `install.cmd` |
-| Les écrans de l'interface restent en erreur (« Failed to fetch ») | API arrêtée, ou `NEXT_PUBLIC_API_URL` absente de `apps/web/.env.local` | `make dev-api`, vérifier `apps/web/.env.local`, relancer `make dev-web` |
+| Les écrans de l'interface restent en erreur (« Failed to fetch ») | API arrêtée, ou `NEXT_PUBLIC_API_URL` absente de `apps/web/.env.local` | relancer `dev.cmd`, vérifier `apps/web/.env.local` |
 | Erreur CORS dans le navigateur | Origine de l'interface absente de `CORS_ORIGINS` | ajouter l'origine exacte (schéma, hôte, port) |
 | Le lien de connexion renvoie une erreur de redirection | URL absente des redirections de Supabase Auth | `supabase/config.toml` en local ; réglages Auth du projet en préproduction |
 | 401 sur toutes les routes | Jeton Supabase non vérifiable | `SUPABASE_JWT_SECRET` en local, ou `SUPABASE_URL` joignable (JWKS) |
-| Rien ne se passe après un échec reçu | Worker ou serveur Inngest arrêté | `make dev-worker` et `make dev-inngest` ; voir le tableau de bord Inngest |
+| Rien ne se passe après un échec reçu | Worker ou serveur Inngest arrêté | relancer `dev.cmd` ; voir le tableau de bord Inngest |
 | Port déjà utilisé | Ancien processus | `lsof -i :8000` (ou le port en cause), puis arrêter le processus |
-| `violates check constraint …` à l'enregistrement (par exemple « llm_profiles_provider_check » en créant un profil Ollama ou LM Studio) | Base locale restée sur une ancienne version : la migration qui autorise la nouvelle valeur n'est pas appliquée | `make db-migrate` (Windows : `scripts\autorepair.ps1 db-migrate`), sans rien effacer. `make dev` et `dev.cmd` le font aussi au démarrage quand Supabase local tourne |
-| Repartir d'une base propre | Données locales à jeter | `make db-reset` (efface la base locale) |
+| `violates check constraint …` à l'enregistrement (par exemple « llm_profiles_provider_check » en créant un profil Ollama ou LM Studio) | Base locale restée sur une ancienne version : la migration qui autorise la nouvelle valeur n'est pas appliquée | `scripts\autorepair.ps1 db-migrate`, sans rien effacer. `dev.cmd` le fait aussi au démarrage quand Supabase local tourne |
+| Repartir d'une base propre | Données locales à jeter | `scripts\autorepair.ps1 db-reset` (efface la base locale) |

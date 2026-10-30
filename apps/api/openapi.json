@@ -7202,6 +7202,40 @@
               }
             ],
             "title": "Escalation Reason"
+          },
+          "agent_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Error"
+          },
+          "agent_error_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Error Step"
+          },
+          "agent_error_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Error At"
           }
         },
         "type": "object",

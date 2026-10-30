@@ -120,3 +120,7 @@ class Incident(BaseModel):
     # L'agent a passé la main à un humain : tentatives épuisées, ou budget de l'incident.
     escalated_at: datetime | None = None
     escalation_reason: Literal["attempts", "tokens", "duration"] | None = None
+    # Panne de l'agent en cours de réparation (étape, message masqué), effacée à la reprise.
+    agent_error: str | None = None
+    agent_error_step: str | None = None
+    agent_error_at: datetime | None = None

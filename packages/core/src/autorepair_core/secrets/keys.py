@@ -179,5 +179,8 @@ def key_provider_from_settings(settings: Settings) -> KeyProvider:
     if settings.is_production:
         raise RuntimeError("en production, la clé maître doit venir d'AWS KMS : KMS_PROVIDER=aws")
     if settings.secrets_master_key is None:
-        raise RuntimeError("SECRETS_MASTER_KEY manquante : lancer `make setup`")
+        raise RuntimeError(
+            "SECRETS_MASTER_KEY manquante : relancer install.cmd "
+            "(ou `uv run python scripts/configure.py`)"
+        )
     return LocalKeyProvider(base64.b64decode(settings.secrets_master_key.get_secret_value()))

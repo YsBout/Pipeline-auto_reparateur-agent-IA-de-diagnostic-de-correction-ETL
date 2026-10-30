@@ -63,7 +63,7 @@ def _apply_migrations() -> None:
     # Supabase arrêté, ou PostgreSQL fourni à part : on prévient sans bloquer.
     print(
         "! migrations non appliquées (Supabase local arrêté ?) : "
-        "démarrez-le (make db-start), puis make db-migrate"
+        "démarrez-le (scripts\\autorepair.ps1 db-start), puis relancez dev.cmd"
     )
 
 

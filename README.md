@@ -22,32 +22,35 @@ Python est géré par **uv** (workspace, Python 3.12), JavaScript par **pnpm** (
 - [uv](https://docs.astral.sh/uv/) ≥ 0.9 (installe Python 3.12 tout seul)
 - Node.js ≥ 22 et pnpm 10 (`corepack enable`)
 - Docker, uniquement pour Supabase local
-- `make`, pour les commandes du quotidien
+- ni `make` ni bash : sous Windows, `install.cmd`, `dev.cmd` et `scripts\autorepair.ps1` suffisent
 
 `scripts/install.sh` installe lui-même uv, Node.js et pnpm s'ils manquent, dans `~/.local`, sans `sudo` (`--dry-run` pour voir ce qu'il ferait).
 
 ## Installation
 
+Sous Windows : double-cliquer sur `install.cmd` (prérequis par winget, dépendances, `.env`, Supabase local), puis sur `dev.cmd`, qui lance API, worker, Inngest et interface (Ctrl+C arrête tout).
+
+Sous Linux ou macOS :
+
 ```bash
-scripts/install.sh   # prérequis, dépendances, .env, Supabase local, apps/web/.env.local
-make dev             # lance API, worker, Inngest et interface (Ctrl+C arrête tout)
+scripts/install.sh            # prérequis, dépendances, .env, Supabase local, apps/web/.env.local
+uv run python scripts/dev.py  # lance les quatre services
 ```
 
-Sous Windows : double-cliquer sur `install.cmd`, puis `dev.cmd` (ou `scripts\autorepair.ps1 install`, qui installe par winget ce qui manque). Ni `make` ni bash ne sont nécessaires.
-
-Pour voir l'agent réparer une panne réelle en local (base PostgreSQL locale, dépôt dbt, sandbox) : bouton **« Lancer une démo »** du tableau de bord, ou `make simulate EMAIL=vous@exemple.fr` ; voir [docs/SIMULATION.md](./docs/SIMULATION.md).
+Pour voir l'agent réparer une panne réelle en local (base PostgreSQL locale, dépôt dbt, sandbox) : bouton **« Lancer une démo »** du tableau de bord, ou `scripts\autorepair.ps1 simulate -Email vous@exemple.fr` ; voir [docs/SIMULATION.md](./docs/SIMULATION.md).
 
 Le guide complet est dans [docs/INSTALLATION.md](./docs/INSTALLATION.md) : étapes manuelles, premier parcours, intégrations (GitHub, LLM, e-mail, E2B, S3), préproduction et dépannage.
 
 ## Lancer les services
 
-```bash
-make dev         # tout d'un coup, ou une cible par terminal :
-make dev-api      # API         http://127.0.0.1:8000  (documentation : /docs)
-make dev-worker   # worker      http://127.0.0.1:8001
-make dev-inngest  # Inngest     http://127.0.0.1:8288  (tableau de bord local)
-make dev-web      # interface   http://localhost:3000
-```
+`dev.cmd` (ou `scripts\autorepair.ps1 dev`) lance tout d'un coup :
+
+| Service | Adresse |
+| --- | --- |
+| API | http://127.0.0.1:8000 (documentation : /docs) |
+| Worker | http://127.0.0.1:8001 |
+| Inngest | http://127.0.0.1:8288 (tableau de bord local) |
+| Interface | http://localhost:3000 |
 
 | Service local | Port |
 | --- | --- |
@@ -67,7 +70,7 @@ Le run de la fonction `ping` apparaît dans le tableau de bord Inngest.
 
 ## Tests
 
-Les tests de base de données créent une base jetable, y appliquent `supabase/migrations`, puis la suppriment. Ils utilisent Supabase local (`make db-start`) ou tout PostgreSQL 15+ avec pgvector, désigné par `TEST_ADMIN_DATABASE_URL` (superutilisateur). Sans serveur, ils sont ignorés en local ; en CI (`REQUIRE_DB=1`), ils échouent.
+Les tests de base de données créent une base jetable, y appliquent `supabase/migrations`, puis la suppriment. Ils utilisent Supabase local (`scripts\autorepair.ps1 db-start`) ou tout PostgreSQL 15+ avec pgvector, désigné par `TEST_ADMIN_DATABASE_URL` (superutilisateur). Sans serveur, ils sont ignorés en local ; en CI (`REQUIRE_DB=1`), ils échouent.
 
 ```bash
 TEST_ADMIN_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres uv run pytest
@@ -77,12 +80,12 @@ La suite `packages/core/tests/test_tenant_isolation.py` vérifie l'isolation ent
 
 ## Contrôles
 
-```bash
-make check        # lint + types + tests (identique à la CI)
-make format       # formatage Python
-make gen-api      # après un changement d'API : régénère openapi.json et le client TypeScript
-make db-reset     # rejoue les migrations et le seed
-make bench        # banc d'injection de pannes (120 pannes), comparé à bench/baseline.json
+```powershell
+scripts\autorepair.ps1 check     # lint + types + tests (identique à la CI)
+scripts\autorepair.ps1 format    # formatage Python
+scripts\autorepair.ps1 gen-api   # après un changement d'API : régénère openapi.json et le client TypeScript
+scripts\autorepair.ps1 db-reset  # rejoue les migrations et le seed
+scripts\autorepair.ps1 bench     # banc d'injection de pannes (120 pannes), comparé à bench/baseline.json
 ```
 
 La CI (`.github/workflows`) exécute ruff, mypy, pytest, ESLint, tsc, Vitest et le build Next.js. Elle vérifie aussi que le schéma OpenAPI et le client TypeScript sont à jour, et lance Semgrep et gitleaks. Dependabot met à jour les dépendances uv, npm et GitHub Actions chaque semaine.

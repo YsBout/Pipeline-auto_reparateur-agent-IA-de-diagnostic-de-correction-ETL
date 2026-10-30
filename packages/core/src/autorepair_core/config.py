@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     github_api_url: str = "https://api.github.com"
     github_url: str = "https://github.com"
     github_webhook_secret: SecretStr | None = None
-    # Signature du paramètre `state` des retours d'installation (généré par `make setup`).
+    # Signature du paramètre `state` des retours d'installation (généré à l'installation).
     app_signing_secret: SecretStr | None = None
 
     # E-mail transactionnel (Resend) et adresse de l'interface pour les liens des notifications.

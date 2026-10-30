@@ -1,15 +1,16 @@
 """Fonctions Inngest : les étapes durables de l'agent (chapitre 4)."""
 
+import contextlib
 import functools
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
-from typing import Any
+from typing import Any, TypeVar
 from uuid import UUID
 
 import inngest
 
 from autorepair_core import administration, contracts, metrics, observability, validation
-from autorepair_core.agent import bench, diagnosis, memory, repair, submit, verify
+from autorepair_core.agent import bench, diagnosis, failures, memory, repair, submit, verify
 from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.orchestrators import OrchestratorError
 from autorepair_core.detection.models import IngestResult
@@ -25,6 +26,8 @@ from autorepair_worker.client import inngest_client
 STALLED_AFTER_SECONDS = 120
 # Rappels aux validateurs tant qu'un correctif soumis n'est pas décidé, au plus.
 MAX_VALIDATION_REMINDERS = 3
+
+T = TypeVar("T")
 
 
 @inngest_client.create_function(
@@ -131,35 +134,64 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
             if not await ctx.step.run(f"rappeler-{reminder}", remind(reminder)):
                 return
 
-    qualified = await ctx.step.run("qualifier", qualify)
+    def watched(name: str, step: Callable[[], Awaitable[T]]) -> Callable[[], Awaitable[T]]:
+        """Une panne de l'étape (exception ou arrêt) est notée sur l'incident, visible dans
+        l'interface ; l'exception est relancée pour qu'Inngest réessaie. La note disparaît
+        quand l'étape réussit."""
+
+        async def run() -> T:
+            db = state.get().db
+            try:
+                result = await step()
+            except Exception as exc:
+                # La note ne doit jamais masquer la panne d'origine.
+                with contextlib.suppress(Exception):
+                    await failures.record(db, tenant_id, incident_id, name, exc)
+                raise
+            stopped = failures.blocking(result)
+            if stopped is not None:
+                await failures.record(db, tenant_id, incident_id, name, stopped)
+            else:
+                await failures.clear(db, tenant_id, incident_id, name)
+            return result
+
+        return run
+
+    qualified = await ctx.step.run("qualifier", watched("qualifier", qualify))
     if qualified["outcome"] not in {"diagnosed", "already_handled"}:
         return {"qualification": qualified}
     steps: dict[str, Any] = {
         "qualification": qualified,
-        "memoire": await ctx.step.run("chercher-en-memoire", recall),
+        "memoire": await ctx.step.run(
+            "chercher-en-memoire", watched("chercher-en-memoire", recall)
+        ),
     }
     # Boucle bornée : corriger puis tester, trois tentatives au plus (chapitre 4).
     for attempt in range(1, repair.MAX_ATTEMPTS + 1):
-        fixed = await ctx.step.run(f"corriger-{attempt}", fix(attempt))
+        fixed = await ctx.step.run(
+            f"corriger-{attempt}", watched(f"corriger-{attempt}", fix(attempt))
+        )
         steps[f"correctif-{attempt}"] = fixed
         if fixed["outcome"] == "budget_exhausted":
             steps["escalade"] = await ctx.step.run(
-                "escalader", functools.partial(escalate, attempt - 1)
+                "escalader", watched("escalader", functools.partial(escalate, attempt - 1))
             )
             return steps
         if fixed["outcome"] not in {"proposed", "already_handled"}:
             break
-        tested = await ctx.step.run(f"tester-{attempt}", test)
+        tested = await ctx.step.run(f"tester-{attempt}", watched(f"tester-{attempt}", test))
         steps[f"test-{attempt}"] = tested
         if tested["outcome"] in {"passed", "already_handled"}:
-            steps["soumission"] = await ctx.step.run("soumettre", send)
+            steps["soumission"] = await ctx.step.run("soumettre", watched("soumettre", send))
             if steps["soumission"]["outcome"] == "submitted":
                 await await_decision()
             return steps
         if tested["outcome"] != "failed":
             return steps
     if any(str(k).startswith("test-") for k in steps):
-        steps["escalade"] = await ctx.step.run("escalader", lambda: escalate(attempt))
+        steps["escalade"] = await ctx.step.run(
+            "escalader", watched("escalader", functools.partial(escalate, attempt))
+        )
     return steps
 
 

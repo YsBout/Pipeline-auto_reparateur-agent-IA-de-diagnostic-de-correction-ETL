@@ -1,5 +1,7 @@
 # ruff: noqa: E501
 import asyncio
+import json
+import subprocess
 
 import pytest
 
@@ -182,3 +184,23 @@ async def test_local_runner_works_without_asyncio_subprocesses(
     report = await LocalRunner(timeout=60).run(rename_job())
     checks = {c["name"]: c["passed"] for c in report["checks"]}
     assert checks["reproduction"] is True and checks["corrected_model_runs"] is True
+
+
+async def test_local_runner_speaks_utf8_whatever_the_code_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sous Windows, le sous-processus écrirait sinon en cp1252 : « è » devient 0xe8 et le
+    rapport ne se relit plus (UnicodeDecodeError dans le banc de pannes)."""
+    calls: list[list[str]] = []
+    real_run = subprocess.run
+
+    def spy(args: list[str], **kwargs: object) -> object:
+        calls.append(args)
+        return real_run(args, **kwargs)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(subprocess, "run", spy)
+    job = rename_job()
+    job["tables"]["stg_orders"]["rows"] = [[1, "crème brûlée"]]  # type: ignore[index]
+    report = await LocalRunner(timeout=60).run(job)
+    assert calls and calls[0][1:4] == ["-I", "-X", "utf8"]
+    assert "crème brûlée" in json.dumps(report, ensure_ascii=False)

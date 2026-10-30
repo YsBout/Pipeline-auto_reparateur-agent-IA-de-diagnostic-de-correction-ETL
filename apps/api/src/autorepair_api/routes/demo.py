@@ -43,7 +43,7 @@ async def run_demo(
     if not settings.demo_admin_database_url or not settings.dev_workspaces_dir:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "démonstration non configurée : relancez les services (make dev ou dev.cmd), "
+            "démonstration non configurée : relancez les services (dev.cmd), "
             "qui renseignent DEMO_ADMIN_DATABASE_URL et DEV_WORKSPACES_DIR dans .env",
         )
     try:
@@ -55,7 +55,7 @@ async def run_demo(
     except psycopg.OperationalError as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            "PostgreSQL local injoignable : démarrez Supabase (make db-start)",
+            "PostgreSQL local injoignable : démarrez Supabase (scripts\\autorepair.ps1 db-start)",
         ) from exc
     if result.incident_created and result.incident_id is not None:
         publisher: EventPublisher = request.app.state.publisher
@@ -95,5 +95,5 @@ async def clean_demo(
     except psycopg.OperationalError as exc:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            "PostgreSQL local injoignable : démarrez Supabase (make db-start)",
+            "PostgreSQL local injoignable : démarrez Supabase (scripts\\autorepair.ps1 db-start)",
         ) from exc

@@ -105,7 +105,7 @@ def main() -> None:
     print(f"  ✓ {ENV.name} complété : {', '.join(manifest.ENV_KEYS)}")
     print()
     print("Étapes suivantes :")
-    print("  1. Redémarrez les services : make dev (Windows : dev.cmd).")
+    print("  1. Redémarrez les services : dev.cmd.")
     print("  2. Interface, Intégrations, onglet Dépôts Git, « Connecter GitHub » :")
     print("     installez l'App sur le seul dépôt de votre pipeline.")
     if not args.webhook_url:

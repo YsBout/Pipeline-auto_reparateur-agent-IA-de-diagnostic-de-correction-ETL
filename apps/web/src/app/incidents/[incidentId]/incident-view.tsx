@@ -14,6 +14,7 @@ import {
   WrenchIcon,
   XCircleIcon,
 } from "@/components/icons";
+import { AgentFailure } from "@/components/agent-failure";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { Badge, EmptyState, Panel, Skeleton, StatusBadge, type Tone } from "@/components/ui";
 import { DiffView, Explanation, RiskBadge } from "@/components/widgets";
@@ -300,6 +301,9 @@ function RepairProgress({
           </li>
         ))}
       </ol>
+      <div className="mt-4 empty:hidden">
+        <AgentFailure incident={incident} />
+      </div>
       {incident.escalated_at && incident.status !== "resolved" && (
         <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm dark:border-red-900 dark:bg-red-950/40">
           <p className="font-medium text-red-800 dark:text-red-200">{t.escalatedTitle}</p>

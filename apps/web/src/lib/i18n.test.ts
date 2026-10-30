@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fixStatusLabel, LOCALES, pickLocale, riskLabel, statusLabel } from "./i18n";
+import { agentStepLabel, fixStatusLabel, LOCALES, pickLocale, riskLabel, statusLabel } from "./i18n";
 
 describe("i18n", () => {
   it("l'anglais porte toutes les clés du français, et rien de plus", () => {
@@ -19,5 +19,11 @@ describe("i18n", () => {
     expect(riskLabel(LOCALES.fr, "high")).toBe("élevé");
     expect(riskLabel(LOCALES.fr, null)).toBe("non évalué");
     expect(fixStatusLabel(LOCALES.fr, "rolled_back")).toBe("annulé");
+  });
+
+  it("nomme l'étape de l'agent en panne, tentative comprise", () => {
+    expect(agentStepLabel(LOCALES.fr, "tester-2")).toBe("Tester en sandbox (tentative 2 sur 3)");
+    expect(agentStepLabel(LOCALES.fr, "chercher-en-memoire")).toBe("Chercher en mémoire");
+    expect(agentStepLabel(LOCALES.en, "inconnue")).toBe("inconnue");
   });
 });

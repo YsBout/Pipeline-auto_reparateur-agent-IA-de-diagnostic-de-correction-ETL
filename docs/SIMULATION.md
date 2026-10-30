@@ -14,8 +14,8 @@ Prérequis : l'installation est faite (`scripts/install.sh` ou `install.cmd`, vo
 
 ## 1. Démarrer les services et se connecter
 
-```bash
-make dev                      # Windows : dev.cmd
+```powershell
+dev.cmd                       # Linux, macOS : uv run python scripts/dev.py
 ```
 
 1. Ouvrir http://localhost:3000 et demander un lien de connexion avec votre adresse. Elle peut être inventée, par exemple `vous@exemple.fr`.
@@ -34,7 +34,7 @@ En un clic :
 4. le run du pipeline **échoue**, comme chez un client ;
 5. la page de l'incident s'ouvre et se met à jour seule pendant que l'agent travaille.
 
-`make dev` et `dev.cmd` renseignent eux-mêmes, au démarrage, les deux réglages nécessaires dans `.env` : `DEV_WORKSPACES_DIR` et `DEMO_ADMIN_DATABASE_URL`. Si le bouton répond « démonstration non configurée », il suffit de redémarrer les services.
+`dev.cmd` renseigne lui-même, au démarrage, les deux réglages nécessaires dans `.env` : `DEV_WORKSPACES_DIR` et `DEMO_ADMIN_DATABASE_URL`. Si le bouton répond « démonstration non configurée », il suffit de redémarrer les services (`dev.cmd`).
 
 Relancer la démonstration ne crée pas de doublon. Tant que l'incident est ouvert, le nouvel échec s'y ajoute comme une occurrence. Le mot de passe du rôle de lecture est renouvelé à chaque fois et rangé chiffré au coffre du tenant.
 
@@ -42,10 +42,9 @@ Relancer la démonstration ne crée pas de doublon. Tant que l'incident est ouve
 
 Le même scénario existe en ligne de commande. L'échec y passe par le **webhook public** (compte de service et clé d'ingestion), exactement comme chez un client :
 
-```bash
-make simulate EMAIL=vous@exemple.fr
-# sans make :  uv run python scripts/simulate.py --email vous@exemple.fr
-# Windows :    scripts\autorepair.ps1 simulate -Email vous@exemple.fr
+```powershell
+scripts\autorepair.ps1 simulate -Email vous@exemple.fr
+# Linux, macOS : uv run python scripts/simulate.py --email vous@exemple.fr
 ```
 
 Si vous avez plusieurs tenants, ajoutez `--tenant <identifiant>` (Windows : `-Tenant <identifiant>`).
@@ -95,7 +94,7 @@ La même démarche vaut pour une base à vous, locale ou distante.
    ```
 2. Dans **Intégrations › Orchestrateurs et sources**, créer un connecteur **PostgreSQL** : hôte, port, base, utilisateur, `sslmode` (`disable` en local, `require` ailleurs), schéma par défaut et mot de passe.
 3. Dans le tableau « Affectation aux pipelines », choisir ce connecteur comme **source** du pipeline.
-4. Envoyer un échec de ce pipeline, par l'orchestrateur ou par l'API, comme en section 5 d'[INSTALLATION.md](INSTALLATION.md). La clé d'ingestion créée par `make simulate` convient aussi.
+4. Envoyer un échec de ce pipeline, par l'orchestrateur ou par l'API, comme en section 5 d'[INSTALLATION.md](INSTALLATION.md). La clé d'ingestion créée par la simulation en ligne de commande convient aussi.
 
 L'agent lit au plus 1 000 lignes par table citée par le modèle (`ref()` et `source()`), dans une transaction en lecture seule limitée à 15 secondes.
 
@@ -119,7 +118,7 @@ Avec une App GitHub, le correctif testé devient une vraie Pull Request sur un d
 
 ### 6.2 Créer l'App GitHub
 
-**En un clic (recommandé)** : `make github-app` (Windows : `scripts\autorepair.ps1 github-app`). Le navigateur s'ouvre sur GitHub, réglages préremplis ; cliquez sur **Create GitHub App**. Le script remplit `.env` lui-même : passez directement à la fin de la section 6.3 (redémarrer les services).
+**En un clic (recommandé)** : `scripts\autorepair.ps1 github-app` (Linux, macOS : `uv run python scripts/github_app.py`). Le navigateur s'ouvre sur GitHub, réglages préremplis ; cliquez sur **Create GitHub App**. Le script remplit `.env` lui-même : passez directement à la fin de la section 6.3 (redémarrer les services).
 
 **À la main**, si vous préférez :
 
@@ -158,7 +157,7 @@ MIIEow...
 -----END RSA PRIVATE KEY-----"
 ```
 
-Ces valeurs restent dans `.env`, qui n'est jamais versionné : ne les collez ni dans un ticket, ni dans une conversation. Redémarrer ensuite les services (`make dev`, Windows : `dev.cmd`).
+Ces valeurs restent dans `.env`, qui n'est jamais versionné : ne les collez ni dans un ticket, ni dans une conversation. Redémarrer ensuite les services (`dev.cmd`).
 
 ### 6.4 Connecter et relier le pipeline
 
@@ -184,16 +183,17 @@ Dans l'App, cocher **Webhook › Active**, avec l'URL `https://<adresse-du-tunne
 | Symptôme | Cause probable | Solution |
 | --- | --- | --- |
 | `Aucun tenant pour …` | Pas encore connecté, ou adresse différente | Se connecter à l'interface et créer le tenant, puis relancer avec la même adresse |
-| `API injoignable` | Services arrêtés | `make dev` (Windows : `dev.cmd`) |
-| « démonstration non configurée » | `.env` installé avant la démonstration | Redémarrer les services : `make dev` / `dev.cmd` complètent `.env` |
-| « PostgreSQL local injoignable » | Supabase arrêté | `make db-start` (Windows : `scripts\autorepair.ps1 db-start`) |
+| `API injoignable` | Services arrêtés | `dev.cmd` |
+| « démonstration non configurée » | `.env` installé avant la démonstration | Redémarrer les services : `dev.cmd` complète `.env` |
+| « PostgreSQL local injoignable » | Supabase arrêté | `scripts\autorepair.ps1 db-start` |
 | Pas de bouton « Lancer une démo » | Hors développement, ou sans la permission de gérer les intégrations | Vérifier `APP_ENV=development` ; se connecter avec un compte administrateur ou propriétaire |
-| L'incident reste « ouvert », rien dans Inngest | Serveur Inngest ou worker arrêté | Vérifier http://127.0.0.1:8288 ; relancer `make dev` |
+| Encadré rouge « Panne de l'agent à l'étape … » sur l'incident ou dans la file de validation | Une étape de la réparation a échoué ; le message en donne la cause | Corriger la cause indiquée ; l'agent réessaie seul et l'encadré disparaît |
+| L'incident reste « ouvert », rien dans Inngest | Serveur Inngest ou worker arrêté | Vérifier http://127.0.0.1:8288 ; relancer `dev.cmd` |
 | Diagnostic présent, mais pas de correctif | Dépôt du pipeline introuvable : ni dossier local, ni `organisation/dépôt` GitHub | Remettre `shop` (dossier local) ou le dépôt GitHub dans Intégrations › Orchestrateurs et sources |
 | « Connecter GitHub » ne ramène pas à l'interface | Callback URL de l'App différente de `http://localhost:3000/git/github/callback`, ou case OAuth décochée | Corriger les réglages de l'App (section 6.2) |
 | `401` ou « clé privée invalide » dans les logs du worker | Clé collée sans guillemets ou tronquée | Recopier tout le `.pem` entre guillemets (section 6.3) |
 | Correctif testé, mais pas de Pull Request | App installée sur un autre dépôt, ou permissions en lecture seule | Réinstaller sur le bon dépôt ; Contents et Pull requests en écriture |
 | Pas de correctif, pipeline en « observation » | Niveau d'autonomie 0 | Le script remet le niveau 1 ; sinon Administration › Agent et pipelines |
-| Source « en erreur » | Base arrêtée ou mot de passe changé à la main | `make db-start`, puis relancer la simulation (le connecteur est recréé) |
+| Source « en erreur » | Base arrêtée ou mot de passe changé à la main | `scripts\autorepair.ps1 db-start`, puis relancer la simulation (le connecteur est recréé) |
 
-Pour tout effacer : bouton « Nettoyer la démo » de la page d'accueil (ou `DELETE /v1/tenants/{id}/demo`, en développement seulement). Il supprime le pipeline de simulation avec ses incidents, correctifs et mémoire, le connecteur, le dossier du dépôt local, la base source `demo_shop` et son rôle de lecture, et désactive le compte de service de la simulation ; les autres pipelines du tenant ne sont pas touchés et l'action est journalisée. Une nouvelle simulation repart de zéro. Autre possibilité, `make db-reset`, qui efface toute la base locale.
+Pour tout effacer : bouton « Nettoyer la démo » de la page d'accueil (ou `DELETE /v1/tenants/{id}/demo`, en développement seulement). Il supprime le pipeline de simulation avec ses incidents, correctifs et mémoire, le connecteur, le dossier du dépôt local, la base source `demo_shop` et son rôle de lecture, et désactive le compte de service de la simulation ; les autres pipelines du tenant ne sont pas touchés et l'action est journalisée. Une nouvelle simulation repart de zéro. Autre possibilité, `scripts\autorepair.ps1 db-reset`, qui efface toute la base locale.

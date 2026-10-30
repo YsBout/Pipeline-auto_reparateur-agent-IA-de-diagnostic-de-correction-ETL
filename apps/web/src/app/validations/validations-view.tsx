@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useApp, useResource } from "@/components/app-context";
 import { approve, button, danger, dangerOutline, input } from "@/components/forms";
 import { ArrowRightIcon, CheckIcon, ExternalIcon, XCircleIcon } from "@/components/icons";
+import { AgentFailure, hasAgentFailure } from "@/components/agent-failure";
 import { AppShell, ErrorBox } from "@/components/shell";
 import { Badge, EmptyState, PageHeader, Skeleton } from "@/components/ui";
 import { ChecksTable, DiffView, Explanation, RiskBadge, Section } from "@/components/widgets";
@@ -28,6 +29,28 @@ type Risk = {
 };
 
 type Channel = "web" | "email";
+
+// Incidents dont la réparation est en panne : ils n'arriveront pas seuls dans la file.
+function AgentFailures({ tenantId }: { tenantId: string }) {
+  const { t } = useApp();
+  const { data } = useResource(
+    () =>
+      api
+        .GET("/v1/tenants/{tenant_id}/incidents", { params: { path: { tenant_id: tenantId } } })
+        .then(unwrap),
+    [tenantId],
+  );
+  const failing = (data ?? []).filter(hasAgentFailure);
+  if (failing.length === 0) return null;
+  return (
+    <section aria-label={t.agentFailures} className="space-y-2">
+      <h2 className="text-sm font-semibold">{t.agentFailures}</h2>
+      {failing.map((incident) => (
+        <AgentFailure key={incident.id} incident={incident} link />
+      ))}
+    </section>
+  );
+}
 
 export function ValidationsView() {
   const params = useSearchParams();
@@ -109,6 +132,7 @@ function Queue({
           </div>
         }
       />
+      <AgentFailures tenantId={tenantId} />
       {!data.can_decide && (
         <p className="rounded-lg border bg-surface-muted/50 px-4 py-2.5 text-sm text-muted">{t.readOnly}</p>
       )}
