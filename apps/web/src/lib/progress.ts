@@ -8,7 +8,9 @@ export type Step = { key: StepKey; state: StepState };
 type IncidentLike = { status: string; escalated_at?: string | null };
 type FixLike = { attempt: number; status: string; pr_url?: string | null };
 
-const TESTED = new Set(["tested", "submitted", "approved", "applied", "rolled_back"]);
+// Un correctif rejeté a été testé puis soumis : la réparation s'arrête à la validation, elle
+// ne revient pas à l'étape de test (l'incident est clos, un humain reprend la main).
+const TESTED = new Set(["tested", "submitted", "approved", "applied", "rolled_back", "rejected"]);
 const REVIEWED = new Set(["submitted", "approved", "applied", "rolled_back"]);
 const CLOSED = new Set(["resolved", "rejected"]);
 // Au-delà, l'agent s'arrête et confie la panne à un humain (chapitre 4).
@@ -37,6 +39,7 @@ export function repairProgress(
     }
   }
   if (latest && REVIEWED.has(latest.status)) review = "done";
+  else if (latest?.status === "rejected") review = "failed";
   else if (tested === "done") review = "current";
   if (incident.status === "resolved") review = "done";
   const steps: Step[] = [

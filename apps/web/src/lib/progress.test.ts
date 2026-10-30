@@ -35,6 +35,13 @@ describe("avancement de la réparation", () => {
     expect(agentWorking(escalated, steps)).toBe(false);
   });
 
+  it("s'arrête à la validation quand le correctif est rejeté, sans revenir au test", () => {
+    const rejected = { status: "rejected" };
+    const steps = repairProgress(rejected, {}, [{ attempt: 1, status: "rejected" }]);
+    expect(states(steps)).toEqual(["done", "done", "done", "done", "failed"]);
+    expect(agentWorking(rejected, steps)).toBe(false);
+  });
+
   it("rafraîchit tant que l'agent travaille", () => {
     const open = { status: "open" };
     expect(agentWorking(open, repairProgress(open, null, []))).toBe(true);

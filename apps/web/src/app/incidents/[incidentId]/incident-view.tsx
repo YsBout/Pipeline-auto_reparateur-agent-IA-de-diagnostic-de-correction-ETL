@@ -312,6 +312,9 @@ function RepairProgress({
           <p className="text-red-700 dark:text-red-300">{t[ESCALATION_LABELS[incident.escalation_reason ?? "attempts"]]}</p>
         </div>
       )}
+      {incident.status === "rejected" && (
+        <p className="mt-4 rounded-lg bg-surface-muted/60 px-3 py-2 text-sm text-muted">{t.rejectedHelp}</p>
+      )}
       {queuedWithoutPr && (
         <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
           {t.queuedWithoutPrHelp}{" "}
