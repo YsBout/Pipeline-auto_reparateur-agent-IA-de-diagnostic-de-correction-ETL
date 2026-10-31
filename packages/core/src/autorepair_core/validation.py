@@ -433,6 +433,7 @@ class PendingFix(BaseModel):
     test_passed: bool | None
     checks: list[dict[str, Any]]
     pr_url: str | None
+    pr_skipped_reason: str | None = None
     submitted_at: datetime
     # Double validation (F-24) : approbations reçues, nombre exigé, et ce qui empêche
     # l'appelant d'approuver (auteur de l'incident, approbation déjà donnée).
@@ -468,7 +469,7 @@ async def pending_fixes(
                    f.summary, f.origin,
                    f.rule_id, f.form, f.diff, f.notes, f.confidence::float, f.risk,
                    t.passed as test_passed, coalesce(t.checks, '[]'::jsonb) as checks,
-                   f.pr_url, f.updated_at as submitted_at,
+                   f.pr_url, f.pr_skipped_reason, f.updated_at as submitted_at,
                    coalesce((select jsonb_agg(jsonb_build_object(
                                'actor_id', a.actor_id, 'email', u.email,
                                'created_at', a.created_at) order by a.created_at)

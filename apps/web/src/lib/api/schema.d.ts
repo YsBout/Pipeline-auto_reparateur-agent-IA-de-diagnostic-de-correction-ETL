@@ -2250,6 +2250,8 @@ export interface components {
             pr_url: string | null;
             /** Revert Pr Url */
             revert_pr_url: string | null;
+            /** Pr Skipped Reason */
+            pr_skipped_reason?: string | null;
             /** Feedback */
             feedback?: ("good" | "bad") | null;
             /**
@@ -2601,6 +2603,8 @@ export interface components {
             }[];
             /** Pr Url */
             pr_url: string | null;
+            /** Pr Skipped Reason */
+            pr_skipped_reason?: string | null;
             /**
              * Submitted At
              * Format: date-time

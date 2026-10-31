@@ -19,7 +19,7 @@ import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { Badge, EmptyState, Panel, Skeleton, StatusBadge, type Tone } from "@/components/ui";
 import { DiffView, Explanation, RiskBadge } from "@/components/widgets";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
-import { fixStatusLabel, formatDate, formatPercent, type Messages, methodLabel } from "@/lib/i18n";
+import { fixStatusLabel, formatDate, formatPercent, type Messages, methodLabel, noPullRequestReason } from "@/lib/i18n";
 import { agentWorking, repairProgress, type Step, type StepKey } from "@/lib/progress";
 
 export function IncidentView({ params }: { params: Promise<{ incidentId: string }> }) {
@@ -391,7 +391,7 @@ function RepairProgress({
       )}
       {queuedWithoutPr && (
         <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-          {t.queuedWithoutPrHelp}{" "}
+          {noPullRequestReason(t, latest.pr_skipped_reason)}{" "}
           <Link className="font-medium text-brand hover:underline" href={`/validations?fix=${latest.id}`}>
             {t.openValidationQueue}
           </Link>

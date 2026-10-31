@@ -175,14 +175,17 @@ class SubmitResult(BaseModel):
     queued: bool = False
 
 
+SkipReason = Literal["held_by_policy", "local_repository", "no_git_connection"]
+
+
 async def _queue_without_pull_request(
-    db: Database, tenant_id: UUID, incident_id: UUID, fix_id: UUID, risk: Risk, reason: str
+    db: Database, tenant_id: UUID, incident_id: UUID, fix_id: UUID, risk: Risk, reason: SkipReason
 ) -> None:
     async with db.tenant(tenant_id) as conn:
         await conn.execute(
-            "update app.fixes set status = 'submitted', risk = %s, updated_at = now() "
-            "where id = %s and status = 'tested'",
-            (Jsonb(risk.model_dump()), fix_id),
+            "update app.fixes set status = 'submitted', risk = %s, pr_skipped_reason = %s, "
+            "updated_at = now() where id = %s and status = 'tested'",
+            (Jsonb(risk.model_dump()), reason, fix_id),
         )
         await conn.execute(
             "update app.incidents set status = 'awaiting_validation', updated_at = now() "
@@ -345,13 +348,14 @@ async def submit_step(
             db, tenant_id, incident_id, fix["id"], risk, "held_by_policy"
         )
         return SubmitResult(outcome="held_by_policy", risk=risk, queued=True)
-    if (
-        submitter is None
-        or not fix["repository"]
-        or not fix["base_branch"]
-        or not fix["base_revision"]
-    ):
-        # Dépôt local (développement) ou pas de connexion GitHub : rien à ouvrir.
+    if not fix["repository"] or not fix["base_branch"] or not fix["base_revision"]:
+        # Correctif préparé depuis un dossier local (développement) : aucune révision GitHub
+        # sur laquelle bâtir la branche, même si le pipeline pointe depuis vers GitHub.
+        await _queue_without_pull_request(
+            db, tenant_id, incident_id, fix["id"], risk, "local_repository"
+        )
+        return SubmitResult(outcome="no_git_connection", risk=risk, queued=True)
+    if submitter is None:
         await _queue_without_pull_request(
             db, tenant_id, incident_id, fix["id"], risk, "no_git_connection"
         )

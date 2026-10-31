@@ -101,6 +101,8 @@ async def test_a_fix_beyond_the_policy_is_held(db: Database, github: GitHubApp) 
     assert "sous le seuil du tenant" in held.data["reasons"][0]
     assert events[-1].action == "fix.submitted"
     assert events[-1].data["without_pull_request"] == "held_by_policy"
+    [queued] = await list_fixes(db, tid, created.owner.id, incident_id)
+    assert queued.pr_skipped_reason == "held_by_policy"
     queue = await validation.pending_fixes(db, tid, created.owner.id, can_decide=True)
     assert [item.fix_id for item in queue.items] == [fix.id]
 

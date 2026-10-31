@@ -13,7 +13,7 @@ import { Badge, EmptyState, PageHeader, Skeleton } from "@/components/ui";
 import { ChecksTable, DiffView, Explanation, RiskBadge, Section } from "@/components/widgets";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { timeAgo } from "@/lib/charts";
-import { formatDate, formatPercent, originLabel, riskLabel } from "@/lib/i18n";
+import { formatDate, formatPercent, noPullRequestReason, originLabel, riskLabel } from "@/lib/i18n";
 
 type PendingFix = Schemas["PendingFix"];
 type RiskFilter = "low" | "medium" | "high";
@@ -284,7 +284,9 @@ function FixDetail({
           </Link>
         </div>
         {!item.pr_url && (
-          <p className="rounded-lg bg-surface-muted/60 px-3 py-2 text-sm text-muted">{t.noPullRequestHelp}</p>
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            {noPullRequestReason(t, item.pr_skipped_reason)}
+          </p>
         )}
       </header>
 

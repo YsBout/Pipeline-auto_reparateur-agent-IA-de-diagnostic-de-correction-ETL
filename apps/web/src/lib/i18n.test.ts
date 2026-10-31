@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { agentStepLabel, fixStatusLabel, LOCALES, pickLocale, riskLabel, statusLabel } from "./i18n";
+import { agentStepLabel, fixStatusLabel, LOCALES, noPullRequestReason, pickLocale, riskLabel, statusLabel } from "./i18n";
 
 describe("i18n", () => {
   it("l'anglais porte toutes les clés du français, et rien de plus", () => {
@@ -25,5 +25,10 @@ describe("i18n", () => {
     expect(agentStepLabel(LOCALES.fr, "tester-2")).toBe("Tester en sandbox (tentative 2 sur 3)");
     expect(agentStepLabel(LOCALES.fr, "chercher-en-memoire")).toBe("Chercher en mémoire");
     expect(agentStepLabel(LOCALES.en, "inconnue")).toBe("inconnue");
+  });
+
+  it("explique l'absence de Pull Request selon sa cause", () => {
+    expect(noPullRequestReason(LOCALES.fr, "local_repository")).toContain("dossier local");
+    expect(noPullRequestReason(LOCALES.fr, null)).toBe(LOCALES.fr.noPullRequestHelp);
   });
 });

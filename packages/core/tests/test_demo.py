@@ -56,6 +56,8 @@ async def test_demo_repairs_the_renamed_column(
     queue = await validation.pending_fixes(db, tid, owner, can_decide=True)
     [item] = queue.items
     assert item.incident_id == incident and item.pr_url is None
+    # Correctif préparé depuis le dossier local : la cause est dite au validateur.
+    assert item.pr_skipped_reason == "local_repository"
     assert (await submit.submit_step(db, tid, incident, None)).outcome == "already_handled"
 
     # La décision se prend dans l'interface seule : rien à fusionner chez GitHub.

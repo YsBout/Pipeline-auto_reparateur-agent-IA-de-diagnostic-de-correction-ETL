@@ -177,6 +177,9 @@ const fr = {
   testedLocallyHelp: "Correctif prouvé en sandbox : il passe dans la file de validation.",
   queuedWithoutPrHelp: "Correctif prouvé en sandbox, en attente de votre décision. Sans dépôt GitHub (ou retenu par la politique du tenant), aucune Pull Request n'est ouverte.",
   openValidationQueue: "Ouvrir la file de validation",
+  skipHeldByPolicy: "Pas de Pull Request : correctif retenu par la politique du tenant (seuil de confiance ou nombre de fichiers, Administration › Politique). Approuver enregistre la décision ; le diff est à appliquer à la main.",
+  skipLocalRepository: "Pas de Pull Request : ce correctif a été préparé depuis un dossier local, sans révision GitHub. Si le pipeline pointe maintenant vers GitHub, rejetez ce correctif puis relancez la démo : le nouveau correctif sera lu sur GitHub et proposé en Pull Request.",
+  skipNoGitConnection: "Pas de Pull Request : aucune connexion GitHub (App non configurée, non connectée au tenant, ou non installée sur ce dépôt). Vérifiez Intégrations › Dépôts Git, puis rejetez ce correctif et relancez.",
   rejectedHelp: "Correctif rejeté : la réparation s'arrête ici et l'incident est clos, l'agent ne revient pas à l'étape de test. Le rejet est retenu : ce correctif n'est jamais réutilisé depuis la mémoire, et une règle souvent rejetée perd de sa confiance. Si le pipeline échoue de nouveau, un nouvel incident s'ouvre et l'agent repart de zéro.",
   noPullRequestHelp: "Pas de Pull Request (dépôt local ou correctif retenu par la politique) : approuver enregistre la décision ; le diff ci-dessous est à appliquer dans votre dépôt.",
   demoWatchHelp: "Démonstration : la page se met à jour seule. L'agent lit l'échantillon dans la base locale « demo_shop », propose un correctif, puis le teste en sandbox.",
@@ -661,6 +664,9 @@ const en: Messages = {
   testedLocallyHelp: "Fix proven in the sandbox: it moves to the review queue.",
   queuedWithoutPrHelp: "Fix proven in the sandbox, awaiting your decision. Without a GitHub repository (or when held by the tenant policy), no pull request is opened.",
   openValidationQueue: "Open the review queue",
+  skipHeldByPolicy: "No pull request: fix held by the tenant policy (confidence threshold or number of files, Administration › Policy). Approving records the decision; apply the diff by hand.",
+  skipLocalRepository: "No pull request: this fix was prepared from a local folder, without a GitHub revision. If the pipeline now points to GitHub, reject this fix and relaunch the demo: the new fix will be read from GitHub and proposed as a pull request.",
+  skipNoGitConnection: "No pull request: no GitHub connection (App not configured, not connected to the tenant, or not installed on this repository). Check Integrations › Git repositories, then reject this fix and relaunch.",
   rejectedHelp: "Fix rejected: the repair stops here and the incident is closed; the agent does not go back to testing. The rejection is remembered: this fix is never reused from memory, and a rule that is often rejected loses confidence. If the pipeline fails again, a new incident opens and the agent starts over.",
   noPullRequestHelp: "No pull request (local repository or fix held by policy): approving records the decision; apply the diff below in your repository.",
   demoWatchHelp: "Demo: this page updates by itself. The agent reads the sample from the local \"demo_shop\" database, proposes a fix, then tests it in the sandbox.",
@@ -1040,6 +1046,18 @@ const AGENT_STEP_LABELS: Record<string, keyof Messages> = {
   soumettre: "agentStepSubmit",
   escalader: "agentStepEscalate",
 };
+
+// Pourquoi un correctif soumis n'a pas de Pull Request, et quoi faire.
+const SKIP_REASONS: Record<string, keyof Messages> = {
+  held_by_policy: "skipHeldByPolicy",
+  local_repository: "skipLocalRepository",
+  no_git_connection: "skipNoGitConnection",
+};
+
+export function noPullRequestReason(t: Messages, reason: string | null | undefined): string {
+  const key = reason ? SKIP_REASONS[reason] : undefined;
+  return key ? t[key] : t.noPullRequestHelp;
+}
 
 export function agentStepLabel(t: Messages, step: string | null | undefined): string {
   const match = /^(.*?)(?:-(\d+))?$/.exec(step ?? "");

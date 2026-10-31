@@ -7265,6 +7265,17 @@
             ],
             "title": "Revert Pr Url"
           },
+          "pr_skipped_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Skipped Reason"
+          },
           "feedback": {
             "anyOf": [
               {
@@ -8230,6 +8241,17 @@
               }
             ],
             "title": "Pr Url"
+          },
+          "pr_skipped_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Skipped Reason"
           },
           "submitted_at": {
             "type": "string",
