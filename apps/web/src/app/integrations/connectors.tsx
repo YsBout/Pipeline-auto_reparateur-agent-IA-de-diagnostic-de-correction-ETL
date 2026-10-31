@@ -10,12 +10,83 @@ import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate } from "@/lib/i18n";
 
 // Connexion Git (F-06) : l'App GitHub s'installe chez GitHub, qui renvoie vers /git/github/callback.
+// Les dépôts ouverts à l'App s'affichent ; la connexion se détache du tenant.
 export function GitHub({ tenantId }: { tenantId: string }) {
-  const { t } = useApp();
+  const { t, locale } = useApp();
   const action = useAction();
+  const { data, error, reload } = useResource(
+    () =>
+      api
+        .GET("/v1/tenants/{tenant_id}/git/connections", { params: { path: { tenant_id: tenantId } } })
+        .then(unwrap),
+    [tenantId],
+  );
+  const connection = data?.find((c) => c.provider === "github");
   return (
     <Card title="GitHub">
       <p className="text-sm text-muted">{t.githubHelp}</p>
+      {error && <ErrorBox message={error} onRetry={reload} />}
+      {connection && (
+        <div className="space-y-2 rounded-lg border p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {t.githubConnectedAs.replace("{account}", connection.account_login)}
+              <span className="ml-2 text-xs text-muted">{formatDate(locale, connection.created_at)}</span>
+            </span>
+            <span className="space-x-2 whitespace-nowrap">
+              <a
+                className={button}
+                href={`https://github.com/settings/installations/${connection.installation_id}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t.manageOnGithub}
+              </a>
+              <button
+                type="button"
+                className={button}
+                disabled={action.busy}
+                onClick={() => {
+                  if (!window.confirm(t.githubDisconnectConfirm)) return;
+                  action.run(async () => {
+                    ensureOk(
+                      await api.DELETE("/v1/tenants/{tenant_id}/git/connections/{provider}", {
+                        params: { path: { tenant_id: tenantId, provider: "github" } },
+                      }),
+                    );
+                    reload();
+                  });
+                }}
+              >
+                {t.disconnect}
+              </button>
+            </span>
+          </div>
+          <div>
+            <span className="text-xs text-muted">{t.connectedRepositories}</span>
+            {connection.repositories == null ? (
+              <p className="text-xs text-muted">{t.repositoriesUnavailable}</p>
+            ) : connection.repositories.length === 0 ? (
+              <p className="text-xs text-muted">{t.noRepositories}</p>
+            ) : (
+              <ul className="mt-1 flex flex-wrap gap-2">
+                {connection.repositories.map((name) => (
+                  <li key={name}>
+                    <a
+                      className="rounded-md border px-2 py-0.5 font-mono text-xs hover:bg-surface-muted"
+                      href={`https://github.com/${name}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
       <button
         type="button"
         className={primary}
@@ -31,7 +102,7 @@ export function GitHub({ tenantId }: { tenantId: string }) {
           })
         }
       >
-        {t.connectGithub}
+        {connection ? t.changeGithubRepositories : t.connectGithub}
       </button>
       {action.error !== null && <ActionError error={action.error} />}
     </Card>

@@ -124,3 +124,5 @@ class Incident(BaseModel):
     agent_error: str | None = None
     agent_error_step: str | None = None
     agent_error_at: datetime | None = None
+    # Agent mis en pause sur cet incident depuis sa page ; None : l'agent travaille.
+    agent_paused_at: datetime | None = None

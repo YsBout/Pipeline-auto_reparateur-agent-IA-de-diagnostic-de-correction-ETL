@@ -101,15 +101,54 @@ async def connect_installation(
 class GitConnection(BaseModel):
     provider: GitProvider
     account_login: str
+    installation_id: int
     created_at: datetime
+    # Dépôts ouverts à l'App, lus chez GitHub ; None si GitHub n'a pas pu être joint.
+    repositories: list[str] | None = None
 
 
-async def list_connections(db: Database, tenant_id: UUID, user_id: UUID) -> list[GitConnection]:
+async def list_connections(
+    db: Database, tenant_id: UUID, user_id: UUID, github: GitHubApp | None = None
+) -> list[GitConnection]:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
-            "select provider, account_login, created_at from app.git_connections order by provider"
+            "select provider, account_login, installation_id, created_at "
+            "from app.git_connections order by provider"
         )
-        return [GitConnection.model_validate(row) for row in await cur.fetchall()]
+        found = [GitConnection.model_validate(row) for row in await cur.fetchall()]
+    for connection in found:
+        if github is not None and connection.provider == "github":
+            try:
+                names = await github.installation_repositories(connection.installation_id)
+            except GitHubError:
+                continue
+            connection.repositories = [f"{connection.account_login}/{name}" for name in names]
+    return found
+
+
+class GitConnectionNotFoundError(Exception):
+    pass
+
+
+async def disconnect(db: Database, tenant_id: UUID, actor: Actor, provider: GitProvider) -> None:
+    """Détache l'installation du tenant : l'agent ne lit plus ni n'écrit dans ces dépôts.
+    L'App reste installée chez GitHub tant que le client ne la désinstalle pas."""
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute(
+            "delete from app.git_connections where provider = %s returning installation_id",
+            (provider,),
+        )
+        row = await cur.fetchone()
+        if row is None:
+            raise GitConnectionNotFoundError(provider)
+        await audit.record(
+            conn,
+            actor,
+            "git.disconnected",
+            "git_connection",
+            provider,
+            {"installation_id": row["installation_id"]},
+        )
 
 
 async def installation_id(conn: Connection) -> int | None:

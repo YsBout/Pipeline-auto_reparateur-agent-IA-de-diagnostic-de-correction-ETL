@@ -281,3 +281,28 @@ async def test_repository_name_case_is_resolved_by_the_installation(
 async def test_a_repository_outside_the_installation_is_named(github: GitHubApp) -> None:
     with pytest.raises(GitHubError, match=r"pas installée sur le dépôt « acme/autre ».*shop"):
         await github.repository_token(42, "acme/autre")
+
+
+async def test_connected_repositories_are_listed_and_the_connection_removed(
+    db: Database, github: GitHubApp, fake: FakeGitHub
+) -> None:
+    created = await make_tenant(db)
+    tid, owner = created.tenant.id, created.owner.id
+    actor = Actor(type="user", id=owner)
+    await connections.connect_installation(
+        db, github, signing_secret=SECRET, user_id=owner,
+        state=connections.sign_state(SECRET, tid, owner), installation_id=42, code="bon-code",
+    )  # fmt: skip
+    fake.repositories = ["shop", "entrepot"]
+
+    [listed] = await connections.list_connections(db, tid, owner, github)
+    assert (listed.account_login, listed.installation_id) == ("acme", 42)
+    assert listed.repositories == ["acme/shop", "acme/entrepot"]
+    # Sans App configurée, la connexion s'affiche sans ses dépôts.
+    assert (await connections.list_connections(db, tid, owner))[0].repositories is None
+
+    await connections.disconnect(db, tid, actor, "github")
+    assert await connections.list_connections(db, tid, owner, github) == []
+    assert (await audit.list_events(db, tid, owner))[-1].action == "git.disconnected"
+    with pytest.raises(connections.GitConnectionNotFoundError):
+        await connections.disconnect(db, tid, actor, "github")

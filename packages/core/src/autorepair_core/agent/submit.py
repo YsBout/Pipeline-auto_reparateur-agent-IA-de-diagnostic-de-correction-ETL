@@ -306,7 +306,7 @@ async def submit_step(
             return SubmitResult(outcome="not_tested")
         if fix["status"] != "tested":
             return SubmitResult(outcome="already_handled")
-        if not await agent_is_active(conn, fix["pipeline_id"]):
+        if not await agent_is_active(conn, fix["pipeline_id"], incident_id):
             return SubmitResult(outcome="agent_paused")
         policy = await policy_for(conn)
 

@@ -498,6 +498,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Incident
+         * @description Met l'agent en pause sur cet incident seul, jusqu'à sa relance.
+         */
+        post: operations["pause_incident_v1_tenants__tenant_id__incidents__incident_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}/relaunch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Relaunch Incident
+         * @description Relance l'agent sur cet incident : lève la pause, efface la dernière panne notée et
+         *     reprend la réparation là où elle s'était arrêtée.
+         */
+        post: operations["relaunch_incident_v1_tenants__tenant_id__incidents__incident_id__relaunch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/incidents/{incident_id}/lineage": {
         parameters: {
             query?: never;
@@ -669,11 +710,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Git Connections */
+        /**
+         * List Git Connections
+         * @description Connexions Git du tenant, avec les dépôts ouverts à l'App (lus chez GitHub).
+         */
         get: operations["list_git_connections_v1_tenants__tenant_id__git_connections_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/git/connections/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Git Connection
+         * @description Détache l'installation : l'agent ne lit plus ni n'écrit dans ces dépôts. Pour retirer
+         *     l'App elle-même, la désinstaller aussi chez GitHub.
+         */
+        delete: operations["delete_git_connection_v1_tenants__tenant_id__git_connections__provider__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2216,11 +2281,15 @@ export interface components {
             provider: "github";
             /** Account Login */
             account_login: string;
+            /** Installation Id */
+            installation_id: number;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Repositories */
+            repositories?: string[] | null;
         };
         /** GitHubCallback */
         GitHubCallback: {
@@ -2339,6 +2408,8 @@ export interface components {
             agent_error_step?: string | null;
             /** Agent Error At */
             agent_error_at?: string | null;
+            /** Agent Paused At */
+            agent_paused_at?: string | null;
         };
         /** IncidentDetail */
         IncidentDetail: {
@@ -2689,11 +2760,8 @@ export interface components {
              * @default false
              */
             four_eyes: boolean;
-            /**
-             * Dual Approval Risk
-             * @default high
-             */
-            dual_approval_risk: ("low" | "medium" | "high") | null;
+            /** Dual Approval Risk */
+            dual_approval_risk?: ("low" | "medium" | "high") | null;
             /**
              * Reuse Min Similarity
              * @default 0.9
@@ -4272,6 +4340,70 @@ export interface operations {
             };
         };
     };
+    pause_incident_v1_tenants__tenant_id__incidents__incident_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incident"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    relaunch_incident_v1_tenants__tenant_id__incidents__incident_id__relaunch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Incident"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_incident_lineage_v1_tenants__tenant_id__incidents__incident_id__lineage_get: {
         parameters: {
             query?: never;
@@ -4550,6 +4682,36 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GitConnection"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_git_connection_v1_tenants__tenant_id__git_connections__provider__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                provider: "github";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

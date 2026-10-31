@@ -8,16 +8,17 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
-from autorepair_api.deps import DbDep, IdentityDep, require
+from autorepair_api.deps import DbDep, IdentityDep, RecentIdentityDep, require
 from autorepair_core import Settings
 from autorepair_core.events import FIX_APPLIED, EventPublisher
 from autorepair_core.git import connections, decisions, webhooks
 from autorepair_core.git.connections import InstallationRejectedError
 from autorepair_core.git.github import GitHubApp
 from autorepair_core.git.hosting import GitHosting
+from autorepair_core.pipelines import GitProvider
 from autorepair_core.secrets import SecretStore
 from autorepair_core.tenancy import service
-from autorepair_core.tenancy.models import TenantMembership
+from autorepair_core.tenancy.models import Actor, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
 from autorepair_core.validation import (
     AlreadyApprovedError,
@@ -123,9 +124,30 @@ def _vault(request: Request) -> SecretStore:
 
 @router.get("/tenants/{tenant_id}/git/connections")
 async def list_git_connections(
-    tenant_id: UUID, membership: ManageConnectors, identity: IdentityDep, db: DbDep
-) -> list[connections.GitConnection]:
-    return await connections.list_connections(db, tenant_id, identity.user_id)
+    tenant_id: UUID, membership: ManageConnectors, identity: IdentityDep, db: DbDep,
+    request: Request,
+) -> list[connections.GitConnection]:  # fmt: skip
+    """Connexions Git du tenant, avec les dépôts ouverts à l'App (lus chez GitHub)."""
+    github: GitHubApp | None = request.app.state.github
+    return await connections.list_connections(db, tenant_id, identity.user_id, github)
+
+
+@router.delete(
+    "/tenants/{tenant_id}/git/connections/{provider}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_git_connection(
+    tenant_id: UUID, provider: GitProvider, membership: ManageConnectors,
+    identity: RecentIdentityDep, db: DbDep,
+) -> Response:  # fmt: skip
+    """Détache l'installation : l'agent ne lit plus ni n'écrit dans ces dépôts. Pour retirer
+    l'App elle-même, la désinstaller aussi chez GitHub."""
+    try:
+        await connections.disconnect(
+            db, tenant_id, Actor(type="user", id=identity.user_id), provider
+        )
+    except connections.GitConnectionNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "connexion introuvable") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/webhooks/github", status_code=status.HTTP_202_ACCEPTED)

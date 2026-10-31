@@ -44,9 +44,17 @@ async def validator(db: Database, tenant_id: UUID, owner: UUID) -> UUID:
     return user.id
 
 
-async def high_risk_fix(db: Database, github: GitHubApp) -> tuple[UUID, UUID, Any]:
+async def high_risk_fix(
+    db: Database, github: GitHubApp, *, dual_from: str | None = "high"
+) -> tuple[UUID, UUID, Any]:
     created, incident_id = await submitted_fix(db, github)
     tid, owner = created.tenant.id, created.owner.id
+    if dual_from is not None:
+        # Un seul validateur par défaut : le tenant active ici la double validation.
+        await administration.update_policy(
+            db, tid, Actor(type="user", id=owner),
+            administration.Policy(dual_approval_risk=dual_from),  # type: ignore[arg-type]
+        )  # fmt: skip
     async with db.tenant(tid) as conn:
         await conn.execute(
             "update app.fixes set risk = jsonb_set(risk, '{level}', '\"high\"') "
@@ -150,3 +158,12 @@ async def test_merge_in_github_without_the_required_approvals_is_flagged(
     events = await audit.list_events(db, tid, owner)
     [bypass] = [e for e in events if e.action == "fix.approval_policy_bypassed"]
     assert bypass.data == {"channel": "github", "login": "ada", "approvals": 0, "required": 2}
+
+
+async def test_one_validator_is_enough_by_default(
+    db: Database, github: GitHubApp, fake: FakeGitHub
+) -> None:
+    tid, owner, fix = await high_risk_fix(db, github, dual_from=None)
+    assert administration.Policy().dual_approval_risk is None
+    assert await decisions.approve(db, GitHosting(db, github), tid, owner, fix.id) == "approved"
+    assert len(fake.merges) == 1

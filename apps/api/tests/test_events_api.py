@@ -192,3 +192,28 @@ def test_openlineage_events_feed_the_downstream_impact(
         ("finance_export", 2),
     ]
     assert impact["truncated"] is False
+
+
+def test_an_incident_is_paused_then_relaunched(
+    client: TestClient, make_token: TokenFactory, publisher: RecordingPublisher
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    key = create_ingest_key(client, owner, tenant_id)
+    incident_id = client.post("/v1/events/runs", json=FAILED_RUN, headers=auth(key)).json()[
+        "incident_id"
+    ]
+    base = f"/v1/tenants/{tenant_id}/incidents/{incident_id}"
+
+    paused = client.post(f"{base}/pause", headers=auth(owner))
+    assert paused.status_code == 200, paused.text
+    assert paused.json()["agent_paused_at"] is not None
+
+    relaunched = client.post(f"{base}/relaunch", headers=auth(owner))
+    assert relaunched.status_code == 200 and relaunched.json()["agent_paused_at"] is None
+    assert publisher.events[-1] == (
+        INCIDENT_OPENED,
+        {"tenant_id": str(tenant_id), "incident_id": incident_id},
+    )
+    missing = f"/v1/tenants/{tenant_id}/incidents/00000000-0000-0000-0000-000000000000/pause"
+    assert client.post(missing, headers=auth(owner)).status_code == 409

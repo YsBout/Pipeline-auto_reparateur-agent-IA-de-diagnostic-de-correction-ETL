@@ -37,7 +37,7 @@ class Policy(BaseModel):
     incidents_retention_days: int = Field(default=730, ge=30, le=730)
     # F-24 : l'auteur de l'incident ne l'approuve pas ; deux validateurs à partir de ce risque.
     four_eyes: bool = False
-    dual_approval_risk: Literal["low", "medium", "high"] | None = "high"
+    dual_approval_risk: Literal["low", "medium", "high"] | None = None
     # F-29 : similarité minimale pour réappliquer un correctif déjà validé ; None : jamais.
     reuse_min_similarity: float | None = Field(default=0.9, ge=0.5, le=1)
     # Chapitre 4 : budgets de l'agent par incident ; jetons LLM (None : sans plafond) et durée.

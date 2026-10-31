@@ -207,15 +207,20 @@ async def set_tenant_agent_paused(
         )
 
 
-async def agent_is_active(conn: Connection, pipeline_id: UUID) -> bool:
-    """Faux si l'arrêt d'urgence est actif pour le tenant ou pour ce pipeline."""
+async def agent_is_active(
+    conn: Connection, pipeline_id: UUID, incident_id: UUID | None = None
+) -> bool:
+    """Faux si l'arrêt d'urgence est actif pour le tenant ou pour ce pipeline, ou si l'agent
+    est mis en pause sur cet incident."""
     cur = await conn.execute(
         """
-        select not (t.agent_paused or p.agent_paused) as active
+        select not (t.agent_paused or p.agent_paused or coalesce(
+                 (select i.agent_paused_at is not null from app.incidents i where i.id = %s),
+                 false)) as active
         from app.pipelines p join app.tenants t on t.id = p.tenant_id
         where p.id = %s
         """,
-        (pipeline_id,),
+        (incident_id, pipeline_id),
     )
     row = await cur.fetchone()
     return bool(row and row["active"])

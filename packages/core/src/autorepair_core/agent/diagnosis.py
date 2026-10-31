@@ -56,7 +56,7 @@ async def qualify_incident(
             return QualifyResult(outcome="not_found")
         if incident["status"] != "open":
             return QualifyResult(outcome="already_handled")
-        if not await agent_is_active(conn, incident["pipeline_id"]):
+        if not await agent_is_active(conn, incident["pipeline_id"], incident_id):
             return QualifyResult(outcome="agent_paused")
         # Le budget de durée de l'incident court à partir d'ici.
         await start_clock(conn, incident_id)

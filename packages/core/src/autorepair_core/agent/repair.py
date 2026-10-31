@@ -145,7 +145,7 @@ async def fix_step(
             return FixResult(outcome="already_handled")
         if previous is not None and previous["status"] != "test_failed":
             return FixResult(outcome="already_handled")
-        if not await agent_is_active(conn, row["pipeline_id"]):
+        if not await agent_is_active(conn, row["pipeline_id"], incident_id):
             return FixResult(outcome="agent_paused")
         if row["autonomy_level"] == AutonomyLevel.OBSERVATION:
             return FixResult(outcome="observation_only")

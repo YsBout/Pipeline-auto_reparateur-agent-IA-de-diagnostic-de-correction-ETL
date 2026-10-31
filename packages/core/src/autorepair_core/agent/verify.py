@@ -66,7 +66,7 @@ async def test_step(
             return TestResult(outcome="no_fix")
         if fix["status"] != "proposed":
             return TestResult(outcome="already_handled")
-        if not await agent_is_active(conn, fix["pipeline_id"]):
+        if not await agent_is_active(conn, fix["pipeline_id"], incident_id):
             return TestResult(outcome="agent_paused")
         tables = await incident_samples(conn, incident_id)
         files = await incident_files(conn, incident_id)

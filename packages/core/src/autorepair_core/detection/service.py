@@ -146,7 +146,7 @@ async def list_incidents(
         cur = await conn.execute(
             "select id, pipeline_id, status, error_type, error_message, traceback, task_id, "
             "dataset, category, occurrences, created_at, updated_at, escalated_at, "
-            "escalation_reason, agent_error, agent_error_step, agent_error_at "
+            "escalation_reason, agent_error, agent_error_step, agent_error_at, agent_paused_at "
             "from app.incidents order by created_at desc limit %s",
             (limit,),
         )
@@ -157,7 +157,8 @@ async def get_incident(conn: Connection, incident_id: UUID) -> Incident | None:
     cur = await conn.execute(
         "select id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, "
         "category, occurrences, created_at, updated_at, escalated_at, escalation_reason, "
-        "agent_error, agent_error_step, agent_error_at from app.incidents where id = %s",
+        "agent_error, agent_error_step, agent_error_at, agent_paused_at "
+        "from app.incidents where id = %s",
         (incident_id,),
     )
     row = await cur.fetchone()
@@ -178,6 +179,49 @@ async def _existing_run(conn: Connection, pipeline_id: UUID, external_run_id: st
         incident_created=False,
         duplicate_run=True,
     )
+
+
+class IncidentControlError(Exception):
+    pass
+
+
+# États où l'agent travaille encore : la pause et la relance n'ont de sens qu'ici.
+AGENT_STATUSES = ("open", "diagnosed")
+
+
+async def control_agent(
+    db: Database, tenant_id: UUID, actor: Actor, incident_id: UUID, *, paused: bool
+) -> Incident:
+    """Met l'agent en pause sur cet incident, ou le relance : la relance lève la pause et
+    efface la dernière panne notée ; l'appelant republie l'incident pour l'agent."""
+    async with db.tenant(tenant_id, actor.id) as conn:
+        incident = await get_incident(conn, incident_id)
+        if incident is None:
+            raise IncidentControlError("incident introuvable")
+        if incident.status not in AGENT_STATUSES:
+            raise IncidentControlError(
+                "l'agent a fini son travail sur cet incident (en validation, en vérification "
+                "ou clos) : rien à mettre en pause ni à relancer"
+            )
+        if paused:
+            await conn.execute(
+                "update app.incidents set agent_paused_at = coalesce(agent_paused_at, now()), "
+                "updated_at = now() where id = %s",
+                (incident_id,),
+            )
+        else:
+            await conn.execute(
+                "update app.incidents set agent_paused_at = null, agent_error = null, "
+                "agent_error_step = null, agent_error_at = null, updated_at = now() "
+                "where id = %s",
+                (incident_id,),
+            )
+        action = "incident.agent_paused" if paused else "incident.agent_relaunched"
+        await audit.record(conn, actor, action, "incident", incident_id)
+        updated = await get_incident(conn, incident_id)
+    if updated is None:
+        raise IncidentControlError("incident introuvable")
+    return updated
 
 
 async def find_incident(

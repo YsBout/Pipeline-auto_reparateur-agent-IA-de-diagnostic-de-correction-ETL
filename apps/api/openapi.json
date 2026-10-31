@@ -1750,6 +1750,124 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}/pause": {
+      "post": {
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Pause Incident",
+        "description": "Met l'agent en pause sur cet incident seul, jusqu'à sa relance.",
+        "operationId": "pause_incident_v1_tenants__tenant_id__incidents__incident_id__pause_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Incident"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}/relaunch": {
+      "post": {
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Relaunch Incident",
+        "description": "Relance l'agent sur cet incident : lève la pause, efface la dernière panne notée et\nreprend la réparation là où elle s'était arrêtée.",
+        "operationId": "relaunch_incident_v1_tenants__tenant_id__incidents__incident_id__relaunch_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Incident"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/incidents/{incident_id}/lineage": {
       "get": {
         "tags": [
@@ -2192,6 +2310,7 @@
           "dépôts Git"
         ],
         "summary": "List Git Connections",
+        "description": "Connexions Git du tenant, avec les dépôts ouverts à l'App (lus chez GitHub).",
         "operationId": "list_git_connections_v1_tenants__tenant_id__git_connections_get",
         "security": [
           {
@@ -2224,6 +2343,58 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/git/connections/{provider}": {
+      "delete": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Delete Git Connection",
+        "description": "Détache l'installation : l'agent ne lit plus ni n'écrit dans ces dépôts. Pour retirer\nl'App elle-même, la désinstaller aussi chez GitHub.",
+        "operationId": "delete_git_connection_v1_tenants__tenant_id__git_connections__provider__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "const": "github",
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -7173,16 +7344,35 @@
             "type": "string",
             "title": "Account Login"
           },
+          "installation_id": {
+            "type": "integer",
+            "title": "Installation Id"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "repositories": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repositories"
           }
         },
         "type": "object",
         "required": [
           "provider",
           "account_login",
+          "installation_id",
           "created_at"
         ],
         "title": "GitConnection"
@@ -7531,6 +7721,18 @@
               }
             ],
             "title": "Agent Error At"
+          },
+          "agent_paused_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Paused At"
           }
         },
         "type": "object",
@@ -8467,8 +8669,7 @@
                 "type": "null"
               }
             ],
-            "title": "Dual Approval Risk",
-            "default": "high"
+            "title": "Dual Approval Risk"
           },
           "reuse_min_similarity": {
             "anyOf": [

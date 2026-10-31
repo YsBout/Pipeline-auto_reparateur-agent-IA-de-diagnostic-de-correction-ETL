@@ -102,7 +102,14 @@ function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId
         <h1 className="break-words font-mono text-lg font-semibold leading-relaxed">{incident.error_message}</h1>
       </header>
 
-      <RepairProgress incident={incident} diagnosis={diagnosis} fixes={fixes} demo={demo} />
+      <RepairProgress
+        tenantId={tenantId}
+        incident={incident}
+        diagnosis={diagnosis}
+        fixes={fixes}
+        demo={demo}
+        onChange={reload}
+      />
 
       <div className="grid items-start gap-6 xl:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-6">
@@ -255,20 +262,82 @@ const STEP_LABELS: Record<StepKey, keyof Messages> = {
 };
 
 // L'agent au travail : chaque étape de la réparation, mise à jour en direct.
+// Pause et relance de l'agent sur cet incident seul, tant qu'il y travaille.
+const AGENT_STATUSES = new Set(["open", "diagnosed"]);
+
+function AgentControls({
+  tenantId,
+  incident,
+  onChange,
+}: {
+  tenantId: string;
+  incident: Schemas["Incident"];
+  onChange: () => void;
+}) {
+  const { t } = useApp();
+  const action = useAction();
+  if (!AGENT_STATUSES.has(incident.status)) return null;
+  const params = { params: { path: { tenant_id: tenantId, incident_id: incident.id } } };
+  return (
+    <div className="mt-4 space-y-2">
+      {incident.agent_paused_at && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+          {t.incidentPausedHelp}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!incident.agent_paused_at && (
+          <button
+            type="button"
+            className={button}
+            disabled={action.busy}
+            onClick={() =>
+              action.run(async () => {
+                unwrap(await api.POST("/v1/tenants/{tenant_id}/incidents/{incident_id}/pause", params));
+                onChange();
+              })
+            }
+          >
+            {t.pauseIncident}
+          </button>
+        )}
+        <button
+          type="button"
+          className={button}
+          disabled={action.busy}
+          onClick={() =>
+            action.run(async () => {
+              unwrap(await api.POST("/v1/tenants/{tenant_id}/incidents/{incident_id}/relaunch", params));
+              onChange();
+            })
+          }
+        >
+          {incident.agent_paused_at ? t.resumeIncident : t.relaunchAgent}
+        </button>
+      </div>
+      {action.error !== null && <ActionError error={action.error} />}
+    </div>
+  );
+}
+
 function RepairProgress({
+  tenantId,
   incident,
   diagnosis,
   fixes,
   demo,
+  onChange,
 }: {
+  tenantId: string;
   incident: Schemas["Incident"];
   diagnosis: Schemas["Diagnosis"] | null;
   fixes: Schemas["Fix"][];
   demo: boolean;
+  onChange: () => void;
 }) {
   const { t } = useApp();
   const steps = repairProgress(incident, diagnosis, fixes);
-  const working = agentWorking(incident, steps);
+  const working = agentWorking(incident, steps) && !incident.agent_paused_at;
   const latest = [...fixes].sort((a, b) => b.attempt - a.attempt)[0];
   const testedLocally = steps[3].state === "done" && latest?.status === "tested" && !latest.pr_url;
   // Sans Pull Request (dépôt local, politique du tenant), le correctif attend dans la file.
@@ -280,6 +349,10 @@ function RepairProgress({
         working ? (
           <Badge tone="brand" dot>
             {t.agentWorking}
+          </Badge>
+        ) : incident.agent_paused_at && AGENT_STATUSES.has(incident.status) ? (
+          <Badge tone="warning" dot>
+            {t.agentPausedBadge}
           </Badge>
         ) : undefined
       }
@@ -306,6 +379,7 @@ function RepairProgress({
       <div className="mt-4 empty:hidden">
         <AgentFailure incident={incident} />
       </div>
+      <AgentControls tenantId={tenantId} incident={incident} onChange={onChange} />
       {incident.escalated_at && incident.status !== "resolved" && (
         <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm dark:border-red-900 dark:bg-red-950/40">
           <p className="font-medium text-red-800 dark:text-red-200">{t.escalatedTitle}</p>

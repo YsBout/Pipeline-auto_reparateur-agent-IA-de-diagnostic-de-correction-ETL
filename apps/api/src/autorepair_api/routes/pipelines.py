@@ -9,7 +9,7 @@ from autorepair_core import openlineage, pipelines
 from autorepair_core.agent import bench, diagnosis, verify
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import Incident
-from autorepair_core.events import BENCH_REQUESTED, EventPublisher
+from autorepair_core.events import BENCH_REQUESTED, INCIDENT_OPENED, EventPublisher
 from autorepair_core.fixes.service import list_fixes
 from autorepair_core.pipelines import Pipeline
 from autorepair_core.tenancy.models import Actor, TenantMembership
@@ -120,6 +120,40 @@ async def get_incident(
         diagnosis=await diagnosis.latest_diagnosis(db, tenant_id, identity.user_id, incident_id),
         fixes=await list_fixes(db, tenant_id, identity.user_id, incident_id),
     )
+
+
+@router.post("/incidents/{incident_id}/pause")
+async def pause_incident(
+    tenant_id: UUID, incident_id: UUID, membership: RunDiagnostics, identity: IdentityDep,
+    db: DbDep,
+) -> Incident:  # fmt: skip
+    """Met l'agent en pause sur cet incident seul, jusqu'à sa relance."""
+    try:
+        return await detection.control_agent(
+            db, tenant_id, Actor(type="user", id=identity.user_id), incident_id, paused=True
+        )
+    except detection.IncidentControlError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+
+@router.post("/incidents/{incident_id}/relaunch")
+async def relaunch_incident(
+    tenant_id: UUID, incident_id: UUID, membership: RunDiagnostics, identity: IdentityDep,
+    db: DbDep, request: Request,
+) -> Incident:  # fmt: skip
+    """Relance l'agent sur cet incident : lève la pause, efface la dernière panne notée et
+    reprend la réparation là où elle s'était arrêtée."""
+    try:
+        incident = await detection.control_agent(
+            db, tenant_id, Actor(type="user", id=identity.user_id), incident_id, paused=False
+        )
+    except detection.IncidentControlError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    publisher: EventPublisher = request.app.state.publisher
+    await publisher.publish(
+        INCIDENT_OPENED, {"tenant_id": str(tenant_id), "incident_id": str(incident_id)}
+    )
+    return incident
 
 
 @router.get("/incidents/{incident_id}/lineage")
