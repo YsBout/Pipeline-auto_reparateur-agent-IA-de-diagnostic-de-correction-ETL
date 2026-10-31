@@ -57,6 +57,54 @@ def _replace_literal(text: str, old: str, new: str) -> str:
     return re.sub(rf"(?P<q>['\"]){re.escape(old)}(?P=q)", lambda m: f"{m['q']}{new}{m['q']}", text)
 
 
+def _failing_model(problem: Problem, workspace: Workspace) -> str | None:
+    """Fichier du modèle en panne, s'il est connu et unique."""
+    return workspace.find_model(problem.evidence.get("dataset") or problem.evidence.get("table"))
+
+
+def _sql_scope(problem: Problem, workspace: Workspace) -> list[str]:
+    """Fichiers SQL à corriger : le seul modèle en panne quand il est connu. Ailleurs, les
+    modèles en aval lisent la colonne de sortie (inchangée) et les scripts sont sans rapport."""
+    model = _failing_model(problem, workspace)
+    return [model] if model else list(workspace.paths(".sql"))
+
+
+def _in_sources(text: str, pattern: re.Pattern[str], repl: Callable[[re.Match[str]], str]) -> str:
+    """Remplacement limité aux déclarations `sources:` d'un YAML dbt : les colonnes des modèles
+    (contrats) gardent le nom de sortie, conservé par l'alias."""
+    lines, inside = [], False
+    for line in text.splitlines(keepends=True):
+        if re.match(r"[^\s#]", line):
+            inside = line.startswith("sources:")
+        lines.append(pattern.sub(repl, line) if inside else line)
+    return "".join(lines)
+
+
+def _input_column(path: str, workspace: Workspace, context: FixContext, column: str) -> str:
+    """Colonne lue en entrée derrière une colonne de sortie (`user_id as customer_id`) : un
+    WHERE ne voit que les colonnes d'entrée (PostgreSQL refuse l'alias)."""
+    trees = sql.parse(workspace.read(path), context.dialect) or []
+    for projection in sql.projection_named(trees, column):
+        inner = projection.this if projection.args.get("alias") else projection
+        if isinstance(inner, exp.Column):
+            return inner.name
+    return column
+
+
+def _output_expression(
+    path: str, workspace: Workspace, context: FixContext, column: str
+) -> str | None:
+    """Expression SQL qui produit la colonne de sortie dans le modèle, quand ce n'est pas une
+    simple colonne lue ; None si elle contient du Jinja (masqué à l'analyse)."""
+    trees = sql.parse(workspace.read(path), context.dialect) or []
+    for projection in sql.projection_named(trees, column):
+        inner = projection.this if projection.args.get("alias") else projection
+        if not isinstance(inner, exp.Column):
+            written = inner.sql(dialect=context.dialect)
+            return None if "_j_" in written else written
+    return None
+
+
 # 1. Renommage de colonne -----------------------------------------------------------------
 
 
@@ -89,19 +137,29 @@ def rename_column(
         return None
 
     edited: dict[str, str] = {}
-    for path in workspace.paths(".sql"):
+    model = _failing_model(problem, workspace)
+    for path in [model] if model else workspace.paths(".sql"):
         text = workspace.read(path)
         trees = sql.parse(text, context.dialect)
         if trees and (edits := sql.rename_edits(text, trees, old, new)):
             edited[path] = sql.apply(text, edits)
-    for path in workspace.paths(*CODE_SUFFIXES):
-        edited[path] = _replace_literal(workspace.read(path), old, new)
+    if model is None:
+        # Modèle inconnu (pipeline Python) : le nom est remplacé dans le code.
+        for path in workspace.paths(*CODE_SUFFIXES):
+            edited[path] = _replace_literal(workspace.read(path), old, new)
     yaml_name = re.compile(
         rf"^(?P<head>\s*-?\s*name:\s*)(?P<q>['\"]?){re.escape(old)}(?P=q)\s*$", re.M
     )
+
+    def yaml_renamed(m: re.Match[str]) -> str:
+        return f"{m['head']}{m['q']}{new}{m['q']}"
+
     for path in workspace.paths(*MAPPING_SUFFIXES):
-        edited[path] = yaml_name.sub(
-            lambda m: f"{m['head']}{m['q']}{new}{m['q']}", workspace.read(path)
+        text = workspace.read(path)
+        edited[path] = (
+            _in_sources(text, yaml_name, yaml_renamed)
+            if model
+            else yaml_name.sub(yaml_renamed, text)
         )
 
     changes = _changes(workspace, edited)
@@ -203,6 +261,20 @@ def convert_date_format(
         for path in workspace.paths(".sql"):
             edited[path] = workspace.read(path).replace(f"'{current}'", f"'{target}'")
 
+    model = _failing_model(problem, workspace)
+    columns = [c for c, values in context.observed_values.items() if str(value) in values]
+    if not edited and model and len(columns) == 1:
+        # Pas de format écrit dans le modèle (cast implicite) : lecture explicite au bon format.
+        [column] = columns
+        text = workspace.read(model)
+        read = f"to_date({column}, '{target}')"
+        rewritten = re.sub(
+            rf"cast\(\s*{re.escape(column)}\s+as\s+date\s*\)", read, text, flags=re.I
+        )
+        rewritten = re.sub(rf"\b{re.escape(column)}::date\b", read, rewritten, flags=re.I)
+        if rewritten != text:
+            edited[model] = rewritten
+
     changes = _changes(workspace, edited)
     if not changes:
         return None
@@ -231,6 +303,7 @@ def _formats_for_all(value: str, context: FixContext) -> list[str]:
 # 2 bis. Conversion de format de nombre -------------------------------------------------
 
 _CURRENCY = "€$£"
+_THOUSANDS = re.compile(r"^-?\d{1,3}(?:,\d{3})+$")
 _NUMBER_SHAPE = re.compile(r"^-?[\d \u00a0.,]+\s?[€$£]?$")
 
 
@@ -242,6 +315,11 @@ def number_normalization(values: list[str]) -> tuple[list[str], str | None] | No
     strip = [c for c in (" ", "\u00a0", *_CURRENCY) if any(c in v for v in values)]
     commas = any("," in v for v in values)
     dots = any("." in v for v in values)
+    grouped = [v.strip() for v in values if "," in v]
+    if commas and not dots and all(_THOUSANDS.match(v) for v in grouped):
+        # « 1,000 » ou « 12,500,000 » : groupes de trois chiffres, la virgule sépare les
+        # milliers (une virgule décimale donne d'ordinaire deux décimales, « 12,50 »).
+        return [*strip, ","], None
     if commas and dots:
         # « 1.234,50 » : le point groupe les milliers, la virgule est décimale.
         if not all(v.rfind(",") > v.rfind(".") for v in values if "," in v and "." in v):
@@ -286,7 +364,7 @@ def convert_number_format(
     template = f"cast({expression} as {target_type})"
 
     edited: dict[str, str] = {}
-    for path in workspace.paths(".sql"):
+    for path in _sql_scope(problem, workspace):
         text = workspace.read(path)
         trees = sql.parse(text, context.dialect)
         if trees and (edits := sql.wrap_column_edits(text, trees, column, template)):
@@ -438,12 +516,14 @@ def quarantine_nulls(
     if not column or not re.fullmatch(r"[A-Za-z_]\w*", _bare(str(column))):
         return None
     column = _bare(str(column))
+    model = _failing_model(problem, workspace)
+    read = _input_column(model, workspace, context, column) if model else column
     built = _quarantine(
         problem,
         workspace,
         context,
-        f"{column} is not null",
-        f"{column} is null",
+        f"{read} is not null",
+        f"{read} is null",
         f"{column} est nul",
     )
     if built is None:
@@ -513,7 +593,14 @@ def quarantine_outliers(
     if len(columns) != 1 or not re.fullmatch(r"[A-Za-z_]\w*", columns[0]):
         return None
     [column] = columns
-    within = _within(column, bounds)
+    # La limite vaut pour la colonne écrite dans la table : son expression dans le modèle en
+    # panne (`cast(amount as numeric) / 100 as amount`), sinon la colonne lue, convertie en
+    # nombre si elle arrive en texte (zone d'atterrissage).
+    model = _failing_model(problem, workspace)
+    measured = (_output_expression(model, workspace, context, column) if model else None) or (
+        f"cast({column} as numeric)" if column in context.observed_values else column
+    )
+    within = _within(measured, bounds)
     limit = (
         f"valeur absolue < 10^{bounds['exponent']} après arrondi à {bounds['scale']} décimale(s)"
         if bounds["kind"] == "numeric"

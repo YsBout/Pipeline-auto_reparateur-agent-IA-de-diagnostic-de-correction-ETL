@@ -244,6 +244,7 @@ export function Connectors({ tenantId }: { tenantId: string }) {
       ) : (
         <ConnectorForm tenantId={tenantId} onDone={reload} />
       )}
+      <NewPipeline tenantId={tenantId} onCreated={reload} />
       {pipelines.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">{t.assignment}</h3>
@@ -307,6 +308,81 @@ export function Connectors({ tenantId }: { tenantId: string }) {
       )}
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
+  );
+}
+
+// Pipeline déclaré à la main : un connecteur d'orchestrateur ne scrute que les pipelines qui
+// lui sont rattachés (le webhook, lui, crée le pipeline au premier échec reçu).
+function NewPipeline({ tenantId, onCreated }: { tenantId: string; onCreated: () => void }) {
+  const { t } = useApp();
+  const empty = { name: "", orchestrator: "airflow" as Schemas["PipelineCreate"]["orchestrator"], external_id: "", repository: "" };
+  const [form, setForm] = useState(empty);
+  const action = useAction();
+  return (
+    <form
+      className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        action.run(async () => {
+          unwrap(
+            await api.POST("/v1/tenants/{tenant_id}/pipelines", {
+              params: { path: { tenant_id: tenantId } },
+              body: {
+                name: form.name,
+                orchestrator: form.orchestrator,
+                external_id: form.external_id,
+                repository: form.repository.trim() || null,
+                autonomy_level: 1,
+              },
+            }),
+          );
+          setForm(empty);
+          onCreated();
+        });
+      }}
+    >
+      <h3 className="text-sm font-semibold">{t.newPipeline}</h3>
+      <div className="grid gap-3 md:grid-cols-4">
+        <Field label={t.tenantName}>
+          <input className={`${input} w-full`} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </Field>
+        <Field label={t.orchestratorKind}>
+          <select
+            className={`${input} w-full`}
+            value={form.orchestrator}
+            onChange={(e) => setForm({ ...form, orchestrator: e.target.value as typeof form.orchestrator })}
+          >
+            <option value="airflow">{"Airflow"}</option>
+            <option value="prefect">{"Prefect"}</option>
+            <option value="dagster">{"Dagster"}</option>
+            <option value="dbt">{"dbt Cloud"}</option>
+            <option value="webhook">{"Webhook"}</option>
+          </select>
+        </Field>
+        <Field label={t.pipelineExternalId}>
+          <input
+            className={`${input} w-full`}
+            required
+            placeholder="jaffle_shop_dbt"
+            value={form.external_id}
+            onChange={(e) => setForm({ ...form, external_id: e.target.value })}
+          />
+        </Field>
+        <Field label={t.repository}>
+          <input
+            className={`${input} w-full`}
+            placeholder="organisation/depot"
+            value={form.repository}
+            onChange={(e) => setForm({ ...form, repository: e.target.value })}
+          />
+        </Field>
+      </div>
+      <p className="text-xs text-muted">{t.newPipelineHelp}</p>
+      <button type="submit" className={primary} disabled={action.busy}>
+        {t.create}
+      </button>
+      {action.error !== null && <ActionError error={action.error} />}
+    </form>
   );
 }
 

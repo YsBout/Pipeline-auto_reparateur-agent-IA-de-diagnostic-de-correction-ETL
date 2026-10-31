@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
@@ -45,6 +46,7 @@ class FixProposal:
 
 
 MAX_OBSERVED_VALUES = 200
+_PLAIN_NUMBER = re.compile(r"^-?\d+(?:\.\d+)?$")
 
 
 def context_from_samples(
@@ -69,6 +71,9 @@ def context_from_samples(
                 if isinstance(value := row[index], int | float | Decimal)
                 and not isinstance(value, bool)
             ]
+            if texts and not figures and all(_PLAIN_NUMBER.match(t) for t in texts):
+                # Nombres reçus en texte (zone d'atterrissage) : leur plage compte aussi.
+                figures = [float(t) for t in texts]
             if figures:
                 low, high = min(figures), max(figures)
                 if name in ranges:
