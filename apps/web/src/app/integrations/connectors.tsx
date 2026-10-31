@@ -56,9 +56,11 @@ export function Connectors({ tenantId }: { tenantId: string }) {
     [tenantId],
   );
   const action = useAction();
+  const [editing, setEditing] = useState<string | null>(null);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
   const [connectors, pipelines] = data;
+  const edited = connectors.find((c) => c.id === editing);
   const airflow = connectors.filter((c) => ORCHESTRATOR_KINDS.has(c.kind));
   const sources = connectors.filter((c) => c.kind === "postgres" || c.kind === "s3");
 
@@ -112,6 +114,15 @@ export function Connectors({ tenantId }: { tenantId: string }) {
                     type="button"
                     className={button}
                     disabled={action.busy}
+                    aria-pressed={editing === connector.id}
+                    onClick={() => setEditing(editing === connector.id ? null : connector.id)}
+                  >
+                    {t.edit}
+                  </button>
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={action.busy}
                     onClick={() =>
                       action.run(async () => {
                         unwrap(
@@ -148,7 +159,20 @@ export function Connectors({ tenantId }: { tenantId: string }) {
           </tbody>
         </DataTable>
       )}
-      <NewConnector tenantId={tenantId} onCreated={reload} />
+      {edited ? (
+        <ConnectorForm
+          key={edited.id}
+          tenantId={tenantId}
+          editing={edited}
+          onDone={() => {
+            setEditing(null);
+            reload();
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      ) : (
+        <ConnectorForm tenantId={tenantId} onDone={reload} />
+      )}
       {pipelines.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">{t.assignment}</h3>
@@ -215,11 +239,29 @@ export function Connectors({ tenantId }: { tenantId: string }) {
   );
 }
 
-function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: () => void }) {
+// Création, ou modification d'un connecteur existant : son type est fixé, son secret n'est
+// jamais réaffiché (laissé vide, il est gardé).
+function ConnectorForm({
+  tenantId,
+  editing,
+  onDone,
+  onCancel,
+}: {
+  tenantId: string;
+  editing?: Schemas["Connector"];
+  onDone: () => void;
+  onCancel?: () => void;
+}) {
   const { t } = useApp();
-  const [kind, setKind] = useState<Schemas["ConnectorCreate"]["kind"]>("airflow");
-  const [name, setName] = useState("");
-  const [config, setConfig] = useState<Record<string, string>>({});
+  const [kind, setKind] = useState<Schemas["ConnectorCreate"]["kind"]>(editing?.kind ?? "airflow");
+  const [name, setName] = useState(editing?.name ?? "");
+  const [config, setConfig] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(editing?.config ?? {})
+        .filter(([, v]) => v !== null && v !== undefined)
+        .map(([k, v]) => [k, String(v)]),
+    ),
+  );
   const [secret, setSecret] = useState("");
   const action = useAction();
   const fields =
@@ -270,25 +312,37 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
               .filter(([, v]) => v.trim() !== "")
               .map(([k, v]) => [k, k === "port" || k === "account_id" ? Number(v) : v]),
           );
-          unwrap(
-            await api.POST("/v1/tenants/{tenant_id}/connectors", {
-              params: { path: { tenant_id: tenantId } },
-              body: { kind, name, config: cleaned, secret: secret || null },
-            }),
-          );
-          setName("");
-          setConfig({});
+          if (editing) {
+            unwrap(
+              await api.PATCH("/v1/tenants/{tenant_id}/connectors/{connector_id}", {
+                params: { path: { tenant_id: tenantId, connector_id: editing.id } },
+                body: { name, config: cleaned, secret: secret || null },
+              }),
+            );
+          } else {
+            unwrap(
+              await api.POST("/v1/tenants/{tenant_id}/connectors", {
+                params: { path: { tenant_id: tenantId } },
+                body: { kind, name, config: cleaned, secret: secret || null },
+              }),
+            );
+            setName("");
+            setConfig({});
+          }
           setSecret("");
-          onCreated();
+          onDone();
         });
       }}
     >
-      <h3 className="text-sm font-semibold">{t.newConnector}</h3>
+      <h3 className="text-sm font-semibold">
+        {editing ? t.editConnector.replace("{name}", editing.name) : t.newConnector}
+      </h3>
       <div className="grid gap-3 md:grid-cols-3">
         <Field label={t.kind}>
           <select
             className={`${input} w-full`}
             value={kind}
+            disabled={Boolean(editing)}
             onChange={(e) => {
               setKind(e.target.value as typeof kind);
               setConfig({});
@@ -330,19 +384,27 @@ function NewConnector({ tenantId, onCreated }: { tenantId: string; onCreated: ()
             className={`${input} w-full`}
             type="password"
             autoComplete="off"
+            placeholder={editing?.has_secret ? t.keepSecret : undefined}
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
           />
         </Field>
       </div>
-      <p className="text-xs text-muted">{t.secretHelp}</p>
+      <p className="text-xs text-muted">{editing ? t.editSecretHelp : t.secretHelp}</p>
       {kind === "s3" && <p className="text-xs text-muted">{t.s3Help}</p>}
       {ORCHESTRATOR_KINDS.has(kind) && kind !== "airflow" && (
         <p className="text-xs text-muted">{t[`${kind}Help` as "prefectHelp"]}</p>
       )}
-      <button type="submit" className={primary} disabled={action.busy}>
-        {t.create}
-      </button>
+      <div className="flex gap-2">
+        <button type="submit" className={primary} disabled={action.busy}>
+          {editing ? t.save : t.create}
+        </button>
+        {onCancel && (
+          <button type="button" className={button} onClick={onCancel}>
+            {t.cancel}
+          </button>
+        )}
+      </div>
       {action.error !== null && <ActionError error={action.error} />}
     </form>
   );

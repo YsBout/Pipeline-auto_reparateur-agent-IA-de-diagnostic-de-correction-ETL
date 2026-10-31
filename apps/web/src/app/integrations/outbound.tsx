@@ -28,10 +28,31 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
   const [target, setTarget] = useState("");
   const [severity, setSeverity] = useState<Severity>("warning");
   const [pipelineIds, setPipelineIds] = useState<string[]>([]);
+  const [enabled, setEnabled] = useState(true);
+  // Canal en cours de modification : le formulaire ci-dessous le reprend.
+  const [editing, setEditing] = useState<Schemas["Channel"] | null>(null);
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
   const [channels, pipelines] = data;
+  const reset = () => {
+    setEditing(null);
+    setName("");
+    setTarget("");
+    setSeverity("warning");
+    setPipelineIds([]);
+    setEnabled(true);
+  };
+  const edit = (channel: Schemas["Channel"]) => {
+    setEditing(channel);
+    setKind(channel.kind);
+    setName(channel.name);
+    // L'URL Slack n'est jamais réaffichée : laissée vide, elle est gardée.
+    setTarget(channel.kind === "email" ? channel.recipients.join(", ") : "");
+    setSeverity(channel.min_severity);
+    setPipelineIds(channel.pipeline_ids);
+    setEnabled(channel.enabled);
+  };
   const names = new Map(pipelines.map((p) => [p.id, p.name]));
   const severityLabel = { info: t.severityInfo, warning: t.severityWarning, critical: t.severityCritical };
 
@@ -45,6 +66,7 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
                 <td className={td}>
                   {channel.name}{" "}
                   <span className="ml-2 text-xs text-muted">{channel.kind}</span>
+                  {!channel.enabled && <span className="ml-2 text-xs text-red-700 dark:text-red-300">{t.paused}</span>}
                 </td>
                 <td className={`${td} text-xs`}>{channel.recipients.join(", ")}</td>
                 <td className={td}>
@@ -55,7 +77,16 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
                     ? t.allPipelines
                     : channel.pipeline_ids.map((id) => names.get(id) ?? id).join(", ")}
                 </td>
-                <td className={`${td} text-right`}>
+                <td className={`${td} space-x-2 whitespace-nowrap text-right`}>
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={action.busy}
+                    aria-pressed={editing?.id === channel.id}
+                    onClick={() => (editing?.id === channel.id ? reset() : edit(channel))}
+                  >
+                    {t.edit}
+                  </button>
                   <button
                     type="button"
                     className={button}
@@ -84,31 +115,45 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           action.run(async () => {
-            unwrap(
-              await api.POST("/v1/tenants/{tenant_id}/notification-channels", {
-                params: { path },
-                body: {
-                  kind,
-                  name,
-                  min_severity: severity,
-                  pipeline_ids: pipelineIds,
-                  ...(kind === "email"
-                    ? { recipients: target.split(/[\s,;]+/).filter(Boolean) }
-                    : { slack_webhook_url: target }),
-                },
-              }),
-            );
-            setName("");
-            setTarget("");
-            setPipelineIds([]);
+            const settings = {
+              name,
+              min_severity: severity,
+              pipeline_ids: pipelineIds,
+              ...(kind === "email"
+                ? { recipients: target.split(/[\s,;]+/).filter(Boolean) }
+                : { slack_webhook_url: target || null }),
+            };
+            if (editing) {
+              unwrap(
+                await api.PATCH("/v1/tenants/{tenant_id}/notification-channels/{channel_id}", {
+                  params: { path: { tenant_id: tenantId, channel_id: editing.id } },
+                  body: { ...settings, enabled },
+                }),
+              );
+            } else {
+              unwrap(
+                await api.POST("/v1/tenants/{tenant_id}/notification-channels", {
+                  params: { path },
+                  body: { kind, ...settings },
+                }),
+              );
+            }
+            reset();
             reload();
           });
         }}
       >
-        <h3 className="text-sm font-semibold">{t.newChannel}</h3>
+        <h3 className="text-sm font-semibold">
+          {editing ? t.editChannel.replace("{name}", editing.name) : t.newChannel}
+        </h3>
         <div className="grid gap-3 md:grid-cols-4">
           <Field label={t.kind}>
-            <select className={`${input} w-full`} value={kind} onChange={(e) => setKind(e.target.value as "email" | "slack")}>
+            <select
+              className={`${input} w-full`}
+              value={kind}
+              disabled={editing !== null}
+              onChange={(e) => setKind(e.target.value as "email" | "slack")}
+            >
               <option value="email">{t.email}</option>
               <option value="slack">{"Slack"}</option>
             </select>
@@ -119,9 +164,11 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
           <Field label={kind === "email" ? t.recipients : t.slackWebhook}>
             <input
               className={`${input} w-full`}
-              required
+              required={!(editing && kind === "slack")}
               type={kind === "slack" ? "password" : "text"}
-              placeholder={kind === "email" ? "astreinte@exemple.fr" : "https://hooks.slack.com/…"}
+              placeholder={
+                kind === "email" ? "astreinte@exemple.fr" : editing ? t.keepSecret : "https://hooks.slack.com/…"
+              }
               value={target}
               onChange={(e) => setTarget(e.target.value)}
             />
@@ -155,9 +202,22 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
             ))}
           </fieldset>
         )}
-        <button type="submit" className={primary} disabled={action.busy}>
-          {t.create}
-        </button>
+        {editing && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            {t.channelEnabled}
+          </label>
+        )}
+        <div className="flex gap-2">
+          <button type="submit" className={primary} disabled={action.busy}>
+            {editing ? t.save : t.create}
+          </button>
+          {editing && (
+            <button type="button" className={button} onClick={reset}>
+              {t.cancel}
+            </button>
+          )}
+        </div>
       </form>
       {action.error !== null && <ActionError error={action.error} />}
     </Card>

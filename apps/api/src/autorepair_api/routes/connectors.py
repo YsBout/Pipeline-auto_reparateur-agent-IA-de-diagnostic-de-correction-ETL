@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from autorepair_api.deps import DbDep, IdentityDep, RecentIdentityDep, require
 from autorepair_core.connectors import service as connectors
-from autorepair_core.connectors.service import Connector, ConnectorCreate, Health
+from autorepair_core.connectors.service import Connector, ConnectorCreate, ConnectorUpdate, Health
 from autorepair_core.secrets import SecretStore
 from autorepair_core.tenancy.models import Actor, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
@@ -44,6 +44,23 @@ async def create_connector(
             db, _secrets(request), tenant_id, Actor(type="user", id=identity.user_id),
             kind=body.kind, name=body.name, config=body.config, secret=body.secret,
         )  # fmt: skip
+    except (connectors.ConnectorError, ValueError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)[:300]) from exc
+
+
+@router.patch("/connectors/{connector_id}")
+async def update_connector(
+    tenant_id: UUID, connector_id: UUID, body: ConnectorUpdate, membership: ManageConnectors,
+    identity: RecentIdentityDep, db: DbDep, request: Request,
+) -> Connector:  # fmt: skip
+    """Modifie un connecteur ; sans nouveau secret, l'ancien est gardé."""
+    try:
+        return await connectors.update_connector(
+            db, _secrets(request), tenant_id, Actor(type="user", id=identity.user_id),
+            connector_id, name=body.name, config=body.config, secret=body.secret,
+        )  # fmt: skip
+    except connectors.ConnectorNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "connecteur introuvable") from exc
     except (connectors.ConnectorError, ValueError) as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)[:300]) from exc
 

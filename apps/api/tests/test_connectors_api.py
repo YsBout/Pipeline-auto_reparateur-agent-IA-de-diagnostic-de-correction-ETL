@@ -41,6 +41,20 @@ def test_connector_lifecycle(client: TestClient, make_token: TokenFactory) -> No
     )
     assert attached.status_code == 204
 
+    connector_url = f"{base}/connectors/{created.json()['id']}"
+    edited = client.patch(
+        connector_url,
+        json={"name": "airflow-recette", "config": {"base_url": "https://airflow2.test"}},
+        headers=auth(owner),
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["name"] == "airflow-recette" and edited.json()["has_secret"] is True
+    assert edited.json()["config"]["base_url"] == "https://airflow2.test"
+    bad = {"name": "x", "config": {"base_url": "ftp://x"}}
+    assert client.patch(connector_url, json=bad, headers=auth(owner)).status_code == 422
+    missing = f"{base}/connectors/00000000-0000-0000-0000-000000000000"
+    assert client.patch(missing, json={"name": "x"}, headers=auth(owner)).status_code == 404
+
     assert (
         client.delete(f"{base}/connectors/{created.json()['id']}", headers=auth(owner)).status_code
         == 204

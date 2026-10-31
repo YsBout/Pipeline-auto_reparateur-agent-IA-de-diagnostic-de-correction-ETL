@@ -88,6 +88,20 @@ def secret_name(connector_id: UUID) -> str:
     return f"connector.{connector_id}"
 
 
+_CONFIGS: dict[str, type[BaseModel]] = {
+    "airflow": AirflowConfig,
+    "prefect": PrefectConfig,
+    "dagster": DagsterConfig,
+    "dbt_cloud": DbtCloudConfig,
+    "postgres": PostgresConfig,
+    "s3": S3FilesConfig,
+}
+
+
+def _validated_config(kind: str, config: dict[str, Any]) -> dict[str, Any]:
+    return _CONFIGS[kind].model_validate(config).model_dump()
+
+
 async def create_connector(
     db: Database,
     secrets: SecretStore,
@@ -99,18 +113,7 @@ async def create_connector(
     config: dict[str, Any],
     secret: str | None,
 ) -> Connector:
-    if kind == "airflow":
-        config = AirflowConfig.model_validate(config).model_dump()
-    elif kind == "prefect":
-        config = PrefectConfig.model_validate(config).model_dump()
-    elif kind == "dagster":
-        config = DagsterConfig.model_validate(config).model_dump()
-    elif kind == "dbt_cloud":
-        config = DbtCloudConfig.model_validate(config).model_dump()
-    elif kind == "postgres":
-        config = PostgresConfig.model_validate(config).model_dump()
-    elif kind == "s3":
-        config = S3FilesConfig.model_validate(config).model_dump()
+    config = _validated_config(kind, config)
     connector_id = uuid4()
     if secret:
         await secrets.put(tenant_id, actor, secret_name(connector_id), secret)
@@ -142,6 +145,55 @@ async def create_connector(
             )
     except errors.UniqueViolation as exc:
         await secrets.delete(tenant_id, actor, secret_name(connector_id))
+        raise ConnectorError(f"nom déjà utilisé : {name}") from exc
+    return connector
+
+
+async def update_connector(
+    db: Database,
+    secrets: SecretStore,
+    tenant_id: UUID,
+    actor: Actor,
+    connector_id: UUID,
+    *,
+    name: str,
+    config: dict[str, Any],
+    secret: str | None,
+) -> Connector:
+    """Modifie le nom et les réglages d'un connecteur ; un secret donné remplace l'ancien, un
+    secret absent le garde. La santé repasse à « inconnue » jusqu'à la prochaine sonde."""
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute("select kind from app.connectors where id = %s", (connector_id,))
+        row = await cur.fetchone()
+    if row is None:
+        raise ConnectorNotFoundError(connector_id)
+    config = _validated_config(row["kind"], config)
+    if secret:
+        await secrets.put(tenant_id, actor, secret_name(connector_id), secret)
+    try:
+        async with db.tenant(tenant_id, actor.id) as conn:
+            cur = await conn.execute(
+                """
+                update app.connectors
+                set name = %s, config = %s, health = 'unknown', last_error = null,
+                    updated_at = now(),
+                    secret_name = case when %s then %s else secret_name end
+                where id = %s
+                returning id, kind, name, config, secret_name is not null as has_secret, health,
+                  last_checked_at, last_error, created_at
+                """,
+                (name, Jsonb(config), bool(secret), secret_name(connector_id), connector_id),
+            )
+            connector = Connector.model_validate(await fetch_one(cur))
+            await audit.record(
+                conn,
+                actor,
+                "connector.updated",
+                "connector",
+                connector_id,
+                {"name": name, "secret_replaced": bool(secret)},
+            )
+    except errors.UniqueViolation as exc:
         raise ConnectorError(f"nom déjà utilisé : {name}") from exc
     return connector
 
@@ -421,6 +473,14 @@ async def relaunch_after_fix(
 
 class ConnectorCreate(BaseModel):
     kind: Kind
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    config: dict[str, Any] = Field(default_factory=dict)
+    secret: Annotated[str, StringConstraints(min_length=1, max_length=4000)] | None = None
+
+
+class ConnectorUpdate(BaseModel):
+    """Le type ne change pas ; sans secret, l'ancien est gardé (il n'est jamais réaffiché)."""
+
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     config: dict[str, Any] = Field(default_factory=dict)
     secret: Annotated[str, StringConstraints(min_length=1, max_length=4000)] | None = None

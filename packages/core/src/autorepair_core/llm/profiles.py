@@ -211,6 +211,71 @@ async def replace_key(
         await audit.record(conn, actor, "llm_profile.key_replaced", "llm_profile", profile_id)
 
 
+# Réglages qui changent le modèle appelé : le profil repasse par la vérification.
+_ENDPOINT_FIELDS = ("provider", "model", "base_url")
+
+
+async def update_profile(
+    db: Database,
+    secrets: SecretStore,
+    tenant_id: UUID,
+    actor: Actor,
+    profile_id: UUID,
+    settings: ProfileSettings,
+    api_key: str | None,
+) -> Profile:
+    """Modifie les réglages d'un profil ; une clé donnée remplace l'ancienne, sinon elle est
+    gardée. Changer de fournisseur, de modèle, d'adresse ou de clé désactive le profil jusqu'à
+    une nouvelle vérification. L'échantillon brut reste soumis à sa confirmation à part."""
+    async with db.tenant(tenant_id, actor.id) as conn:
+        before = await get_profile(conn, profile_id)
+    if settings.privacy_level == "raw" and before.privacy_level != "raw":
+        raise ProfileError("l'échantillon brut se confirme à part, par un administrateur")
+    changed = [
+        name
+        for name in ProfileSettings.model_fields
+        if getattr(before, name) != getattr(settings, name)
+    ]
+    reverify = bool(api_key) or any(name in changed for name in _ENDPOINT_FIELDS)
+    if api_key:
+        await secrets.put(tenant_id, actor, secret_name(profile_id), api_key)
+    try:
+        async with db.tenant(tenant_id, actor.id) as conn:
+            await conn.execute(
+                """
+                update app.llm_profiles set
+                  name = %s, provider = %s, model = %s, base_url = %s, temperature = %s,
+                  max_tokens = %s, timeout_seconds = %s, max_retries = %s,
+                  monthly_token_budget = %s, monthly_cost_budget = %s, requests_per_minute = %s,
+                  privacy_level = %s, retention = %s,
+                  secret_name = case when %s then %s else secret_name end,
+                  enabled = enabled and not %s,
+                  verified_at = case when %s then null else verified_at end,
+                  updated_at = now()
+                where id = %s
+                """,
+                (
+                    settings.name, settings.provider, settings.model, settings.base_url,
+                    settings.temperature, settings.max_tokens, settings.timeout_seconds,
+                    settings.max_retries, settings.monthly_token_budget,
+                    settings.monthly_cost_budget, settings.requests_per_minute,
+                    settings.privacy_level, settings.retention,
+                    bool(api_key), secret_name(profile_id), reverify, reverify, profile_id,
+                ),
+            )  # fmt: skip
+            await audit.record(
+                conn,
+                actor,
+                "llm_profile.updated",
+                "llm_profile",
+                profile_id,
+                {"changed": changed, "key_replaced": bool(api_key), "reverify": reverify},
+            )
+            return await get_profile(conn, profile_id)
+    except errors.UniqueViolation as exc:
+        raise ProfileNameTakenError(settings.name) from exc
+
+
 async def confirm_raw_samples(
     db: Database, tenant_id: UUID, actor: Actor, profile_id: UUID
 ) -> None:

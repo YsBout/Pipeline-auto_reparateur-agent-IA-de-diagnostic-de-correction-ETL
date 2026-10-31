@@ -61,6 +61,19 @@ class ChannelCreate(BaseModel):
     pipeline_ids: list[UUID] = Field(default_factory=list)
 
 
+class ChannelUpdate(BaseModel):
+    """Le type ne change pas ; sans nouvelle URL Slack, l'ancienne est gardée."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    recipients: list[EmailStr] = Field(default_factory=list, max_length=50)
+    slack_webhook_url: (
+        Annotated[str, StringConstraints(pattern=r"^https://hooks\.slack\.com/")] | None
+    ) = None
+    min_severity: Severity = "warning"
+    pipeline_ids: list[UUID] = Field(default_factory=list)
+    enabled: bool = True
+
+
 class Channel(BaseModel):
     id: UUID
     kind: Literal["email", "slack"]
@@ -115,6 +128,49 @@ async def create_channel(
             "notification_channel",
             channel_id,
             {"kind": body.kind},
+        )
+    return channel
+
+
+async def update_channel(
+    db: Database,
+    secrets: SecretStore,
+    tenant_id: UUID,
+    actor: Actor,
+    channel_id: UUID,
+    body: ChannelUpdate,
+) -> Channel:
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute(
+            "select kind, secret_name from app.notification_channels where id = %s",
+            (channel_id,),
+        )
+        row = await cur.fetchone()
+    if row is None:
+        raise ChannelError("canal introuvable")
+    if row["kind"] == "email" and not body.recipients:
+        raise ChannelError("au moins un destinataire")
+    if row["kind"] == "slack" and body.slack_webhook_url and row["secret_name"]:
+        await secrets.put(tenant_id, actor, row["secret_name"], body.slack_webhook_url)
+    recipients = [str(r) for r in body.recipients] if row["kind"] == "email" else []
+    async with db.tenant(tenant_id, actor.id) as conn:
+        cur = await conn.execute(
+            """
+            update app.notification_channels
+            set name = %s, recipients = %s, min_severity = %s, pipeline_ids = %s, enabled = %s
+            where id = %s
+            returning id, kind, name, recipients, min_severity, pipeline_ids, enabled, created_at
+            """,
+            (body.name, recipients, body.min_severity, body.pipeline_ids, body.enabled, channel_id),
+        )
+        channel = Channel.model_validate(await fetch_one(cur))
+        await audit.record(
+            conn,
+            actor,
+            "notification_channel.updated",
+            "notification_channel",
+            channel_id,
+            {"webhook_replaced": bool(body.slack_webhook_url)},
         )
     return channel
 

@@ -43,9 +43,11 @@ export function LlmProfiles({ tenantId }: { tenantId: string }) {
     [tenantId],
   );
   const action = useAction();
+  const [editing, setEditing] = useState<string | null>(null);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
   const [profiles, chains, usage] = data;
+  const edited = profiles.find((p) => p.id === editing);
   const usageOf = new Map(usage.map((u) => [u.profile_id, u]));
   const enabled = profiles.filter((p) => p.enabled);
   const profileAction = (fn: () => Promise<unknown>) =>
@@ -94,6 +96,15 @@ export function LlmProfiles({ tenantId }: { tenantId: string }) {
                     {used ? `${used.calls} · ${used.cost.toFixed(2)} $` : "—"}
                   </td>
                   <td className={`${td} space-x-2 whitespace-nowrap text-right`}>
+                    <button
+                      type="button"
+                      className={button}
+                      disabled={action.busy}
+                      aria-pressed={editing === profile.id}
+                      onClick={() => setEditing(editing === profile.id ? null : profile.id)}
+                    >
+                      {t.edit}
+                    </button>
                     <button
                       type="button"
                       className={button}
@@ -160,7 +171,20 @@ export function LlmProfiles({ tenantId }: { tenantId: string }) {
           </div>
         </div>
       )}
-      <NewProfile tenantId={tenantId} onCreated={reload} />
+      {edited ? (
+        <ProfileForm
+          key={edited.id}
+          tenantId={tenantId}
+          editing={edited}
+          onDone={() => {
+            setEditing(null);
+            reload();
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      ) : (
+        <ProfileForm tenantId={tenantId} onDone={reload} />
+      )}
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
   );
@@ -228,7 +252,20 @@ function Routing({
   );
 }
 
-function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () => void }) {
+// Création, ou modification d'un profil : la clé n'est jamais réaffichée (laissée vide, elle
+// est gardée). Changer de fournisseur, de modèle, d'adresse ou de clé impose une nouvelle
+// vérification avant que le profil resserve.
+function ProfileForm({
+  tenantId,
+  editing,
+  onDone,
+  onCancel,
+}: {
+  tenantId: string;
+  editing?: Schemas["Profile"];
+  onDone: () => void;
+  onCancel?: () => void;
+}) {
   const { t } = useApp();
   const empty = {
     name: "",
@@ -240,7 +277,20 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
     retention: "30d" as Schemas["ProfileCreate"]["retention"],
     monthly_cost_budget: "",
   };
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState(
+    editing
+      ? {
+          ...empty,
+          name: editing.name,
+          provider: editing.provider,
+          model: editing.model,
+          base_url: editing.base_url ?? "",
+          privacy_level: editing.privacy_level ?? "masked",
+          retention: editing.retention ?? "30d",
+          monthly_cost_budget: editing.monthly_cost_budget == null ? "" : String(editing.monthly_cost_budget),
+        }
+      : empty,
+  );
   const action = useAction();
   const set = (key: keyof typeof empty, value: string) => setForm({ ...form, [key]: value });
   const local = LOCAL_SERVERS[form.provider];
@@ -259,34 +309,46 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
       onSubmit={(event) => {
         event.preventDefault();
         action.run(async () => {
-          unwrap(
-            await api.POST("/v1/tenants/{tenant_id}/llm/profiles", {
-              params: { path: { tenant_id: tenantId } },
-              body: {
-                // Valeurs par défaut de l'API, réglables plus tard.
-                temperature: 0,
-                max_tokens: 4000,
-                timeout_seconds: 60,
-                max_retries: 2,
-                name: form.name,
-                provider: form.provider,
-                model: form.model,
-                base_url: form.base_url || null,
-                api_key: form.api_key || null,
-                privacy_level: form.privacy_level,
-                retention: form.retention,
-                monthly_cost_budget: form.monthly_cost_budget
-                  ? Number(form.monthly_cost_budget)
-                  : null,
-              },
-            }),
-          );
-          setForm(empty);
-          onCreated();
+          const body = {
+            // Valeurs par défaut de l'API à la création ; celles du profil à la modification.
+            temperature: editing?.temperature ?? 0,
+            max_tokens: editing?.max_tokens ?? 4000,
+            timeout_seconds: editing?.timeout_seconds ?? 60,
+            max_retries: editing?.max_retries ?? 2,
+            monthly_token_budget: editing?.monthly_token_budget ?? null,
+            requests_per_minute: editing?.requests_per_minute ?? null,
+            name: form.name,
+            provider: form.provider,
+            model: form.model,
+            base_url: form.base_url || null,
+            api_key: form.api_key || null,
+            privacy_level: form.privacy_level,
+            retention: form.retention,
+            monthly_cost_budget: form.monthly_cost_budget ? Number(form.monthly_cost_budget) : null,
+          };
+          if (editing) {
+            unwrap(
+              await api.PATCH("/v1/tenants/{tenant_id}/llm/profiles/{profile_id}", {
+                params: { path: { tenant_id: tenantId, profile_id: editing.id } },
+                body,
+              }),
+            );
+          } else {
+            unwrap(
+              await api.POST("/v1/tenants/{tenant_id}/llm/profiles", {
+                params: { path: { tenant_id: tenantId } },
+                body,
+              }),
+            );
+            setForm(empty);
+          }
+          onDone();
         });
       }}
     >
-      <h3 className="text-sm font-semibold">{t.newProfile}</h3>
+      <h3 className="text-sm font-semibold">
+        {editing ? t.editProfile.replace("{name}", editing.name) : t.newProfile}
+      </h3>
       <div className="grid gap-3 md:grid-cols-3">
         <Field label={t.tenantName}>
           <input className={`${input} w-full`} required value={form.name} onChange={(e) => set("name", e.target.value)} />
@@ -326,6 +388,7 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
             className={`${input} w-full`}
             type="password"
             autoComplete="off"
+            placeholder={editing?.has_secret ? t.keepSecret : undefined}
             value={form.api_key}
             onChange={(e) => set("api_key", e.target.value)}
           />
@@ -359,10 +422,17 @@ function NewProfile({ tenantId, onCreated }: { tenantId: string; onCreated: () =
           {form.provider === "ollama" ? t.ollamaHelp : t.lmStudioHelp}
         </div>
       )}
-      <p className="text-xs text-muted">{t.secretHelp}</p>
-      <button type="submit" className={primary} disabled={action.busy}>
-        {t.create}
-      </button>
+      <p className="text-xs text-muted">{editing ? t.editProfileHelp : t.secretHelp}</p>
+      <div className="flex gap-2">
+        <button type="submit" className={primary} disabled={action.busy}>
+          {editing ? t.save : t.create}
+        </button>
+        {onCancel && (
+          <button type="button" className={button} onClick={onCancel}>
+            {t.cancel}
+          </button>
+        )}
+      </div>
       {action.error !== null && <ActionError error={action.error} />}
     </form>
   );

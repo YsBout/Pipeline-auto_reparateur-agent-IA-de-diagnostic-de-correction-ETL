@@ -152,6 +152,8 @@ Sans hébergeur Git, en développement, `DEV_WORKSPACES_DIR` désigne un dossier
 
 Toutes sont facultatives en développement. Les secrets des clients (jetons, clés LLM, mots de passe des sources) sont saisis dans l'interface et rangés chiffrés au coffre du tenant, jamais dans `.env`.
 
+Chaque connecteur, profil LLM et canal de notification se modifie depuis **Intégrations** (bouton « Modifier ») : nom, adresse, réglages, destinataires. Le secret n'est jamais réaffiché ; laissé vide, il est gardé, et un nouveau le remplace. Changer le fournisseur, le modèle, l'adresse ou la clé d'un profil LLM le désactive jusqu'à une nouvelle vérification ; un connecteur modifié repasse en santé « inconnue » jusqu'à sa prochaine sonde.
+
 ### GitHub (application installée)
 
 GitHub est le seul hébergeur Git pris en charge. L'App se crée en un clic :

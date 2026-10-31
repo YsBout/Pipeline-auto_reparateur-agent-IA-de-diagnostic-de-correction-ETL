@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from autorepair_api.deps import DbDep, IdentityDep, require
 from autorepair_core.notifications import service as notifications
-from autorepair_core.notifications.service import Channel, ChannelCreate
+from autorepair_core.notifications.service import Channel, ChannelCreate, ChannelUpdate
 from autorepair_core.secrets import SecretStore
 from autorepair_core.tenancy.models import Actor, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
@@ -40,6 +40,31 @@ async def create_channel(
         )
     except notifications.ChannelError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+@router.patch("/{channel_id}")
+async def update_channel(
+    tenant_id: UUID,
+    channel_id: UUID,
+    body: ChannelUpdate,
+    membership: ManagePolicies,
+    identity: IdentityDep,
+    db: DbDep,
+    request: Request,
+) -> Channel:
+    """Modifie un canal ; sans nouvelle URL Slack, l'ancienne est gardée."""
+    try:
+        return await notifications.update_channel(
+            db, _secrets(request), tenant_id, Actor(type="user", id=identity.user_id),
+            channel_id, body,
+        )  # fmt: skip
+    except notifications.ChannelError as exc:
+        code = (
+            status.HTTP_404_NOT_FOUND
+            if "introuvable" in str(exc)
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(code, str(exc)) from exc
 
 
 @router.get("")

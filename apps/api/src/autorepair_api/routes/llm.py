@@ -28,6 +28,12 @@ class ProfileCreate(ProfileSettings):
     )
 
 
+class ProfileUpdate(ProfileSettings):
+    api_key: str | None = Field(
+        default=None, min_length=8, max_length=4000, description="Absente : clé gardée."
+    )
+
+
 class KeyUpdate(BaseModel):
     api_key: str = Field(min_length=8, max_length=4000)
 
@@ -74,6 +80,22 @@ async def create_profile(
         settings,
         body.api_key,
     )
+
+
+@router.patch("/profiles/{profile_id}")
+async def update_profile(
+    tenant_id: UUID, profile_id: UUID, body: ProfileUpdate, membership: ManageLLM,
+    identity: RecentIdentityDep, db: DbDep, request: Request,
+) -> Profile:  # fmt: skip
+    """Modifie un profil. Changer de fournisseur, de modèle, d'adresse ou de clé le désactive
+    jusqu'à une nouvelle vérification."""
+    settings = ProfileSettings.model_validate(body.model_dump(exclude={"api_key"}))
+    hosted = request.app.state.settings.app_env is not Environment.DEVELOPMENT
+    profiles.check_endpoint(settings.base_url, hosted=hosted)
+    return await profiles.update_profile(
+        db, _secrets(request), tenant_id, Actor(type="user", id=identity.user_id),
+        profile_id, settings, body.api_key,
+    )  # fmt: skip
 
 
 @router.get("/profiles")
