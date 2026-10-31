@@ -24,7 +24,9 @@ _REPOSITORY = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 
 
 class GitHubError(Exception):
-    pass
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,9 @@ class GitHubApp:
             method, url, headers={"Authorization": f"Bearer {token}"}, **kwargs
         )
         if response.is_error:
-            raise GitHubError(f"GitHub {method} {url} : {response.status_code}")
+            raise GitHubError(
+                f"GitHub {method} {url} : {response.status_code}", response.status_code
+            )
         return response
 
     async def installation(self, installation_id: int) -> Installation:
@@ -98,8 +102,25 @@ class GitHubApp:
         return Installation(id=int(body["id"]), account_login=str(body["account"]["login"]))
 
     async def repository_token(self, installation_id: int, repository: str) -> str:
-        """Jeton d'une heure, limité à ce seul dépôt."""
+        """Jeton d'une heure, limité à ce seul dépôt. GitHub refuse (422) un nom qui ne
+        correspond à aucun dépôt de l'installation, casse comprise : le nom exact est alors
+        cherché parmi les dépôts de l'installation, sinon l'erreur dit lesquels sont ouverts."""
         _, name = check_repository(repository)
+        try:
+            return await self._scoped_token(installation_id, name)
+        except GitHubError as exc:
+            if exc.status != 422:
+                raise
+        names = await self.installation_repositories(installation_id)
+        exact = next((n for n in names if n.lower() == name.lower()), None)
+        if exact is None:
+            raise GitHubError(
+                f"l'App GitHub n'est pas installée sur le dépôt « {repository} » : "
+                f"installez-la sur ce dépôt (dépôts accessibles : {', '.join(names) or 'aucun'})"
+            )
+        return await self._scoped_token(installation_id, exact)
+
+    async def _scoped_token(self, installation_id: int, name: str) -> str:
         response = await self._request(
             "POST",
             f"/app/installations/{installation_id}/access_tokens",
@@ -110,6 +131,20 @@ class GitHubApp:
             },
         )
         return str(response.json()["token"])
+
+    async def installation_repositories(self, installation_id: int) -> list[str]:
+        """Noms des dépôts ouverts à l'installation, lus avec un jeton en lecture seule."""
+        response = await self._request(
+            "POST",
+            f"/app/installations/{installation_id}/access_tokens",
+            token=self._app_jwt(),
+            json={"permissions": {"metadata": "read"}},
+        )
+        token = str(response.json()["token"])
+        listed = await self._request(
+            "GET", "/installation/repositories", token=token, params={"per_page": 100}
+        )
+        return [str(r["name"]) for r in listed.json().get("repositories", [])]
 
     async def user_can_access_installation(self, code: str, installation_id: int) -> bool:
         """Échange le code OAuth reçu à l'installation et vérifie que l'utilisateur GitHub

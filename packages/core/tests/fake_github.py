@@ -46,6 +46,8 @@ class FakeGitHub:
         self.closed: list[int] = []
         self.public_key: Any = None
         self.head_moved = False
+        # Dépôts ouverts à l'installation, noms exacts : GitHub refuse un autre nom (422).
+        self.repositories = ["shop"]
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self._handle)
@@ -75,10 +77,19 @@ class FakeGitHub:
             )
         if path == f"/app/installations/{self.installation_id}/access_tokens":
             self.token_requests.append(body)
+            if "repositories" not in body:
+                return httpx.Response(201, json={"token": "list-token"})
+            if any(name not in self.repositories for name in body["repositories"]):
+                return httpx.Response(422, json={"message": "not accessible"})
             return httpx.Response(201, json={"token": "repo-token"})
         if path.startswith("/app/installations/"):
             return httpx.Response(404, json={})
 
+        if path == "/installation/repositories":
+            assert auth == "Bearer list-token"
+            return httpx.Response(
+                200, json={"repositories": [{"name": name} for name in self.repositories]}
+            )
         assert auth == "Bearer repo-token", f"jeton inattendu pour {path}"
         if path == "/repos/acme/shop":
             return httpx.Response(200, json={"default_branch": "main"})

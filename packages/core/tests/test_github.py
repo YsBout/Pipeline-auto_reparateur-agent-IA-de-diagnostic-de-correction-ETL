@@ -267,3 +267,17 @@ def test_risk_levels() -> None:
         ).level
         == "high"
     )
+
+
+async def test_repository_name_case_is_resolved_by_the_installation(
+    github: GitHubApp, fake: FakeGitHub
+) -> None:
+    """Le pipeline dit « acme/Shop », le dépôt s'appelle « shop » : GitHub refuse le jeton
+    (422) ; le nom exact est retrouvé parmi les dépôts de l'installation."""
+    assert await github.repository_token(42, "acme/Shop") == "repo-token"
+    assert [r.get("repositories") for r in fake.token_requests] == [["Shop"], None, ["shop"]]
+
+
+async def test_a_repository_outside_the_installation_is_named(github: GitHubApp) -> None:
+    with pytest.raises(GitHubError, match=r"pas installée sur le dépôt « acme/autre ».*shop"):
+        await github.repository_token(42, "acme/autre")
