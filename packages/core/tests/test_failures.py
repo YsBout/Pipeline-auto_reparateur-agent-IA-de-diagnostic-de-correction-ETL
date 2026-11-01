@@ -39,3 +39,4 @@ def test_stops_without_exception_are_failures_too() -> None:
     )
     assert unsupported == "correctif impossible à tester en sandbox : fichier Python non exécuté"
     assert "aucun correctif connu" in (failures.blocking({"outcome": "no_catalogue_fix"}) or "")
+    assert "agent en pause" in (failures.blocking({"outcome": "agent_paused"}) or "")

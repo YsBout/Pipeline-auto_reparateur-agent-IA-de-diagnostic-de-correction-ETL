@@ -27,6 +27,15 @@ _BLOCKING = {
     ),
     "no_llm_fix": "le LLM n'a pas proposé d'autre correctif : à traiter par un humain",
     "no_llm": "aucun LLM configuré pour proposer un autre correctif : à traiter par un humain",
+    # L'agent n'a rien fait : sans note, l'incident semblait bloqué à l'étape en cours.
+    "agent_paused": (
+        "agent en pause : arrêt d'urgence du tenant ou pause du pipeline (Administration > "
+        "Agent et pipelines), ou pause de cet incident ; levez la pause puis relancez l'agent"
+    ),
+    "observation_only": (
+        "pipeline au niveau « Observation » : l'agent diagnostique sans proposer de correctif "
+        "(Administration > Agent et pipelines)"
+    ),
 }
 
 
