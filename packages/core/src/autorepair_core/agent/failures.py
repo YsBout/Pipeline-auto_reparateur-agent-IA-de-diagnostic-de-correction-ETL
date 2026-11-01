@@ -33,7 +33,7 @@ def blocking(result: Any) -> str | None:
         return None
     message = _BLOCKING.get(str(result.get("outcome")))
     report = result.get("report")
-    detail = report.get("error") if isinstance(report, dict) else None
+    detail = report.get("error") if isinstance(report, dict) else result.get("detail")
     if message and detail:
         message = f"{message} : {detail}"
     return None if message is None else Masker().text(message)[:MAX_MESSAGE]

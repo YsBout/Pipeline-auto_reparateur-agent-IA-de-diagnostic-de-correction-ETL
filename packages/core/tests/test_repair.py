@@ -10,9 +10,11 @@ from autorepair_core.agent import diagnosis, memory, repair
 from autorepair_core.db import Database
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import RunEvent
-from autorepair_core.fixes.repository import LocalDirectories, NoRepository
+from autorepair_core.fixes.repository import DevRouting, LocalDirectories, NoRepository
 from autorepair_core.fixes.service import list_fixes
 from autorepair_core.fixes.workspace import Workspace
+from autorepair_core.git.github import GitHubApp
+from autorepair_core.git.hosting import GitHosting
 from autorepair_core.pipelines import AutonomyLevel, Pipeline
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
@@ -96,6 +98,28 @@ async def test_without_repository(db: Database) -> None:
     incident_id = await diagnosed_incident(db, created)
     result = await repair.fix_step(db, created.tenant.id, incident_id, NoRepository())
     assert result.outcome == "no_repository"
+    # Le pipeline créé par l'échec reçu n'a pas de dépôt : la cause est dite telle quelle.
+    assert result.detail is not None and "aucun dépôt renseigné" in result.detail
+
+
+async def test_the_missing_repository_cause_is_named(db: Database, tmp_path: Path) -> None:
+    created = await make_tenant(db)
+    tid = created.tenant.id
+    incident_id = await diagnosed_incident(db, created)
+    [pipeline] = await pipelines.list_pipelines(db, tid, created.owner.id)
+    actor = Actor(type="user", id=created.owner.id)
+    await pipelines.update_pipeline(db, tid, actor, pipeline.id, repository="acme/Shop")
+
+    # Dépôt GitHub, mais pas d'App configurée : seul le dossier local est lu.
+    local = await repair.fix_step(db, tid, incident_id, LocalDirectories(tmp_path))
+    assert local.detail is not None and "App GitHub n'est pas configurée" in local.detail
+
+    # App configurée, mais GitHub pas connecté au tenant.
+    hosting = GitHosting(db, GitHubApp(app_id="123", private_key="clé"))
+    hosted = await repair.fix_step(
+        db, tid, incident_id, DevRouting(LocalDirectories(tmp_path), hosting)
+    )
+    assert hosted.detail is not None and "pas connecté à ce tenant" in hosted.detail
 
 
 async def test_no_catalogue_rule_is_audited(db: Database) -> None:

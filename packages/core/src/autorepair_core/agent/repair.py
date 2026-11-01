@@ -17,7 +17,7 @@ from autorepair_core.connectors.service import relations_read_by
 from autorepair_core.db import Connection, Database
 from autorepair_core.fixes import catalogue, lineage
 from autorepair_core.fixes.models import FixContext, FixForm, FixProposal, context_from_samples
-from autorepair_core.fixes.repository import WorkspaceProvider
+from autorepair_core.fixes.repository import WorkspaceProvider, why_missing
 from autorepair_core.fixes.service import Fix, Origin, record_proposal
 from autorepair_core.fixes.workspace import FileChange, Workspace
 from autorepair_core.llm.gateway import Gateway
@@ -62,6 +62,8 @@ class RecallResult(BaseModel):
 class FixResult(BaseModel):
     outcome: FixOutcome
     fix: Fix | None = None
+    # Ce qui empêche d'avancer, en termes que l'on peut corriger (dépôt illisible, par exemple).
+    detail: str | None = None
 
 
 _INCIDENT_WITH_DIAGNOSIS = """
@@ -159,7 +161,9 @@ async def fix_step(
     # Lecture du dépôt hors transaction : elle peut prendre du temps.
     workspace = await workspaces.load(tenant_id, pipeline)
     if workspace is None:
-        return FixResult(outcome="no_repository")
+        return FixResult(
+            outcome="no_repository", detail=await why_missing(workspaces, tenant_id, pipeline)
+        )
     if not tables and sampler is not None:
         # Pas d'échantillon reçu : lecture des tables du modèle dans la source (F-07).
         model = workspace.find_model(row["evidence"].get("dataset") or row["evidence"].get("table"))

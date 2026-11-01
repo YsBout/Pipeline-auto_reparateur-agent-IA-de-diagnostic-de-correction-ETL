@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from autorepair_core.db import Database
+from autorepair_core.fixes.repository import NO_GITHUB_APP, NO_REPOSITORY
 from autorepair_core.fixes.workspace import Workspace
 from autorepair_core.git.connections import GitHubWorkspaces, installation_id
 from autorepair_core.git.github import GitHubApp, PullRequest
@@ -38,6 +39,13 @@ class GitHosting:
         if not pipeline.repository or self._github is None:
             return None
         return await GitHubWorkspaces(self._db, self._github).load(tenant_id, pipeline)
+
+    async def why_missing(self, tenant_id: UUID, pipeline: Pipeline) -> str:
+        if self._github is None and pipeline.repository:
+            return NO_GITHUB_APP.format(repository=pipeline.repository)
+        if self._github is None:
+            return NO_REPOSITORY
+        return await GitHubWorkspaces(self._db, self._github).why_missing(tenant_id, pipeline)
 
     async def open(
         self,

@@ -12,6 +12,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from autorepair_core.db import Connection, Database
+from autorepair_core.fixes.repository import NO_REPOSITORY
 from autorepair_core.fixes.workspace import Workspace
 from autorepair_core.git.github import GitHubApp, GitHubError
 from autorepair_core.pipelines import GitProvider, Pipeline
@@ -175,3 +176,14 @@ class GitHubWorkspaces:
             return None
         token = await self._github.repository_token(installation, pipeline.repository)
         return await self._github.workspace(token, pipeline.repository)
+
+    async def why_missing(self, tenant_id: UUID, pipeline: Pipeline) -> str:
+        if not pipeline.repository:
+            return NO_REPOSITORY
+        async with self._db.tenant(tenant_id) as conn:
+            if await installation_id(conn) is None:
+                return (
+                    "GitHub n'est pas connecté à ce tenant : Intégrations > Dépôts Git, "
+                    "« Connecter GitHub »"
+                )
+        return f"dépôt « {pipeline.repository} » illisible sur GitHub"
