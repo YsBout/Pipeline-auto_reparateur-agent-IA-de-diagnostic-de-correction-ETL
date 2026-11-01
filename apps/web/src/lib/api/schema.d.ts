@@ -492,7 +492,12 @@ export interface paths {
         get: operations["get_incident_v1_tenants__tenant_id__incidents__incident_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Incident
+         * @description Supprime un incident (administrateur, authentification récente). Refusé tant qu'un
+         *     correctif attend une décision ou sa vérification. Le journal d'audit garde la trace.
+         */
+        delete: operations["delete_incident_v1_tenants__tenant_id__incidents__incident_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4332,6 +4337,36 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IncidentDetail"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_incident_v1_tenants__tenant_id__incidents__incident_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

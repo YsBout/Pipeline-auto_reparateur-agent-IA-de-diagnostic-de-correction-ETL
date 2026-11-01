@@ -217,3 +217,21 @@ def test_an_incident_is_paused_then_relaunched(
     )
     missing = f"/v1/tenants/{tenant_id}/incidents/00000000-0000-0000-0000-000000000000/pause"
     assert client.post(missing, headers=auth(owner)).status_code == 409
+
+
+def test_an_incident_is_deleted_by_an_administrator(
+    client: TestClient, make_token: TokenFactory
+) -> None:
+    owner, owner_id, email = make_token()
+    tenant_id = create_tenant(client, owner)
+    key = create_ingest_key(client, owner, tenant_id)
+    incident_id = client.post("/v1/events/runs", json=FAILED_RUN, headers=auth(key)).json()[
+        "incident_id"
+    ]
+    url = f"/v1/tenants/{tenant_id}/incidents/{incident_id}"
+
+    stale, _, _ = make_token(owner_id, email, issued_ago=3600)
+    assert client.delete(url, headers=auth(stale)).status_code == 401
+    assert client.delete(url, headers=auth(owner)).status_code == 204
+    assert client.get(url, headers=auth(owner)).status_code == 404
+    assert client.delete(url, headers=auth(owner)).status_code == 404

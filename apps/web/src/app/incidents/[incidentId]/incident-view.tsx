@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { use, useState, type ReactNode } from "react";
 
 import { useApp, useLiveResource, useResource } from "@/components/app-context";
-import { button, ensureOk, input, useAction } from "@/components/forms";
+import { button, dangerOutline, ensureOk, input, useAction } from "@/components/forms";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -98,6 +98,7 @@ function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId
           <StatusBadge status={incident.status} />
           {pipeline && <Badge>{pipeline.name}</Badge>}
           {incident.category && <Badge>{incident.category}</Badge>}
+          <DeleteIncident tenantId={tenantId} incident={incident} />
         </div>
         <h1 className="break-words font-mono text-lg font-semibold leading-relaxed">{incident.error_message}</h1>
       </header>
@@ -262,6 +263,40 @@ const STEP_LABELS: Record<StepKey, keyof Messages> = {
 };
 
 // L'agent au travail : chaque étape de la réparation, mise à jour en direct.
+// Correctif soumis ou en vérification : la suppression attendrait une Pull Request orpheline.
+const UNDELETABLE = new Set(["awaiting_validation", "verifying"]);
+
+function DeleteIncident({ tenantId, incident }: { tenantId: string; incident: Schemas["Incident"] }) {
+  const { t } = useApp();
+  const router = useRouter();
+  const action = useAction();
+  const blocked = UNDELETABLE.has(incident.status);
+  return (
+    <span className="ml-auto inline-flex flex-col items-end gap-1">
+      <button
+        type="button"
+        className={dangerOutline}
+        disabled={action.busy || blocked}
+        title={blocked ? t.deleteIncidentBlocked : undefined}
+        onClick={() => {
+          if (!window.confirm(t.deleteIncidentConfirm)) return;
+          action.run(async () => {
+            ensureOk(
+              await api.DELETE("/v1/tenants/{tenant_id}/incidents/{incident_id}", {
+                params: { path: { tenant_id: tenantId, incident_id: incident.id } },
+              }),
+            );
+            router.push("/incidents");
+          });
+        }}
+      >
+        {t.deleteIncident}
+      </button>
+      {action.error !== null && <ActionError error={action.error} />}
+    </span>
+  );
+}
+
 // Pause et relance de l'agent sur cet incident seul, tant qu'il y travaille.
 const AGENT_STATUSES = new Set(["open", "diagnosed"]);
 

@@ -35,3 +35,39 @@ async def test_a_paused_incident_waits_until_it_is_relaunched(db: Database) -> N
         )
     with pytest.raises(detection.IncidentControlError, match="fini"):
         await detection.control_agent(db, tid, actor, incident_id, paused=True)
+
+
+async def test_an_incident_is_deleted_with_its_fixes_but_not_its_runs(db: Database) -> None:
+    created = await make_tenant(db)
+    tid, owner = created.tenant.id, created.owner.id
+    actor = Actor(type="user", id=owner)
+    incident_id = await diagnosed_incident(db, created)
+    assert (await repair.fix_step(db, tid, incident_id, REPO)).outcome == "proposed"
+
+    # Correctif soumis : la Pull Request ouverte deviendrait orpheline.
+    async with db.tenant(tid) as conn:
+        await conn.execute(
+            "update app.incidents set status = 'awaiting_validation' where id = %s", (incident_id,)
+        )
+    with pytest.raises(detection.IncidentControlError, match="attend une décision"):
+        await detection.delete_incident(db, tid, actor, incident_id)
+    async with db.tenant(tid) as conn:
+        await conn.execute(
+            "update app.incidents set status = 'rejected' where id = %s", (incident_id,)
+        )
+
+    await detection.delete_incident(db, tid, actor, incident_id)
+    assert await detection.list_incidents(db, tid, owner) == []
+    async with db.tenant(tid) as conn:
+        fixes = await (await conn.execute("select count(*) as n from app.fixes")).fetchone()
+        runs = await (await conn.execute("select count(*) as n from app.runs")).fetchone()
+    assert fixes is not None and fixes["n"] == 0
+    assert runs is not None and runs["n"] == 1
+    event = (await audit.list_events(db, tid, owner))[-1]
+    assert (event.action, event.data["status"], event.data["fixes"]) == (
+        "incident.deleted",
+        "rejected",
+        1,
+    )
+    with pytest.raises(detection.IncidentControlError, match="introuvable"):
+        await detection.delete_incident(db, tid, actor, incident_id)

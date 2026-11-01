@@ -3,7 +3,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
-from autorepair_api.deps import DbDep, IdentityDep, MembershipDep, recent_identity, require
+from autorepair_api.deps import (
+    DbDep,
+    IdentityDep,
+    MembershipDep,
+    RecentIdentityDep,
+    recent_identity,
+    require,
+)
 from autorepair_api.schemas import AgentSwitch, IncidentDetail, PipelineCreate, PipelineUpdate
 from autorepair_core import openlineage, pipelines
 from autorepair_core.agent import bench, diagnosis, verify
@@ -120,6 +127,23 @@ async def get_incident(
         diagnosis=await diagnosis.latest_diagnosis(db, tenant_id, identity.user_id, incident_id),
         fixes=await list_fixes(db, tenant_id, identity.user_id, incident_id),
     )
+
+
+@router.delete("/incidents/{incident_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_incident(
+    tenant_id: UUID, incident_id: UUID, membership: ManagePolicies,
+    identity: RecentIdentityDep, db: DbDep,
+) -> Response:  # fmt: skip
+    """Supprime un incident (administrateur, authentification récente). Refusé tant qu'un
+    correctif attend une décision ou sa vérification. Le journal d'audit garde la trace."""
+    try:
+        await detection.delete_incident(
+            db, tenant_id, Actor(type="user", id=identity.user_id), incident_id
+        )
+    except detection.IncidentControlError as exc:
+        code = status.HTTP_404_NOT_FOUND if "introuvable" in str(exc) else status.HTTP_409_CONFLICT
+        raise HTTPException(code, str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/incidents/{incident_id}/pause")

@@ -224,6 +224,45 @@ async def control_agent(
     return updated
 
 
+# Correctif soumis (Pull Request ouverte) ou fusionné en attente du run de vérification :
+# supprimer l'incident laisserait une Pull Request ou une vérification orpheline.
+UNDELETABLE_STATUSES = ("awaiting_validation", "verifying")
+
+
+async def delete_incident(db: Database, tenant_id: UUID, actor: Actor, incident_id: UUID) -> None:
+    """Supprime un incident et ce qui en dépend (diagnostics, correctifs, rapports, décisions).
+    Les runs et la mémoire d'incidents restent ; le journal d'audit garde la trace."""
+    async with db.tenant(tenant_id, actor.id) as conn:
+        incident = await get_incident(conn, incident_id)
+        if incident is None:
+            raise IncidentControlError("incident introuvable")
+        if incident.status in UNDELETABLE_STATUSES:
+            raise IncidentControlError(
+                "un correctif de cet incident attend une décision ou sa vérification : "
+                "approuvez-le ou rejetez-le d'abord"
+            )
+        cur = await conn.execute(
+            "select count(*) as fixes, count(v.id) as decisions from app.fixes f "
+            "left join app.validations v on v.fix_id = f.id where f.incident_id = %s",
+            (incident_id,),
+        )
+        counts = await fetch_one(cur)
+        await conn.execute("delete from app.incidents where id = %s", (incident_id,))
+        await audit.record(
+            conn,
+            actor,
+            "incident.deleted",
+            "incident",
+            incident_id,
+            {
+                "status": incident.status,
+                "error_message": incident.error_message[:300],
+                "fixes": counts["fixes"],
+                "decisions": counts["decisions"],
+            },
+        )
+
+
 async def find_incident(
     db: Database, tenant_id: UUID, user_id: UUID, incident_id: UUID
 ) -> Incident | None:
