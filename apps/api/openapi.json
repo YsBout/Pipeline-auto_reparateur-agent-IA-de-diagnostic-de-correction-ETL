@@ -1800,6 +1800,65 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/incidents/delete": {
+      "post": {
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Delete Incidents",
+        "description": "Supprime une sélection d'incidents (administrateur, authentification récente). Ceux dont\nun correctif attend une décision ou sa vérification sont gardés, avec la raison.",
+        "operationId": "delete_incidents_v1_tenants__tenant_id__incidents_delete_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentSelection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkDeletion"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/incidents/{incident_id}/pause": {
       "post": {
         "tags": [
@@ -5932,6 +5991,34 @@
         ],
         "title": "BenchSummary"
       },
+      "BulkDeletion": {
+        "properties": {
+          "deleted": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Deleted"
+          },
+          "refused": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Refused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted",
+          "refused"
+        ],
+        "title": "BulkDeletion"
+      },
       "Category": {
         "type": "string",
         "enum": [
@@ -7843,6 +7930,25 @@
           "fixes"
         ],
         "title": "IncidentDetail"
+      },
+      "IncidentSelection": {
+        "properties": {
+          "incident_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Incident Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_ids"
+        ],
+        "title": "IncidentSelection"
       },
       "IngestResult": {
         "properties": {

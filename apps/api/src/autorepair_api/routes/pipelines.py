@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
 
 from autorepair_api.deps import (
     DbDep,
@@ -127,6 +128,29 @@ async def get_incident(
         diagnosis=await diagnosis.latest_diagnosis(db, tenant_id, identity.user_id, incident_id),
         fixes=await list_fixes(db, tenant_id, identity.user_id, incident_id),
     )
+
+
+class IncidentSelection(BaseModel):
+    incident_ids: list[UUID] = Field(min_length=1, max_length=detection.MAX_BULK_DELETE)
+
+
+class BulkDeletion(BaseModel):
+    deleted: list[UUID]
+    # Incidents refusés et pourquoi (correctif en attente de décision, introuvable).
+    refused: dict[UUID, str]
+
+
+@router.post("/incidents/delete")
+async def delete_incidents(
+    tenant_id: UUID, body: IncidentSelection, membership: ManagePolicies,
+    identity: RecentIdentityDep, db: DbDep,
+) -> BulkDeletion:  # fmt: skip
+    """Supprime une sélection d'incidents (administrateur, authentification récente). Ceux dont
+    un correctif attend une décision ou sa vérification sont gardés, avec la raison."""
+    deleted, refused = await detection.delete_incidents(
+        db, tenant_id, Actor(type="user", id=identity.user_id), body.incident_ids
+    )
+    return BulkDeletion(deleted=deleted, refused=refused)
 
 
 @router.delete("/incidents/{incident_id}", status_code=status.HTTP_204_NO_CONTENT)

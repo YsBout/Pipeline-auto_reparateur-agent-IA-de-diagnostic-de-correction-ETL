@@ -503,6 +503,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/incidents/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Incidents
+         * @description Supprime une sélection d'incidents (administrateur, authentification récente). Ceux dont
+         *     un correctif attend une décision ou sa vérification sont gardés, avec la raison.
+         */
+        post: operations["delete_incidents_v1_tenants__tenant_id__incidents_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/incidents/{incident_id}/pause": {
         parameters: {
             query?: never;
@@ -1718,6 +1739,15 @@ export interface components {
             /** Skipped */
             skipped: string[];
         };
+        /** BulkDeletion */
+        BulkDeletion: {
+            /** Deleted */
+            deleted: string[];
+            /** Refused */
+            refused: {
+                [key: string]: string;
+            };
+        };
         /**
          * Category
          * @enum {string}
@@ -2424,6 +2454,11 @@ export interface components {
             diagnosis: components["schemas"]["Diagnosis"] | null;
             /** Fixes */
             fixes: components["schemas"]["Fix"][];
+        };
+        /** IncidentSelection */
+        IncidentSelection: {
+            /** Incident Ids */
+            incident_ids: string[];
         };
         /** IngestResult */
         IngestResult: {
@@ -4367,6 +4402,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_incidents_v1_tenants__tenant_id__incidents_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkDeletion"];
+                };
             };
             /** @description Validation Error */
             422: {

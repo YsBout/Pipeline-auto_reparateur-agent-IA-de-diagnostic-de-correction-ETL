@@ -235,3 +235,29 @@ def test_an_incident_is_deleted_by_an_administrator(
     assert client.delete(url, headers=auth(owner)).status_code == 204
     assert client.get(url, headers=auth(owner)).status_code == 404
     assert client.delete(url, headers=auth(owner)).status_code == 404
+
+
+def test_a_selection_of_incidents_is_deleted(client: TestClient, make_token: TokenFactory) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    key = create_ingest_key(client, owner, tenant_id)
+    ids = [
+        client.post(
+            "/v1/events/runs",
+            json={**FAILED_RUN, "pipeline": {"external_id": name, "orchestrator": "airflow"}},
+            headers=auth(key),
+        ).json()["incident_id"]
+        for name in ("commandes", "clients")
+    ]
+    missing = "00000000-0000-0000-0000-000000000000"
+
+    response = client.post(
+        f"/v1/tenants/{tenant_id}/incidents/delete",
+        json={"incident_ids": [*ids, missing]},
+        headers=auth(owner),
+    )
+
+    assert response.status_code == 200, response.text
+    assert sorted(response.json()["deleted"]) == sorted(ids)
+    assert response.json()["refused"] == {missing: "incident introuvable"}
+    assert client.get(f"/v1/tenants/{tenant_id}/incidents", headers=auth(owner)).json() == []

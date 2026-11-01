@@ -71,3 +71,18 @@ async def test_an_incident_is_deleted_with_its_fixes_but_not_its_runs(db: Databa
     )
     with pytest.raises(detection.IncidentControlError, match="introuvable"):
         await detection.delete_incident(db, tid, actor, incident_id)
+
+
+async def test_a_selection_keeps_the_incidents_awaiting_a_decision(db: Database) -> None:
+    created = await make_tenant(db)
+    tid, actor = created.tenant.id, Actor(type="user", id=created.owner.id)
+    waiting = await diagnosed_incident(db, created)
+    async with db.tenant(tid) as conn:
+        await conn.execute(
+            "update app.incidents set status = 'awaiting_validation' where id = %s", (waiting,)
+        )
+
+    deleted, refused = await detection.delete_incidents(db, tid, actor, [waiting, waiting])
+
+    assert deleted == [] and list(refused) == [waiting]
+    assert "attend une décision" in refused[waiting]

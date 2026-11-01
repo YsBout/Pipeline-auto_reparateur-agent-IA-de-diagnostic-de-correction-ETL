@@ -263,6 +263,26 @@ async def delete_incident(db: Database, tenant_id: UUID, actor: Actor, incident_
         )
 
 
+MAX_BULK_DELETE = 200
+
+
+async def delete_incidents(
+    db: Database, tenant_id: UUID, actor: Actor, incident_ids: list[UUID]
+) -> tuple[list[UUID], dict[UUID, str]]:
+    """Suppression d'une sélection : chaque incident suit les règles de `delete_incident`.
+    Renvoie les incidents supprimés et, pour les autres, la raison du refus."""
+    deleted: list[UUID] = []
+    refused: dict[UUID, str] = {}
+    for incident_id in dict.fromkeys(incident_ids):
+        try:
+            await delete_incident(db, tenant_id, actor, incident_id)
+        except IncidentControlError as exc:
+            refused[incident_id] = str(exc)
+        else:
+            deleted.append(incident_id)
+    return deleted, refused
+
+
 async def find_incident(
     db: Database, tenant_id: UUID, user_id: UUID, incident_id: UUID
 ) -> Incident | None:
