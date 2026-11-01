@@ -38,3 +38,4 @@ def test_stops_without_exception_are_failures_too() -> None:
         {"outcome": "unsupported", "report": {"error": "fichier Python non exécuté"}}
     )
     assert unsupported == "correctif impossible à tester en sandbox : fichier Python non exécuté"
+    assert "aucun correctif connu" in (failures.blocking({"outcome": "no_catalogue_fix"}) or "")

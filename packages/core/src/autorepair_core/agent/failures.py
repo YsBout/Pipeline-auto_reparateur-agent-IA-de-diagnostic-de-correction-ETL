@@ -19,6 +19,14 @@ MAX_MESSAGE = 2000
 _BLOCKING = {
     "no_repository": "dépôt du pipeline introuvable : vérifiez le dépôt indiqué sur le pipeline",
     "unsupported": "correctif impossible à tester en sandbox",
+    # Panne hors de portée de l'agent (authentification, réseau, infrastructure) : sans
+    # explication, l'incident semblait bloqué au diagnostic.
+    "no_catalogue_fix": (
+        "aucun correctif connu pour cette panne (ni règle du catalogue, ni correctif déjà "
+        "validé, ni proposition du LLM) : à traiter par un humain"
+    ),
+    "no_llm_fix": "le LLM n'a pas proposé d'autre correctif : à traiter par un humain",
+    "no_llm": "aucun LLM configuré pour proposer un autre correctif : à traiter par un humain",
 }
 
 
