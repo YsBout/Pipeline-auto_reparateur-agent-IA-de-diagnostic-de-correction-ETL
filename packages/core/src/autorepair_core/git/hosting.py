@@ -11,7 +11,7 @@ from autorepair_core.fixes.repository import NO_GITHUB_APP, NO_REPOSITORY
 from autorepair_core.fixes.workspace import Workspace
 from autorepair_core.git.connections import GitHubWorkspaces, installation_id
 from autorepair_core.git.github import GitHubApp, PullRequest
-from autorepair_core.pipelines import GitProvider, Pipeline
+from autorepair_core.pipelines import Pipeline
 
 
 class GitNotConnectedError(Exception):
@@ -52,7 +52,6 @@ class GitHosting:
         tenant_id: UUID,
         repository: str,
         request: dict[str, Any],
-        provider: GitProvider = "github",
     ) -> PullRequest | None:
         if self._github is None:
             return None
@@ -69,17 +68,13 @@ class GitHosting:
             }
         return await self._github.open_pull_request(token, repository, **request)
 
-    async def merge(
-        self, tenant_id: UUID, provider: GitProvider, repository: str, number: int, title: str
-    ) -> None:
+    async def merge(self, tenant_id: UUID, repository: str, number: int, title: str) -> None:
         token = await self._github_token(tenant_id, repository)
         if token is None or self._github is None:
             raise GitNotConnectedError("GitHub")
         await self._github.merge_pull_request(token, repository, number, title)
 
-    async def close(
-        self, tenant_id: UUID, provider: GitProvider, repository: str, number: int, comment: str
-    ) -> None:
+    async def close(self, tenant_id: UUID, repository: str, number: int, comment: str) -> None:
         token = await self._github_token(tenant_id, repository)
         if token is None or self._github is None:
             raise GitNotConnectedError("GitHub")

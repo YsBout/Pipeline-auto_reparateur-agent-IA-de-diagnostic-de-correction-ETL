@@ -98,7 +98,7 @@ async def rejected_incident(db: Database, github: GitHubApp, tid: UUID, owner: U
     fixed = await repair.fix_step(db, tid, incident_id, GitHubWorkspaces(db, github))
     assert fixed.fix is not None
     await verify.test_step(db, tid, incident_id, LocalRunner(timeout=60))
-    await submit.submit_step(db, tid, incident_id, submit.GitHubSubmitter(db, github))
+    await submit.submit_step(db, tid, incident_id, GitHosting(db, github))
     await decisions.reject(db, GitHosting(db, github), tid, owner, fixed.fix.id, "Non")
     return fixed.fix.confidence
 

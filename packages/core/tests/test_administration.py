@@ -89,7 +89,7 @@ async def test_a_fix_beyond_the_policy_is_held(db: Database, github: GitHubApp) 
     tid, actor = created.tenant.id, Actor(type="user", id=created.owner.id)
     await administration.update_policy(db, tid, actor, Policy(min_fix_confidence=0.99))
 
-    result = await submit.submit_step(db, tid, incident_id, submit.GitHubSubmitter(db, github))
+    result = await submit.submit_step(db, tid, incident_id, GitHosting(db, github))
 
     assert result.outcome == "held_by_policy"
     [fix] = await list_fixes(db, tid, created.owner.id, incident_id)

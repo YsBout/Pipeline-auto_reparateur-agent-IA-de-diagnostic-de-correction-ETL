@@ -76,6 +76,17 @@ def tag(*, tenant_id: UUID | None = None, incident_id: UUID | None = None) -> No
         sentry_sdk.set_tag("incident_id", str(incident_id))
 
 
+def report(exc: BaseException, *, tenant_id: UUID | None = None, job: str | None = None) -> None:
+    """Signale une erreur traitée sans relance (un tenant en échec dans une tâche qui en sert
+    plusieurs) ; sans effet sans Sentry."""
+    with sentry_sdk.new_scope() as scope:
+        if tenant_id is not None:
+            scope.set_tag("tenant_id", str(tenant_id))
+        if job is not None:
+            scope.set_tag("job", job)
+        sentry_sdk.capture_exception(exc)
+
+
 class SentryMiddleware(inngest.Middleware):
     """Erreurs des étapes Inngest vers Sentry. Le SDK Inngest les intercepte pour retenter
     l'étape : sans ce relais, elles n'atteindraient jamais Sentry."""

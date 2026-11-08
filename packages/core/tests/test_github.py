@@ -15,6 +15,7 @@ from autorepair_core.fixes.service import list_fixes
 from autorepair_core.git import connections
 from autorepair_core.git.connections import GitHubWorkspaces, InstallationRejectedError
 from autorepair_core.git.github import GitHubApp, GitHubError, check_repository
+from autorepair_core.git.hosting import GitHosting
 from autorepair_core.sandbox.runners import LocalRunner
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
@@ -172,7 +173,7 @@ async def test_full_loop_from_failure_to_pull_request(
     tested = await verify.test_step(db, tid, incident_id, LocalRunner(timeout=60))
     assert tested.outcome == "passed"
 
-    result = await submit.submit_step(db, tid, incident_id, submit.GitHubSubmitter(db, github))
+    result = await submit.submit_step(db, tid, incident_id, GitHosting(db, github))
 
     assert result.outcome == "submitted"
     assert result.pr_url == "https://github.com/acme/shop/pull/7"
@@ -199,7 +200,7 @@ async def test_full_loop_from_failure_to_pull_request(
     [incident] = await detection.list_incidents(db, tid, owner)
     assert incident.status == "awaiting_validation"
 
-    again = await submit.submit_step(db, tid, incident_id, submit.GitHubSubmitter(db, github))
+    again = await submit.submit_step(db, tid, incident_id, GitHosting(db, github))
     assert again.outcome == "already_handled" and len(fake.pulls) == 1
 
 
@@ -237,7 +238,7 @@ async def test_failed_test_is_never_submitted(
         await verify.test_step(db, tid, incident_id, LocalRunner(timeout=60))
     ).outcome == "failed"
 
-    result = await submit.submit_step(db, tid, incident_id, submit.GitHubSubmitter(db, github))
+    result = await submit.submit_step(db, tid, incident_id, GitHosting(db, github))
     assert result.outcome == "not_tested"
     assert fake.pulls == []
 

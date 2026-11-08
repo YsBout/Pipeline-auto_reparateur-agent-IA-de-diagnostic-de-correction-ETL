@@ -21,6 +21,7 @@ from autorepair_core.sandbox.job import SampleTable
 from autorepair_core.tenancy import archive
 from autorepair_worker import state
 from autorepair_worker.client import inngest_client
+from autorepair_worker.fanout import add_up, for_each, for_each_tenant
 
 # Un incident encore ouvert après ce délai n'a pas été pris en charge : on le relance.
 STALLED_AFTER_SECONDS = 120
@@ -28,6 +29,29 @@ STALLED_AFTER_SECONDS = 120
 MAX_VALIDATION_REMINDERS = 3
 
 T = TypeVar("T")
+
+
+def _event_ids(ctx: inngest.Context, what: str, *keys: str) -> tuple[UUID, ...]:
+    """Identifiants portés par l'événement ; un événement mal formé n'est pas retenté."""
+    try:
+        return tuple(UUID(str(ctx.event.data[key])) for key in keys)
+    except (KeyError, ValueError) as exc:
+        raise inngest.NonRetriableError(f"événement {what} mal formé") from exc
+
+
+def _sampler(
+    resources: state.Resources, tenant_id: UUID
+) -> Callable[[UUID, list[str]], Awaitable[dict[str, SampleTable]]]:
+    """Échantillon des tables par le connecteur de base du pipeline (vide sans coffre)."""
+
+    async def sample(pipeline_id: UUID, tables: list[str]) -> dict[str, SampleTable]:
+        if resources.secrets is None:
+            return {}
+        return await connectors.fetch_sample(
+            resources.db, resources.secrets, tenant_id, pipeline_id, tables
+        )
+
+    return sample
 
 
 @inngest_client.create_function(
@@ -49,11 +73,7 @@ async def ping(ctx: inngest.Context) -> dict[str, Any]:
 async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
     """Graphe de l'agent pour un incident : étapes 2 (qualifier), 3 (mémoire), 4 (corriger),
     5 (tester en sandbox), 6 et 7 (évaluer le risque, soumettre la Pull Request)."""
-    try:
-        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
-        incident_id = UUID(str(ctx.event.data["incident_id"]))
-    except (KeyError, ValueError) as exc:
-        raise inngest.NonRetriableError("événement d'incident mal formé") from exc
+    tenant_id, incident_id = _event_ids(ctx, "d'incident", "tenant_id", "incident_id")
     observability.tag(tenant_id=tenant_id, incident_id=incident_id)
 
     async def qualify() -> dict[str, Any]:
@@ -75,13 +95,6 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
             resources = state.get()
             secrets = resources.secrets
 
-            async def sampler(pipeline_id: UUID, tables: list[str]) -> dict[str, SampleTable]:
-                if secrets is None:
-                    return {}
-                return await connectors.fetch_sample(
-                    resources.db, secrets, tenant_id, pipeline_id, tables
-                )
-
             async def file_reader(pipeline_id: UUID, text: str) -> dict[str, bytes]:
                 if secrets is None:
                     return {}
@@ -91,7 +104,7 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
 
             result = await repair.fix_step(
                 resources.db, tenant_id, incident_id, resources.workspaces,
-                gateway=resources.gateway, attempt=attempt, sampler=sampler,
+                gateway=resources.gateway, attempt=attempt, sampler=_sampler(resources, tenant_id),
                 file_reader=file_reader,
             )  # fmt: skip
             return result.model_dump(mode="json", exclude={"fix": {"diff"}})
@@ -201,11 +214,7 @@ async def handle_incident(ctx: inngest.Context) -> dict[str, Any]:
 )
 async def rollback_fix(ctx: inngest.Context) -> dict[str, Any]:
     """Retour arrière automatique d'un correctif fusionné qui n'a pas réparé (F-25)."""
-    try:
-        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
-        fix_id = UUID(str(ctx.event.data["fix_id"]))
-    except (KeyError, ValueError) as exc:
-        raise inngest.NonRetriableError("événement de retour arrière mal formé") from exc
+    tenant_id, fix_id = _event_ids(ctx, "de retour arrière", "tenant_id", "fix_id")
 
     async def revert() -> dict[str, Any]:
         resources = state.get()
@@ -225,11 +234,7 @@ async def rollback_fix(ctx: inngest.Context) -> dict[str, Any]:
 )
 async def relaunch_pipeline(ctx: inngest.Context) -> dict[str, Any]:
     """Après fusion d'un correctif, relance le pipeline : son run vérifie la réparation (F-25)."""
-    try:
-        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
-        fix_id = UUID(str(ctx.event.data["fix_id"]))
-    except (KeyError, ValueError) as exc:
-        raise inngest.NonRetriableError("événement de relance mal formé") from exc
+    tenant_id, fix_id = _event_ids(ctx, "de relance", "tenant_id", "fix_id")
 
     async def relaunch() -> dict[str, Any]:
         resources = state.get()
@@ -271,34 +276,35 @@ async def poll_orchestrators(ctx: inngest.Context) -> dict[str, Any]:
 
     async def poll() -> dict[str, Any]:
         resources = state.get()
-        if resources.secrets is None:
-            return {"connecteurs": 0, "evenements": []}
-        follow_ups: list[dict[str, Any]] = []
-        errors = 0
+        secrets = resources.secrets
+        if secrets is None:
+            return {"connecteurs": 0, "erreurs": 0, "evenements": []}
         targets = [
             target
             for kind in connectors.ORCHESTRATOR_KINDS
             for target in await connectors.connectors_to_poll(resources.db, kind)  # type: ignore[arg-type]
         ]
-        for tenant_id, connector_id in targets:
-            try:
-                results = await connectors.poll_orchestrator(
-                    resources.db, resources.secrets, tenant_id, connector_id
-                )
-            except OrchestratorError:
-                errors += 1  # état du connecteur mis à jour : le client est prévenu
-                continue
-            follow_ups += [
-                {"name": e.name, "data": e.data} for e in _follow_ups(tenant_id, results)
-            ]
-        return {"connecteurs": len(targets), "erreurs": errors, "evenements": follow_ups}
+
+        async def poll_one(target: tuple[UUID, UUID]) -> list[dict[str, Any]]:
+            tenant_id, connector_id = target
+            results = await connectors.poll_orchestrator(
+                resources.db, secrets, tenant_id, connector_id
+            )
+            return [{"name": e.name, "data": e.data} for e in _follow_ups(tenant_id, results)]
+
+        # OrchestratorError : état du connecteur déjà mis à jour, le client est prévenu.
+        outcome = await for_each(
+            "poll-orchestrators", targets, poll_one, lambda t: t[0], expected=(OrchestratorError,)
+        )
+        follow_ups = [event for events in outcome.results for event in events]
+        return {"connecteurs": len(targets), "erreurs": outcome.failed, "evenements": follow_ups}
 
     polled = await ctx.step.run("scruter", poll)
     if polled["evenements"]:
         await ctx.step.send_event(
             "suites", [inngest.Event(name=e["name"], data=e["data"]) for e in polled["evenements"]]
         )
-    return {"connecteurs": polled["connecteurs"], "erreurs": polled.get("erreurs", 0)}
+    return {"connecteurs": polled["connecteurs"], "erreurs": polled["erreurs"]}
 
 
 @inngest_client.create_function(
@@ -311,13 +317,16 @@ async def check_data_contracts(ctx: inngest.Context) -> dict[str, int]:
 
     async def check() -> dict[str, int]:
         resources = state.get()
-        if resources.secrets is None:
-            return {"tenants": 0, "derives": 0}
+        secrets = resources.secrets
+        if secrets is None:
+            return {"tenants": 0, "derives": 0, "echecs": 0}
         tenants = await contracts.tenants_to_check(resources.db)
-        drifts = 0
-        for tenant_id in tenants:
-            drifts += await contracts.check_contracts(resources.db, resources.secrets, tenant_id)
-        return {"tenants": len(tenants), "derives": drifts}
+        outcome = await for_each_tenant(
+            "check-data-contracts",
+            tenants,
+            lambda tenant_id: contracts.check_contracts(resources.db, secrets, tenant_id),
+        )
+        return {"tenants": len(tenants), "derives": sum(outcome.results), "echecs": outcome.failed}
 
     return await ctx.step.run("comparer", check)
 
@@ -330,26 +339,14 @@ async def check_data_contracts(ctx: inngest.Context) -> dict[str, int]:
 )
 async def run_bench(ctx: inngest.Context) -> dict[str, Any]:
     """Banc d'injection de pannes du client (F-36) sur l'un de ses pipelines de test."""
-    try:
-        tenant_id = UUID(str(ctx.event.data["tenant_id"]))
-        run_id = UUID(str(ctx.event.data["run_id"]))
-    except (KeyError, ValueError) as exc:
-        raise inngest.NonRetriableError("événement de banc mal formé") from exc
+    tenant_id, run_id = _event_ids(ctx, "de banc", "tenant_id", "run_id")
 
     async def execute() -> dict[str, Any]:
         resources = state.get()
-        secrets = resources.secrets
-
-        async def sampler(pipeline_id: UUID, tables: list[str]) -> dict[str, SampleTable]:
-            if secrets is None:
-                return {}
-            return await connectors.fetch_sample(
-                resources.db, secrets, tenant_id, pipeline_id, tables
-            )
-
         record = await bench.execute_run(
-            resources.db, tenant_id, run_id, resources.workspaces, sampler, resources.sandbox
-        )
+            resources.db, tenant_id, run_id, resources.workspaces,
+            _sampler(resources, tenant_id), resources.sandbox,
+        )  # fmt: skip
         return {"status": None if record is None else record.status}
 
     return await ctx.step.run("executer", execute)
@@ -365,19 +362,17 @@ async def dispatch_notifications(ctx: inngest.Context) -> dict[str, Any]:
 
     async def send() -> dict[str, int]:
         resources = state.get()
-        if resources.secrets is None or resources.sender is None:
-            return {"sent": 0, "failed": 0}
-        totals = {"sent": 0, "failed": 0}
-        for tenant_id in await notifications.tenants_with_channels(resources.db):
-            result = await notifications.dispatch(
-                resources.db,
-                resources.secrets,
-                tenant_id,
-                resources.sender,
-                app_url=resources.app_url,
-            )
-            totals = {k: totals[k] + result[k] for k in totals}
-        return totals
+        secrets, sender = resources.secrets, resources.sender
+        if secrets is None or sender is None:
+            return {"sent": 0, "failed": 0, "tenants_en_echec": 0}
+        outcome = await for_each_tenant(
+            "dispatch-notifications",
+            await notifications.tenants_with_channels(resources.db),
+            lambda tenant_id: notifications.dispatch(
+                resources.db, secrets, tenant_id, sender, app_url=resources.app_url
+            ),
+        )
+        return {**add_up(outcome.results, ("sent", "failed")), "tenants_en_echec": outcome.failed}
 
     return await ctx.step.run("envoyer", send)
 
@@ -392,13 +387,18 @@ async def dispatch_webhooks(ctx: inngest.Context) -> dict[str, Any]:
 
     async def send() -> dict[str, int]:
         resources = state.get()
-        if resources.secrets is None:
-            return {"delivered": 0, "failed": 0}
-        totals = {"delivered": 0, "failed": 0}
-        for tenant_id in await webhooks.tenants_with_webhooks(resources.db):
-            result = await webhooks.dispatch(resources.db, resources.secrets, tenant_id)
-            totals = {k: totals[k] + result[k] for k in totals}
-        return totals
+        secrets = resources.secrets
+        if secrets is None:
+            return {"delivered": 0, "failed": 0, "tenants_en_echec": 0}
+        outcome = await for_each_tenant(
+            "dispatch-webhooks",
+            await webhooks.tenants_with_webhooks(resources.db),
+            lambda tenant_id: webhooks.dispatch(resources.db, secrets, tenant_id),
+        )
+        return {
+            **add_up(outcome.results, ("delivered", "failed")),
+            "tenants_en_echec": outcome.failed,
+        }
 
     return await ctx.step.run("livrer", send)
 
@@ -457,15 +457,20 @@ async def embed_memories(ctx: inngest.Context) -> dict[str, int]:
 
     async def embed() -> dict[str, int]:
         resources = state.get()
-        if resources.gateway is None:
-            return {"tenants": 0, "vectorises": 0}
+        gateway = resources.gateway
+        if gateway is None:
+            return {"tenants": 0, "vectorises": 0, "echecs": 0}
         tenants = await memory.tenants_with_embeddings(resources.db)
-        done = 0
-        for tenant_id in tenants:
-            done += (await memory.embed_memories(resources.db, resources.gateway, tenant_id))[
-                "vectorises"
-            ]
-        return {"tenants": len(tenants), "vectorises": done}
+        outcome = await for_each_tenant(
+            "embed-memories",
+            tenants,
+            lambda tenant_id: memory.embed_memories(resources.db, gateway, tenant_id),
+        )
+        return {
+            "tenants": len(tenants),
+            **add_up(outcome.results, ("vectorises",)),
+            "echecs": outcome.failed,
+        }
 
     return await ctx.step.run("vectoriser", embed)
 

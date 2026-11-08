@@ -142,11 +142,6 @@ async def list_pipelines(db: Database, tenant_id: UUID, user_id: UUID) -> list[P
         return [Pipeline.model_validate(row) for row in await cur.fetchall()]
 
 
-async def get_pipeline(db: Database, tenant_id: UUID, user_id: UUID, pipeline_id: UUID) -> Pipeline:
-    async with db.tenant(tenant_id, user_id) as conn:
-        return await _get(conn, pipeline_id)
-
-
 async def update_pipeline(
     db: Database,
     tenant_id: UUID,

@@ -14,9 +14,8 @@ from autorepair_core.administration import policy_for
 from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.db import Database
 from autorepair_core.fixes.workspace import FileChange
-from autorepair_core.git.connections import installation_id
-from autorepair_core.git.github import GitHubApp, PullRequest
-from autorepair_core.pipelines import GitProvider, agent_is_active
+from autorepair_core.git.github import PullRequest
+from autorepair_core.pipelines import agent_is_active
 from autorepair_core.tenancy import audit
 
 RiskLevel = Literal["low", "medium", "high"]
@@ -132,38 +131,7 @@ class Submitter(Protocol):
         tenant_id: UUID,
         repository: str,
         request: dict[str, Any],
-        provider: GitProvider = "github",
     ) -> PullRequest | None: ...
-
-
-class GitHubSubmitter:
-    def __init__(self, db: Database, github: GitHubApp) -> None:
-        self._db = db
-        self._github = github
-
-    async def open(
-        self,
-        tenant_id: UUID,
-        repository: str,
-        request: dict[str, Any],
-        provider: GitProvider = "github",
-    ) -> PullRequest | None:
-        if provider != "github":
-            return None
-        async with self._db.tenant(tenant_id) as conn:
-            installation = await installation_id(conn)
-        if installation is None:
-            return None
-        token = await self._github.repository_token(installation, repository)
-        if request.get("base_revision") is None:
-            # Retour arrière : on part de l'état actuel de la branche, correctif fusionné.
-            request = {
-                **request,
-                "base_revision": await self._github.branch_head(
-                    token, repository, request["base_branch"]
-                ),
-            }
-        return await self._github.open_pull_request(token, repository, **request)
 
 
 class SubmitResult(BaseModel):
@@ -288,7 +256,6 @@ async def submit_step(
                    d.cause, d.explanation, d.category, d.subcategory,
                    d.confidence::float as diagnosis_confidence,
                    i.error_message, i.pipeline_id, p.name as pipeline_name, p.repository,
-                   p.git_provider,
                    f.impact,
                    (select t.checks from app.test_reports t where t.fix_id = f.id
                     order by t.created_at desc limit 1) as checks,
@@ -374,7 +341,6 @@ async def submit_step(
             "title": f"Correctif automatique : {fix['summary']}",
             "body": pull_request_body(fix, risk, checks),
         },
-        fix["git_provider"],
     )
     if pull is None:
         await _queue_without_pull_request(
@@ -422,7 +388,7 @@ async def rollback_step(
         cur = await conn.execute(
             """
             select f.status, f.summary, f.changes, f.base_branch, f.pr_url, f.revert_pr_url,
-                   f.incident_id, p.repository, p.git_provider
+                   f.incident_id, p.repository
             from app.fixes f
             join app.incidents i on i.id = f.incident_id
             join app.pipelines p on p.id = i.pipeline_id
@@ -463,7 +429,6 @@ async def rollback_step(
                 "à un humain."
             ),
         },
-        fix["git_provider"],
     )
     if pull is None:
         return RollbackResult(outcome="no_git_connection")

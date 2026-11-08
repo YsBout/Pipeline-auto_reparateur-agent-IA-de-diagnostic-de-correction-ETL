@@ -3,7 +3,6 @@ import createClient, { type Middleware } from "openapi-fetch";
 import { accessToken } from "../auth";
 import type { components, paths } from "./schema";
 
-export type Health = components["schemas"]["Health"];
 export type Schemas = components["schemas"];
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -52,11 +51,3 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
   return result.data as T;
 }
 
-export async function fetchHealth(): Promise<Health | null> {
-  try {
-    const { data } = await api.GET("/health", { cache: "no-store" });
-    return data ?? null;
-  } catch {
-    return null;
-  }
-}

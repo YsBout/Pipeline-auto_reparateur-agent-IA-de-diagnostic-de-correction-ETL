@@ -160,7 +160,7 @@ async def test_same_failure_after_merge_triggers_rollback(
     assert (await fix_of(db, tid, owner, incident_id)).status == "rolled_back"
     assert (await detection.find_incident(db, tid, owner, incident_id)).status == "diagnosed"  # type: ignore[union-attr]
 
-    rollback = await submit.rollback_step(db, tid, fix.id, submit.GitHubSubmitter(db, github))
+    rollback = await submit.rollback_step(db, tid, fix.id, GitHosting(db, github))
 
     assert rollback.outcome == "proposed"
     revert_tree = fake.trees[-1]
@@ -170,7 +170,7 @@ async def test_same_failure_after_merge_triggers_rollback(
     assert fake.commits[-1]["parents"] == ["merged-sha"]
     assert fake.pulls[-1]["title"].startswith("Retour arrière")
     assert (await fix_of(db, tid, owner, incident_id)).revert_pr_url == rollback.pr_url
-    again = await submit.rollback_step(db, tid, fix.id, submit.GitHubSubmitter(db, github))
+    again = await submit.rollback_step(db, tid, fix.id, GitHosting(db, github))
     assert again.outcome == "already_handled" and len(fake.pulls) == 2
 
     # La fusion du retour arrière est journalisée.

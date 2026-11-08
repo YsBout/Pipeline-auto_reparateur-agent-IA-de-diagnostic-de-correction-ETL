@@ -414,16 +414,6 @@ async def poll_orchestrator(
     return results
 
 
-async def poll_airflow(
-    db: Database, secrets: SecretStore, tenant_id: UUID, connector_id: UUID,
-    airflow: AirflowFactory = default_airflow_factory, now: datetime | None = None,
-) -> list[IngestResult]:  # fmt: skip
-    """Scrutation d'un connecteur Airflow (F-03)."""
-    return await poll_orchestrator(
-        db, secrets, tenant_id, connector_id, default_orchestrator_factory(airflow), now
-    )
-
-
 async def connectors_to_poll(db: Database, kind: Kind, limit: int = 200) -> list[tuple[UUID, UUID]]:
     async with db.anonymous() as conn:
         cur = await conn.execute("select * from app.connectors_to_poll(%s, %s)", (kind, limit))

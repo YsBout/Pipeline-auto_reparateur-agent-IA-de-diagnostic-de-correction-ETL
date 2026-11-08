@@ -14,6 +14,7 @@ from autorepair_core.detection.models import IngestResult, RunEvent
 from autorepair_core.git import connections
 from autorepair_core.git.connections import GitHubWorkspaces
 from autorepair_core.git.github import GitHubApp
+from autorepair_core.git.hosting import GitHosting
 from autorepair_core.sandbox.runners import LocalRunner
 from autorepair_core.tenancy.models import Actor
 
@@ -75,6 +76,6 @@ async def submitted_fix(db: Database, github: GitHubApp) -> tuple[TenantWithOwne
     """Tenant connecté à GitHub, dont un incident a une Pull Request ouverte."""
     created, incident_id = await tested_fix(db, github)
     tid = created.tenant.id
-    result = await submit.submit_step(db, tid, incident_id, submit.GitHubSubmitter(db, github))
+    result = await submit.submit_step(db, tid, incident_id, GitHosting(db, github))
     assert result.outcome == "submitted"
     return created, incident_id

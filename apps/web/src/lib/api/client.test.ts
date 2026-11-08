@@ -1,25 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { ApiError, errorMessage, fetchHealth, unwrap } from "./client";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-describe("fetchHealth", () => {
-  it("retourne l'état de l'API", async () => {
-    const health = { status: "ok", version: "0.1.0", environment: "development" };
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json(health)));
-
-    await expect(fetchHealth()).resolves.toEqual(health);
-  });
-
-  it("retourne null si l'API est injoignable", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
-
-    await expect(fetchHealth()).resolves.toBeNull();
-  });
-});
+import { ApiError, errorMessage, unwrap } from "./client";
 
 describe("unwrap", () => {
   it("renvoie les données d'une réponse réussie", () => {

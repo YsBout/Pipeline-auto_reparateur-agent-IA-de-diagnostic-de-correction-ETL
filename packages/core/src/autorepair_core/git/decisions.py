@@ -6,7 +6,6 @@ from uuid import UUID
 
 from autorepair_core.db import Database
 from autorepair_core.git.hosting import GitHosting, GitNotConnectedError
-from autorepair_core.pipelines import GitProvider
 from autorepair_core.validation import (
     ApprovalOutcome,
     Channel,
@@ -16,7 +15,7 @@ from autorepair_core.validation import (
     record_decision,
 )
 
-PullRequestRef = tuple[GitProvider, str, int]
+PullRequestRef = tuple[str, int]  # dépôt GitHub « org/dépôt », numéro de la Pull Request
 
 
 async def _pull_request(
@@ -26,7 +25,7 @@ async def _pull_request(
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
             """
-            select f.status, f.pr_number, f.summary, p.repository, p.git_provider
+            select f.status, f.pr_number, f.summary, p.repository
             from app.fixes f
             join app.incidents i on i.id = f.incident_id
             join app.pipelines p on p.id = i.pipeline_id
@@ -41,7 +40,7 @@ async def _pull_request(
         return None, str(fix["summary"])
     if not fix["repository"]:
         raise ValidationError("dépôt Git non connecté")
-    pull = (fix["git_provider"], str(fix["repository"]), int(fix["pr_number"]))
+    pull = (str(fix["repository"]), int(fix["pr_number"]))
     return pull, str(fix["summary"])
 
 
@@ -61,11 +60,9 @@ async def approve(
         if await record_approval(conn, fix_id, user_id, channel) != "approved":
             return "awaiting_second_approval"
     if pull is not None:
-        provider, repository, number = pull
+        repository, number = pull
         try:
-            await hosting.merge(
-                tenant_id, provider, repository, number, f"fix(autorepair): {summary}"
-            )
+            await hosting.merge(tenant_id, repository, number, f"fix(autorepair): {summary}")
         except GitNotConnectedError as exc:
             raise ValidationError(f"dépôt {exc} non connecté") from exc
     async with db.tenant(tenant_id, user_id) as conn:
@@ -86,11 +83,10 @@ async def reject(
         raise ValidationError("un commentaire est obligatoire pour rejeter un correctif")
     pull, _ = await _pull_request(db, tenant_id, user_id, fix_id)
     if pull is not None:
-        provider, repository, number = pull
+        repository, number = pull
         try:
             await hosting.close(
                 tenant_id,
-                provider,
                 repository,
                 number,
                 f"Correctif rejeté depuis le pipeline auto-réparateur : {comment}",

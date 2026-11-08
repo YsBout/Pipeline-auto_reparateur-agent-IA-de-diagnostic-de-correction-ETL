@@ -140,12 +140,12 @@ async def test_poll_reads_runs_tasks_and_logs(db: Database, store: SecretStore) 
     connector = await airflow_setup(db, store, created)
     fake = FakeAirflow()
 
-    results = await connectors.poll_airflow(
+    results = await connectors.poll_orchestrator(
         db,
         store,
         created.tenant.id,
         connector.id,
-        factory(fake),
+        connectors.default_orchestrator_factory(factory(fake)),
         now=datetime(2026, 10, 23, 7, tzinfo=UTC),
     )
 
@@ -163,7 +163,13 @@ async def test_poll_reads_runs_tasks_and_logs(db: Database, store: SecretStore) 
     assert stored.health == "ok" and stored.has_secret and "s3cr3t" not in stored.model_dump_json()
 
     # Deuxième passage : mêmes runs relus (chevauchement), aucun doublon.
-    again = await connectors.poll_airflow(db, store, created.tenant.id, connector.id, factory(fake))
+    again = await connectors.poll_orchestrator(
+        db,
+        store,
+        created.tenant.id,
+        connector.id,
+        connectors.default_orchestrator_factory(factory(fake)),
+    )
     assert all(r.duplicate_run for r in again)
     second_list = [r for r in fake.requests if r.url.path.endswith("/dagRuns")][-1]
     assert second_list.url.params["end_date_gte"] == "2026-10-23T05:55:05+00:00"
@@ -189,7 +195,13 @@ async def test_relaunch_after_applied_fix(db: Database, store: SecretStore, admi
         db, store, created, version="v2", auth="bearer", secret="jeton-airflow"
     )
     fake = FakeAirflow(version="v2")
-    await connectors.poll_airflow(db, store, created.tenant.id, connector.id, factory(fake))
+    await connectors.poll_orchestrator(
+        db,
+        store,
+        created.tenant.id,
+        connector.id,
+        connectors.default_orchestrator_factory(factory(fake)),
+    )
     [incident] = await detection.list_incidents(db, created.tenant.id, created.owner.id)
     with psycopg.connect(admin_url) as conn:
         fix_id = conn.execute(
