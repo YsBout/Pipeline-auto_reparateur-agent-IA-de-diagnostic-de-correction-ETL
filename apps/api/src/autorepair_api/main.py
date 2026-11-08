@@ -35,6 +35,7 @@ from autorepair_core.git.github import GitHubApp, github_app_from_settings
 from autorepair_core.git.hosting import GitHosting
 from autorepair_core.llm.gateway import LiteLLMClient, LLMClient
 from autorepair_core.logging import configure_logging
+from autorepair_core.network import is_hosted
 from autorepair_core.notifications.senders import HttpSender, Sender
 from autorepair_core.observability import init_sentry
 from autorepair_core.secrets import SecretStore, key_provider_from_settings
@@ -95,7 +96,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.settings = settings
-    app.state.llm_client = llm_client or LiteLLMClient()
+    app.state.llm_client = llm_client or LiteLLMClient(public_only=is_hosted(settings))
     app.state.token_verifier = TokenVerifier(settings)
     app.state.publisher = publisher or InngestPublisher(
         make_inngest_client(settings, "autorepair-api")

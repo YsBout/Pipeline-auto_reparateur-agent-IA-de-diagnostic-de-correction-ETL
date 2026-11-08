@@ -20,6 +20,7 @@ from autorepair_core.git.hosting import GitHosting
 from autorepair_core.llm.gateway import Gateway, LiteLLMClient
 from autorepair_core.llm.tracing import tracer_from_settings
 from autorepair_core.logging import configure_logging
+from autorepair_core.network import is_hosted
 from autorepair_core.notifications.senders import HttpSender
 from autorepair_core.observability import init_sentry
 from autorepair_core.sandbox.runners import runner_from_settings
@@ -52,7 +53,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         workspaces = DevRouting(local, hosting) if hosting is not None else local
     # Sans coffre de secrets, ni clé LLM ni connecteur : l'agent reste en mode déterministe.
     tracer = tracer_from_settings(settings)
-    gateway = Gateway(db, secrets, LiteLLMClient(), tracer=tracer) if secrets is not None else None
+    gateway = (
+        Gateway(db, secrets, LiteLLMClient(public_only=is_hosted(settings)), tracer=tracer)
+        if secrets is not None
+        else None
+    )
     sender = HttpSender(
         email_api_key=settings.email_api_key.get_secret_value() if settings.email_api_key else None,
         email_from=settings.email_from,

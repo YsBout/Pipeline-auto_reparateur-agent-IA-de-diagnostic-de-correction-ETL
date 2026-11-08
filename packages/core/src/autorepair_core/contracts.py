@@ -102,6 +102,8 @@ async def _source(
 async def _read_schema(
     config: PostgresConfig, secret: str | None, relations: list[str]
 ) -> dict[str, list[Column]]:
+    if reason := await connectors.refused_target("postgres", config.model_dump()):
+        raise ContractError(reason)
     try:
         found = await asyncio.to_thread(postgres.table_columns, config, secret, relations)
     except SourceError as exc:

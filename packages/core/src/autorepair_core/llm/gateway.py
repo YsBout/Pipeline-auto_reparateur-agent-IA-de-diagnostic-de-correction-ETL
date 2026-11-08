@@ -16,6 +16,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ValidationError
 
+from autorepair_core import network
 from autorepair_core.agent.budget import incident_budget
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.llm.profiles import Profile, Task, chain_for, secret_name
@@ -85,7 +86,17 @@ class LLMClient(Protocol):
 
 
 class LiteLLMClient:
-    """LiteLLM en bibliothèque (chapitre 6) : un seul code pour tous les fournisseurs."""
+    """LiteLLM en bibliothèque (chapitre 6) : un seul code pour tous les fournisseurs.
+
+    `public_only` (plateforme hébergée) : l'URL d'un serveur de modèles est revérifiée avant
+    chaque appel, le DNS du nom pouvant changer après l'enregistrement du profil (SSRF)."""
+
+    def __init__(self, *, public_only: bool = False) -> None:
+        self._public_only = public_only
+
+    async def _check_target(self, profile: Profile) -> None:
+        if self._public_only and profile.base_url:
+            await network.ensure_public_url(profile.base_url)
 
     async def complete(
         self,
@@ -94,6 +105,7 @@ class LiteLLMClient:
         messages: list[dict[str, str]],
         schema: dict[str, Any],
     ) -> Completion:
+        await self._check_target(profile)
         import litellm  # import tardif : lourd, inutile sans LLM configuré
 
         litellm.telemetry = False
@@ -125,6 +137,7 @@ class LiteLLMClient:
         )
 
     async def embed(self, profile: Profile, api_key: str | None, texts: list[str]) -> Embeddings:
+        await self._check_target(profile)
         import litellm
 
         litellm.telemetry = False

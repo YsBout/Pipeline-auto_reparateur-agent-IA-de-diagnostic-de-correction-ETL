@@ -9,9 +9,10 @@ import psycopg
 import pytest
 from core_factories import TenantWithOwner, make_tenant
 
-from autorepair_core import pipelines
+from autorepair_core import network, pipelines
 from autorepair_core.connectors import service as connectors
 from autorepair_core.connectors.airflow import AirflowClient
+from autorepair_core.connectors.orchestrators import OrchestratorError
 from autorepair_core.connectors.service import AirflowConfig
 from autorepair_core.db import Database
 from autorepair_core.detection import service as detection
@@ -249,3 +250,40 @@ async def test_config_is_validated(db: Database, store: SecretStore) -> None:
             config={"base_url": "ftp://x"},
             secret=None,
         )
+
+
+async def test_hosted_platform_refuses_internal_connector_targets(
+    db: Database, store: SecretStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Plateforme hébergée : pas d'orchestrateur sur une adresse interne (SSRF), ni à
+    l'enregistrement, ni à la connexion si le DNS du nom bascule ensuite."""
+    created = await make_tenant(db)
+    actor = Actor(type="user", id=created.owner.id)
+    dns = {"airflow.test": ["93.184.215.20"]}
+
+    async def resolver(host: str, port: int) -> list[str]:
+        return dns[host]
+
+    monkeypatch.setattr(connectors, "_hosted", lambda: True)
+    monkeypatch.setattr(network, "system_resolver", resolver)
+    with pytest.raises(connectors.ConnectorError, match="adresse interne"):
+        await connectors.create_connector(
+            db, store, created.tenant.id, actor, kind="airflow", name="interne",
+            config={"base_url": "https://169.254.169.254", "username": "a"}, secret="s",
+        )  # fmt: skip
+    connector = await airflow_setup(db, store, created)
+    fake = FakeAirflow()
+    # Le nom bascule vers le service de métadonnées du cloud après l'enregistrement.
+    dns["airflow.test"] = ["169.254.169.254"]
+    assert (
+        await connectors.check_connector(db, store, created.tenant.id, connector.id, factory(fake))
+        == "error"
+    )
+    with pytest.raises(OrchestratorError, match="adresse interne"):
+        await connectors.poll_orchestrator(
+            db, store, created.tenant.id, connector.id,
+            connectors.default_orchestrator_factory(factory(fake)),
+        )  # fmt: skip
+    assert fake.requests == []  # aucune requête partie vers l'adresse interne
+    [stored] = await connectors.list_connectors(db, created.tenant.id, created.owner.id)
+    assert stored.last_error is not None and "adresse interne" in stored.last_error

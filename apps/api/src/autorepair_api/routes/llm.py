@@ -71,7 +71,7 @@ async def create_profile(
     settings = ProfileSettings.model_validate(body.model_dump(exclude={"api_key"}))
     # Préproduction et production : pas de serveur de modèles sur une adresse interne.
     hosted = request.app.state.settings.app_env is not Environment.DEVELOPMENT
-    profiles.check_endpoint(settings.base_url, hosted=hosted)
+    await profiles.check_endpoint(settings.base_url, hosted=hosted)
     return await profiles.create_profile(
         db,
         _secrets(request),
@@ -91,7 +91,7 @@ async def update_profile(
     jusqu'à une nouvelle vérification."""
     settings = ProfileSettings.model_validate(body.model_dump(exclude={"api_key"}))
     hosted = request.app.state.settings.app_env is not Environment.DEVELOPMENT
-    profiles.check_endpoint(settings.base_url, hosted=hosted)
+    await profiles.check_endpoint(settings.base_url, hosted=hosted)
     return await profiles.update_profile(
         db, _secrets(request), tenant_id, Actor(type="user", id=identity.user_id),
         profile_id, settings, body.api_key,

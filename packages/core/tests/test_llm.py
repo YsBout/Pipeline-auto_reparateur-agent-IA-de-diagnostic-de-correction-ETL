@@ -310,18 +310,23 @@ async def test_local_servers_get_their_default_address(db: Database, store: Secr
         assert profile.provider == provider and not profile.has_secret
 
 
-def test_hosted_platform_refuses_internal_model_servers() -> None:
+async def test_hosted_platform_refuses_internal_model_servers() -> None:
+    dns = {"ollama.acme.com": ["93.184.215.7"], "metadata.acme.com": ["169.254.169.254"]}
+
+    async def resolver(host: str, port: int) -> list[str]:
+        return dns[host]
+
     for url in (
         "http://localhost:11434", "https://localhost:11434", "https://127.0.0.1:1234/v1",
         "https://10.0.0.5:11434", "https://169.254.169.254", "https://ollama.internal",
-        "http://ollama.acme.com",
+        "http://ollama.acme.com", "https://metadata.acme.com/v1",
     ):  # fmt: skip
         with pytest.raises(ProfileError):
-            profiles.check_endpoint(url, hosted=True)
-    profiles.check_endpoint("https://ollama.acme.com", hosted=True)
-    profiles.check_endpoint(None, hosted=True)
+            await profiles.check_endpoint(url, hosted=True, resolver=resolver)
+    await profiles.check_endpoint("https://ollama.acme.com", hosted=True, resolver=resolver)
+    await profiles.check_endpoint(None, hosted=True)
     # En développement, le serveur tourne sur le poste.
-    profiles.check_endpoint("http://localhost:11434", hosted=False)
+    await profiles.check_endpoint("http://localhost:11434", hosted=False)
 
 
 async def test_litellm_routes_local_servers() -> None:

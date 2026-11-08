@@ -1,14 +1,13 @@
 """Profils LLM du tenant et affectation par tâche (chapitre 5)."""
 
-import ipaddress
 from datetime import datetime
 from typing import Annotated, Any, Literal
-from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from psycopg import errors
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from autorepair_core import network
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.privacy.masking import PrivacyLevel
 from autorepair_core.secrets import SecretStore
@@ -68,30 +67,19 @@ class ProfileSettings(BaseModel):
         return self
 
 
-def check_endpoint(base_url: str | None, *, hosted: bool) -> None:
+async def check_endpoint(
+    base_url: str | None, *, hosted: bool, resolver: network.Resolver | None = None
+) -> None:
     """Plateforme hébergée (préproduction, production) : l'URL d'un modèle vise un service
-    joignable par Internet, en HTTPS. `localhost` ou une adresse privée y désigneraient les
-    serveurs de la plateforme elle-même. En développement, Ollama ou LM Studio tournent sur le
-    poste, en HTTP local."""
+    joignable par Internet, en HTTPS. `localhost`, une adresse privée, ou un nom qui s'y résout,
+    y désigneraient les serveurs de la plateforme elle-même. En développement, Ollama ou
+    LM Studio tournent sur le poste, en HTTP local."""
     if base_url is None or not hosted:
         return
-    parts = urlsplit(base_url)
-    host = parts.hostname or ""
-    if parts.scheme != "https":
-        raise ProfileError("plateforme hébergée : l'URL du modèle doit être en HTTPS")
-    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
-        raise ProfileError(
-            "adresse interne refusée : exposez le serveur de modèles par une adresse publique"
-        )
     try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return
-    # `is_global` est une propriété d'ipaddress, pas une méthode.
-    if not address.is_global:  # nosemgrep: is-function-without-parentheses
-        raise ProfileError(
-            "adresse interne refusée : exposez le serveur de modèles par une adresse publique"
-        )
+        await network.ensure_public_url(base_url, resolver)
+    except network.InternalAddressError as exc:
+        raise ProfileError(str(exc)) from exc
 
 
 class Profile(ProfileSettings):

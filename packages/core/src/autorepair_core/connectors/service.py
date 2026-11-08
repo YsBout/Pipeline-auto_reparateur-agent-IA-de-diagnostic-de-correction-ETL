@@ -14,6 +14,8 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints
 from sqlglot import exp
 
+from autorepair_core import network
+from autorepair_core.config import get_settings
 from autorepair_core.connectors import postgres
 from autorepair_core.connectors.airflow import AirflowClient, ApiVersion
 from autorepair_core.connectors.files import (
@@ -102,6 +104,22 @@ def _validated_config(kind: str, config: dict[str, Any]) -> dict[str, Any]:
     return _CONFIGS[kind].model_validate(config).model_dump()
 
 
+def _hosted() -> bool:
+    return network.is_hosted(get_settings())
+
+
+async def refused_target(kind: str, config: dict[str, Any]) -> str | None:
+    """Plateforme hébergée : raison du refus d'une cible sur le réseau interne (SSRF), vérifiée
+    à l'enregistrement et avant chaque connexion (le DNS du nom peut changer) ; sinon None."""
+    if not _hosted():
+        return None
+    try:
+        await network.ensure_public_connector(kind, config)
+    except network.InternalAddressError as exc:
+        return str(exc)
+    return None
+
+
 async def create_connector(
     db: Database,
     secrets: SecretStore,
@@ -114,6 +132,8 @@ async def create_connector(
     secret: str | None,
 ) -> Connector:
     config = _validated_config(kind, config)
+    if reason := await refused_target(kind, config):
+        raise ConnectorError(reason)
     connector_id = uuid4()
     if secret:
         await secrets.put(tenant_id, actor, secret_name(connector_id), secret)
@@ -168,6 +188,8 @@ async def update_connector(
     if row is None:
         raise ConnectorNotFoundError(connector_id)
     config = _validated_config(row["kind"], config)
+    if reason := await refused_target(row["kind"], config):
+        raise ConnectorError(reason)
     if secret:
         await secrets.put(tenant_id, actor, secret_name(connector_id), secret)
     try:
@@ -323,8 +345,10 @@ async def check_connector(
 ) -> Health:  # fmt: skip
     """Sonde de santé (chapitre 11) : jeton expiré, orchestrateur injoignable…"""
     row, secret = await _load(db, secrets, tenant_id, connector_id)
-    error: str | None = None
-    if row["kind"] in ORCHESTRATOR_KINDS:
+    error = await refused_target(row["kind"], row["config"])
+    if error is not None:
+        pass  # cible refusée : aucune connexion
+    elif row["kind"] in ORCHESTRATOR_KINDS:
         build = orchestrators or default_orchestrator_factory(airflow)
         try:
             client = build(row["kind"], row["config"], secret)
@@ -361,6 +385,10 @@ async def poll_orchestrator(
     orchestrator = ORCHESTRATOR_KINDS.get(row["kind"])
     if orchestrator is None:
         raise ConnectorError(f"pas un orchestrateur : {row['kind']}")
+    if reason := await refused_target(row["kind"], row["config"]):
+        async with db.tenant(tenant_id) as conn:
+            await _set_health(conn, connector_id, reason)
+        raise OrchestratorError(reason)
     async with db.tenant(tenant_id) as conn:
         cur = await conn.execute(
             "select external_id, name from app.pipelines "
@@ -449,6 +477,8 @@ async def relaunch_after_fix(
     if fix["connector_id"] is None or fix["kind"] not in ORCHESTRATOR_KINDS:
         return RelaunchResult(outcome="no_connector")
     row, secret = await _load(db, secrets, tenant_id, fix["connector_id"])
+    if reason := await refused_target(row["kind"], row["config"]):
+        raise OrchestratorError(reason)
     client = (orchestrators or default_orchestrator_factory(airflow))(
         row["kind"], row["config"], secret
     )
@@ -509,6 +539,10 @@ async def fetch_sample(
     if source is None or not tables:
         return {}
     row, secret = await _load(db, secrets, tenant_id, source["id"])
+    if reason := await refused_target(row["kind"], row["config"]):
+        async with db.tenant(tenant_id) as conn:
+            await _set_health(conn, source["id"], reason)
+        return {}
     try:
         sample = await asyncio.to_thread(
             postgres.sample_tables, PostgresConfig.model_validate(row["config"]), secret, tables
@@ -539,6 +573,10 @@ async def fetch_files(
     if source is None:
         return {}
     row, secret = await _load(db, secrets, tenant_id, source["id"])
+    if reason := await refused_target(row["kind"], row["config"]):
+        async with db.tenant(tenant_id) as conn:
+            await _set_health(conn, source["id"], reason)
+        return {}
     config = S3FilesConfig.model_validate(row["config"])
     keys = file_references(text, config)
     if not keys:

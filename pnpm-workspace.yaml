@@ -14,3 +14,9 @@ ignoredBuiltDependencies:
 minimumReleaseAge: 10080
 trustPolicy: no-downgrade
 blockExoticSubdeps: true
+
+# Failles connues de sous-dépendances d'outils de développement, sans correctif amont :
+# adm-zip (extraction du binaire d'inngest-cli), minimatch (analyse ESLint du TypeScript).
+overrides:
+  "inngest-cli>adm-zip": "^0.6.1"
+  "@typescript-eslint/typescript-estree>minimatch": "^11.0.3"
