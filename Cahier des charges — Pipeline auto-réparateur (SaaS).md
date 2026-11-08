@@ -1,6 +1,6 @@
 # Cahier des charges — Pipeline auto-réparateur (SaaS)
 
-Oct 23, 2026 · @KiraDV
+Oct 23, 2026 · @KiraDV — version 1.1 du 8 novembre 2026, alignée sur le produit livré : le périmètre de la version 1 est figé à ce niveau (chapitre 15).
 
 ## 1. Contexte, vision et périmètre
 
@@ -23,10 +23,11 @@ Le produit est une plateforme SaaS multi-clients qui détecte la panne d'un pipe
 | --- | --- | --- |
 | Pannes | Schéma (colonne renommée, ajoutée, supprimée, type changé), format de date ou de nombre, valeurs nulles ou aberrantes, doublons, encodage, violation de contrainte | Pannes d'infrastructure (cluster, réseau, quotas cloud) |
 | Pipelines | Batch en Python, SQL et dbt, versionnés dans Git | Streaming temps réel (Kafka, Flink), prévu en phase ultérieure |
-| Orchestrateurs | Airflow, Prefect, Dagster, dbt Cloud / Core, webhook générique | Remplacement ou pilotage complet de l'orchestrateur |
-| Validation | Interface web, Pull Request GitHub / GitLab, Slack, Teams, e-mail | Application sans trace d'audit |
+| Orchestrateurs | Airflow, Prefect, Dagster, dbt Cloud, webhook générique | Remplacement ou pilotage complet de l'orchestrateur |
+| Hébergement Git | GitHub, par une application installée | GitLab et Bitbucket, retirés de la version 1 |
+| Validation | Interface web et lien d'e-mail, Pull Request GitHub ; notifications e-mail et Slack | Boutons de décision dans Slack et Teams ; application sans trace d'audit |
 
-**Hypothèse structurante.** Le correctif d'un pipeline est un changement de code ou de configuration. Le client connecte donc le dépôt Git du pipeline, et le produit livre ses correctifs sous forme de branche et de Pull Request, jamais par modification directe.
+**Hypothèse structurante.** Le correctif d'un pipeline est un changement de code ou de configuration. Le client connecte donc le dépôt GitHub du pipeline, et le produit livre ses correctifs sous forme de branche et de Pull Request, jamais par modification directe. Sans Pull Request possible (dépôt local, pas de connexion GitHub, correctif retenu par la politique du tenant), le correctif prouvé entre quand même dans la file de validation avec la cause affichée : approuver enregistre la décision, et le diff est appliqué à la main.
 
 ## 2. Acteurs, rôles et permissions
 
@@ -44,26 +45,25 @@ Les droits suivent le principe du moindre privilège. Chaque tenant gère ses pr
 
 **Règles transverses**
 
-- Un correctif ne peut pas être approuvé par la personne qui a déclenché le diagnostic quand la politique « quatre yeux » est activée.
-- L'approbation d'un correctif à fort rayon d'impact exige deux validateurs.
+- Un seul validateur suffit par défaut. Le tenant peut exiger deux validateurs distincts à partir d'un niveau de risque, et activer la politique « quatre yeux » : le correctif ne peut alors pas être approuvé par la personne qui a déclenché le diagnostic.
 - Toute action sensible (changement de clé LLM, de politique d'autonomie, export d'audit) demande une nouvelle authentification.
 
 ## 3. Exigences fonctionnelles
 
-Le produit est construit par un seul développeur assisté par l'IA. Les 37 exigences sont donc classées en trois vagues : **MVP** (ce qu'il faut pour le premier client payant), **Ensuite** (après les retours des clients pilotes) et **Plus tard** (seulement si des clients réels le demandent).
+Le produit est construit par un seul développeur assisté par l'IA. Les exigences étaient classées en trois vagues : **MVP** (ce qu'il faut pour le premier client payant), **Ensuite** (après les retours des clients pilotes) et **Plus tard** (seulement si des clients réels le demandent). Dans la version 1.1, toutes celles qui restent au périmètre sont livrées ; les exigences F-39 à F-44 ont été ajoutées en cours de route, et ce qui sort du périmètre est marqué « Reporté ».
 
 | ID | Module | Exigence | Vague |
 | --- | --- | --- | --- |
 | F-01 | Comptes | Inscription, création d'un tenant, invitation d'utilisateurs, rôles du chapitre 2, via un service d'identité managé | MVP |
 | F-02 | Comptes | SSO SAML / OIDC, authentification à deux facteurs, SCIM pour le provisionnement | Ensuite |
 | F-03 | Connecteurs | Connecteur Airflow : lecture des DAG runs, tâches et logs via l'API REST | MVP |
-| F-04 | Connecteurs | Connecteurs Prefect, Dagster et dbt (Cloud et Core) | Ensuite |
+| F-04 | Connecteurs | Connecteurs Prefect, Dagster et dbt Cloud ; dbt Core par le webhook ou l'orchestrateur qui l'exécute | Ensuite |
 | F-05 | Connecteurs | Webhook générique : le client pousse un événement d'échec avec logs et contexte | MVP |
-| F-06 | Connecteurs | Connexion Git (GitHub d'abord, puis GitLab et Bitbucket) par application installée, droits limités au dépôt choisi | MVP |
+| F-06 | Connecteurs | Connexion GitHub par application installée (créée en un clic par manifeste), droits limités au dépôt choisi ; dépôts connectés affichés, déconnexion depuis l'interface. GitLab et Bitbucket : retirés | MVP |
 | F-07 | Connecteurs | Sources de données en lecture seule : PostgreSQL et fichiers au MVP ; MySQL, Snowflake et BigQuery ensuite | MVP |
 | F-08 | Détection | Réception en temps réel de l'échec d'un run, avec dédoublonnage des alertes | MVP |
 | F-09 | Détection | Extraction automatique du message d'erreur, de la trace, de la tâche et du jeu de données concernés | MVP |
-| F-10 | Détection | Détection du schema drift avant la panne, par comparaison à un contrat de données | Plus tard |
+| F-10 | Détection | Détection du schema drift avant la panne, par comparaison à un contrat de données (sources PostgreSQL) | Plus tard, livré |
 | F-11 | Diagnostic | Classification de la panne dans une taxonomie (schéma, format, valeurs, doublons, encodage, contrainte, inconnue) | MVP |
 | F-12 | Diagnostic | Échantillonnage des données fautives avec masquage des champs sensibles avant tout envoi au LLM | MVP |
 | F-13 | Diagnostic | Cause probable expliquée en langage clair, avec score de confiance et éléments de preuve | MVP |
@@ -76,25 +76,31 @@ Le produit est construit par un seul développeur assisté par l'IA. Les 37 exig
 | F-20 | Sandbox | Rapport de preuve joint au correctif : entrées, sorties, métriques, durée | MVP |
 | F-21 | Validation | File de validation avec diff, preuve de test, score de confiance et rayon d'impact | MVP |
 | F-22 | Validation | Création automatique d'une branche et d'une Pull Request portant le correctif et son rapport | MVP |
-| F-23 | Validation | Approbation et rejet depuis l'interface et l'e-mail, avec commentaire obligatoire au rejet ; Slack et Teams ensuite | MVP |
-| F-24 | Validation | Double validation pour les correctifs à fort impact, politique « quatre yeux » | Ensuite |
+| F-23 | Validation | Approbation et rejet depuis l'interface et l'e-mail, avec commentaire obligatoire au rejet ; boutons de décision dans Slack et Teams reportés | MVP |
+| F-24 | Validation | Double validation à partir d'un niveau de risque, politique « quatre yeux » ; désactivées par défaut (un seul validateur) | Ensuite |
 | F-25 | Validation | Après approbation : fusion, relance du pipeline, vérification du succès, retour arrière automatique en cas d'échec | MVP |
-| F-26 | Autonomie | Niveau par pipeline : observation, suggestion et validation obligatoire au MVP ; validation allégée puis auto-application ensuite | MVP |
+| F-26 | Autonomie | Niveau par pipeline : observation et suggestion (validation obligatoire) ; validation allégée et auto-application reportées | MVP |
 | F-27 | Autonomie | Interrupteur d'arrêt d'urgence par tenant et par pipeline | MVP |
 | F-28 | Mémoire | Stockage de chaque incident résolu (logs nettoyés, diagnostic, correctif, résultat) dans une base vectorielle propre au tenant | MVP |
 | F-29 | Mémoire | Réutilisation d'un correctif validé pour une panne similaire, avec seuil de similarité réglable | Ensuite |
 | F-30 | Mémoire | Retour de l'humain (correctif jugé bon ou mauvais) réinjecté dans le classement | Ensuite |
-| F-31 | Lignée | Graphe de dépendances via OpenLineage pour l'analyse d'impact en aval | Plus tard |
-| F-32 | Notifications | Alertes par e-mail et Slack, par gravité et par pipeline ; autres canaux ensuite | MVP |
+| F-31 | Lignée | Graphe de dépendances via OpenLineage pour l'analyse d'impact en aval | Plus tard, livré |
+| F-32 | Notifications | Alertes par e-mail et Slack, par gravité et par pipeline ; canaux modifiables et mis en pause ; autres canaux reportés | MVP |
 | F-33 | Audit | Journal immuable : qui a validé quoi, quand, avec quelle preuve ; export CSV et JSON | MVP |
 | F-34 | Tableau de bord | Incidents ouverts, taux de réparation, temps moyen de correction, fausses corrections, coût LLM | MVP |
 | F-35 | API | API REST publique versionnée, clés d'API par compte de service, webhooks sortants | MVP |
 | F-36 | Évaluation | Banc d'injection de pannes que le client lance sur ses propres pipelines de test | Ensuite |
 | F-38 | Administration | Espace d'administration : configuration LLM, politiques, rétention, suppression et export des données | MVP |
+| F-39 | Agent | Moteur choisi par le tenant : graphe d'états (défaut : règles, catalogue et mémoire d'abord) ou LLM d'abord, avec repli sur les règles | Ajoutée, livrée |
+| F-40 | Incidents | Pause et relance de l'agent sur un incident ; suppression d'un incident, à l'unité ou par sélection, refusée tant qu'un correctif attend une décision | Ajoutée, livrée |
+| F-41 | Incidents | Panne de l'agent visible sur l'incident et dans la file de validation : étape, cause masquée, remède (dépôt introuvable, agent en pause, aucun correctif connu, correctif sans Pull Request) | Ajoutée, livrée |
+| F-42 | Intégrations | Modification sur place des connecteurs, profils LLM et canaux de notification ; création d'un pipeline depuis l'interface | Ajoutée, livrée |
+| F-43 | Démonstration | Démonstration locale en un clic (base source, pipeline dbt en panne, réparation suivie en direct) et son nettoyage | Ajoutée, livrée |
+| F-44 | Évaluation | Banc d'essai réel, dépôt `pipeline-etl` : Airflow, entrepôt PostgreSQL, dbt Jaffle Shop et six pannes simulées, de la panne à la Pull Request fusionnée | Ajoutée, livrée |
 
 ## 4. L'agent IA
 
-L'agent est un graphe d'états à sept étapes. Chaque étape se teste seule, a un budget de temps et de coût, et écrit son résultat dans la base. Le LLM n'intervient qu'aux étapes qui le demandent.
+L'agent est un graphe d'états à sept étapes. Chaque étape se teste seule, a un budget de temps et de coût, et écrit son résultat dans la base. Le LLM n'intervient qu'aux étapes qui le demandent. Le tenant choisit le moteur : **graphe d'états** (défaut, tableau ci-dessous) ou **LLM d'abord**, où le modèle qualifie et propose en premier, les règles, le catalogue et la mémoire servant de repli ; sans profil LLM actif, le graphe d'états s'applique. Les étapes, la sandbox, les budgets et la validation humaine sont les mêmes dans les deux cas.
 
 | # | Étape | Entrée | Sortie | LLM |
 | --- | --- | --- | --- | --- |
@@ -114,8 +120,8 @@ Si le test de l'étape 5 échoue, l'agent retourne à l'étape 4 avec l'erreur d
 | --- | --- | --- |
 | 0. Observation | Diagnostic seul, aucun correctif proposé | Premiers jours, pipelines critiques |
 | 1. Suggestion | Correctif proposé et testé, jamais appliqué sans validation | Défaut à l'inscription |
-| 2. Validation allégée | Un seul clic suffit pour les correctifs à faible risque | Pipelines internes courants |
-| 3. Auto-application | Application automatique des seules règles du catalogue à faible risque, avec retour arrière | Pipelines non critiques, activé explicitement |
+| 2. Validation allégée | Un seul clic suffit pour les correctifs à faible risque | Pipelines internes courants — reporté |
+| 3. Auto-application | Application automatique des seules règles du catalogue à faible risque, avec retour arrière | Pipelines non critiques, activé explicitement — reporté |
 
 Un correctif ne passe au niveau 3 que si trois conditions sont réunies : la règle vient du catalogue, son score de confiance dépasse le seuil du client, et son rayon d'impact reste sous la limite fixée.
 
@@ -127,7 +133,8 @@ Un correctif ne passe au niveau 3 que si trois conditions sont réunies : la rè
 - **Analyse statique avant exécution :** le correctif généré est refusé s'il appelle le réseau, le système de fichiers hors de son dossier, des sous-processus ou des secrets.
 - **Budgets :** trois tentatives au plus, plafond de jetons et durée maximale par incident, tous réglables par le client.
 - **Retour arrière :** chaque application garde la version précédente et se défait en un clic ou automatiquement si la relance échoue.
-- **Arrêt d'urgence :** un interrupteur suspend l'agent pour un pipeline ou pour tout le tenant.
+- **Arrêt d'urgence :** un interrupteur suspend l'agent pour un pipeline ou pour tout le tenant ; une pause est aussi possible sur un seul incident.
+- **Arrêts expliqués :** quand l'agent ne peut pas avancer (dépôt illisible, agent en pause, aucun correctif connu, panne hors de sa portée comme un accès Git refusé), la cause et le remède s'affichent sur l'incident : il ne reste jamais bloqué sans explication.
 
 ## 5. Configuration du LLM côté client
 
@@ -140,7 +147,8 @@ La plateforme n'embarque aucun modèle et ne détient aucune clé LLM : chaque t
 | API cloud directes | OpenAI, Anthropic, Google Gemini, Mistral, Cohere | Clé du client |
 | Cloud d'entreprise | Azure OpenAI, AWS Bedrock, Google Vertex AI | Région et identité choisies par le client |
 | Agrégateurs | OpenRouter et équivalents | Un seul compte, plusieurs modèles |
-| Endpoint compatible OpenAI | vLLM, Ollama, LM Studio, passerelle interne | URL libre, pour les modèles auto-hébergés |
+| Serveurs de modèles locaux | Ollama, LM Studio | Adresse locale par défaut, sans clé ; en développement ou sur une adresse publique en production |
+| Endpoint compatible OpenAI | vLLM, passerelle interne | URL libre, pour les modèles auto-hébergés |
 
 **Profils LLM.** Le client crée autant de profils qu'il veut. Chaque profil porte les paramètres suivants :
 
@@ -163,7 +171,7 @@ La plateforme n'embarque aucun modèle et ne détient aucune clé LLM : chaque t
 2. **Échantillon masqué :** quelques lignes dont les champs sensibles sont remplacés par des jetons. C'est le défaut.
 3. **Échantillon brut :** réservé aux modèles auto-hébergés ou aux contrats de confidentialité du client, avec confirmation explicite d'un administrateur.
 
-**Modèles privés.** Pour un modèle qui n'est pas exposé sur Internet, une passerelle légère installée dans le réseau du client est prévue après le lancement ; au départ, le modèle doit être joignable par une URL protégée par une clé. Elle ouvre une connexion sortante chiffrée vers la plateforme, qui n'a donc besoin d'aucun port ouvert côté client.
+**Modèles privés.** En version 1, le modèle doit être joignable par une URL protégée par une clé (en HTTPS et sur une adresse publique hors développement). La passerelle légère installée dans le réseau du client, qui ouvrirait une connexion sortante chiffrée vers la plateforme, est reportée.
 
 **Coûts et transparence**
 
@@ -184,23 +192,23 @@ Les deux flèches latérales sont les seules sorties de l'agent : vers les fourn
 
 | Couche | Choix retenu | Alternative | Raison |
 | --- | --- | --- | --- |
-| Interface web | Next.js (React, TypeScript), Tailwind, shadcn/ui | Remix | L'écosystème que les assistants de code maîtrisent le mieux |
+| Interface web | Next.js (React, TypeScript), Tailwind ; composants maison (shadcn/ui non retenu) | Remix | L'écosystème que les assistants de code maîtrisent le mieux |
 | API | FastAPI (Python 3.12), Pydantic, OpenAPI avec client TypeScript généré | Django REST | Même langage que l'agent ; le client généré évite tout décalage entre interface et API |
 | Base, authentification, stockage, vecteurs | Supabase : PostgreSQL avec Row-Level Security, pgvector, Storage, Auth | Neon + Clerk | Quatre services en un, isolation par tenant au niveau de la base |
-| SSO d'entreprise | Supabase Auth au départ ; WorkOS ou Clerk quand un client l'exige | Keycloak | Pas de serveur d'identité à exploiter |
+| SSO d'entreprise | Supabase Auth : SSO SAML et OIDC, double authentification TOTP ; SCIM 2.0 propre à la plateforme | WorkOS, Clerk, Keycloak | Pas de serveur d'identité à exploiter |
 | Workflows durables | Inngest | Trigger.dev, Temporal Cloud | Un incident peut attendre une validation des jours : reprises, délais et attentes sans serveur à gérer |
-| Agent | Graphe d'états en Python typé, avec une boucle bornée | LangGraph | Moins d'abstraction, plus simple à faire générer et corriger par l'IA ; l'état durable reste dans Inngest |
+| Agent | Graphe d'états en Python typé, avec une boucle bornée ; moteur « LLM d'abord » au choix du tenant | LangGraph | Moins d'abstraction, plus simple à faire générer et corriger par l'IA ; l'état durable reste dans Inngest |
 | Passerelle LLM | LiteLLM en bibliothèque dans les workers, versions épinglées | SDK de chaque fournisseur | Un seul code pour tous les fournisseurs du chapitre 5, repli et mesure des coûts, sans serveur de plus |
 | Traces LLM | Langfuse cloud | OpenLLMetry | Coût, latence et qualité des appels par tenant et par incident |
-| Sandbox d'exécution | Sandbox managée (E2B ou Modal), sans réseau, nouvelle instance par exécution | Conteneurs gVisor auto-gérés, plus tard | C'est la partie la plus risquée : l'isolation vient du fournisseur, pas d'un montage maison |
-| Données dans la sandbox | DuckDB, pandas, Pandera | Polars | Exécution locale sur échantillon, validation de schéma légère |
+| Sandbox d'exécution | E2B, sans réseau, nouvelle instance par exécution ; exécuteur local réservé au développement | Modal ; conteneurs gVisor auto-gérés, plus tard | C'est la partie la plus risquée : l'isolation vient du fournisseur, pas d'un montage maison |
+| Données dans la sandbox | DuckDB, modèles dbt rendus et traduits par sqlglot | pandas, Polars | Exécution sur échantillon ; les écarts entre DuckDB et PostgreSQL sont couverts par le banc d'essai réel (F-44) |
 | Connecteurs | Un module Python par système, exécuté par les workers | — | Ajout d'un système sans toucher au cœur |
-| Secrets (clés LLM des clients) | Chiffrement applicatif avec le KMS du cloud, une clé par tenant | Supabase Vault | Jamais de clé en clair en base |
+| Secrets (clés LLM des clients) | Chiffrement applicatif par enveloppe, une clé par tenant, clé maître AWS KMS en production | Supabase Vault | Jamais de clé en clair en base |
 | Erreurs et logs | Sentry, logs de l'hébergeur | Grafana Cloud | Deux outils à surveiller au lieu de cinq |
-| Notifications | E-mail transactionnel (Resend ou Postmark), puis Slack et Teams | — | Boutons Approuver et Rejeter dans le message, une fois les applications prêtes |
+| Notifications | E-mail transactionnel (Resend) et Slack ; Teams reporté | Postmark | Le message mène à l'écran de décision ; boutons de décision dans Slack et Teams reportés |
 | Hébergement | Vercel (interface), Fly.io, Railway ou Render (workers Python) | Kubernetes seulement si un client l'exige | Déploiement à chaque fusion, aucun serveur à administrer |
 | Intégration continue | GitHub Actions, Semgrep, Dependabot | GitLab CI | Tests, analyse statique et scan des dépendances automatiques |
-| Dépôt | Un seul dépôt, uv pour Python, pnpm pour le web | — | Un contexte unique pour l'assistant de code |
+| Dépôt | Un seul dépôt, uv pour Python, pnpm pour le web ; installation et commandes sous Windows sans make (`install.cmd`, `dev.cmd`, script PowerShell) | — | Un contexte unique pour l'assistant de code |
 
 **Modes de déploiement.** La version 1 est un SaaS mutualisé, hébergé chez des services managés dans une région de l'Union européenne. Un environnement dédié et un déploiement dans le réseau du client restent possibles plus tard, mais hors périmètre tant qu'aucun client ne l'exige.
 
@@ -364,7 +372,8 @@ La qualité du produit se mesure sur un banc d'injection de pannes exécuté à 
 | Niveau | Portée | Outils |
 | --- | --- | --- |
 | Unitaires | Règles du catalogue, analyse statique des correctifs, masquage des données | pytest, Vitest |
-| Intégration | Connecteurs contre de vrais Airflow, Prefect, Dagster et dbt lancés en conteneurs ; Git ; base ; Temporal | pytest, Testcontainers |
+| Intégration | Connecteurs contre des API simulées fidèles (Airflow, Prefect, Dagster, dbt Cloud, GitHub) ; base PostgreSQL réelle ; workflows Inngest | pytest |
+| Essai réel | Airflow, entrepôt PostgreSQL et dbt en conteneurs, dépôt GitHub réel : de la panne à la Pull Request fusionnée et vérifiée (F-44) | Docker Compose |
 | Contrat d'API | Compatibilité de l'API publique entre versions | Schémathesis, comparaison OpenAPI |
 | Bout en bout | Parcours complet : échec, diagnostic, validation, relance, retour arrière | Playwright |
 | Sécurité | Isolation entre tenants, injection de prompt, évasion de sandbox, contrôle des droits | Suite dédiée en intégration continue |
@@ -387,6 +396,8 @@ La qualité du produit se mesure sur un banc d'injection de pannes exécuté à 
 | Sorties invalides | Réponses du modèle hors du schéma imposé | 1 % ou moins |
 
 **Barrières de qualité.** Une version ne part pas en production si le taux de réparation baisse de plus de deux points, si les fausses corrections dépassent 2 %, ou si un test de sécurité échoue. Les résultats sont archivés par version pour suivre l'évolution.
+
+**Banc d'essai réel.** Le dépôt `pipeline-etl` complète le banc synthétique : six pannes réalistes (colonne renommée, valeurs nulles, doublons, format de date, séparateur de milliers, valeur hors limite) injectées dans un vrai projet dbt, chaque correctif proposé étant rejoué avec le vrai dbt sur PostgreSQL.
 
 **Recette.** Une bêta fermée avec trois à cinq clients pilotes précède l'ouverture commerciale. Les critères de passage (go / no-go) sont : métriques du banc atteintes, zéro écriture non validée constatée, test d'intrusion sans faille critique, restauration de sauvegarde réussie, et deux clients bêta qui valident le parcours sur leurs pipelines réels.
 
@@ -419,3 +430,46 @@ Les deux risques qui décident du succès sont la confiance des clients envers u
 | Changement d'API d'un orchestrateur ou d'un fournisseur | Moyenne | Moyen | Connecteurs isolés, tests contre plusieurs versions, surveillance des annonces de dépréciation |
 | Démarrage à froid de la mémoire d'incidents | Élevée | Faible | Catalogue de règles utile dès le premier jour, mémoire qui s'enrichit ensuite |
 | Abus des inscriptions | Moyenne | Faible | Limites de débit, vérification de l'e-mail, détection des inscriptions multiples |
+
+## 15. Version 1.1 : périmètre figé et écarts avec la version initiale
+
+La version 1 s'arrête au niveau livré le 8 novembre 2026. Les écarts ci-dessous sont des décisions prises en cours de réalisation ; le suivi détaillé est dans `AVANCEMENT.md`.
+
+**Retiré ou réduit**
+
+| Élément | Décision |
+| --- | --- |
+| GitLab et Bitbucket | Retirés : GitHub est le seul hébergeur Git |
+| Double validation | Toujours disponible, mais désactivée par défaut : un seul validateur suffit |
+| shadcn/ui | Non retenu : composants d'interface maison |
+| pandas et Pandera dans la sandbox | Non retenus : DuckDB seul, modèles dbt traduits par sqlglot |
+
+**Ajouté**
+
+| Élément | Exigence |
+| --- | --- |
+| Choix du moteur de l'agent (graphe d'états ou LLM d'abord) | F-39 |
+| Pause, relance et suppression des incidents, à l'unité ou par sélection | F-40 |
+| Pannes de l'agent et correctifs sans Pull Request expliqués sur l'incident | F-41 |
+| Modification des intégrations, création de pipeline depuis l'interface | F-42 |
+| Démonstration locale en un clic et nettoyage | F-43 |
+| Banc d'essai réel `pipeline-etl` (Airflow, PostgreSQL, dbt, pannes simulées) | F-44 |
+| Serveurs de modèles locaux (Ollama, LM Studio) | Chapitre 5 |
+| Installation et commandes sous Windows, sans make | Chapitre 6 |
+
+**Reporté** (hors de la version 1, repris seulement à la demande de clients réels)
+
+| Élément | Origine |
+| --- | --- |
+| Niveaux d'autonomie 2 (validation allégée) et 3 (auto-application) | F-26 |
+| Boutons de décision dans Slack, notifications et décisions dans Teams | F-23, F-32 |
+| Passerelle pour modèles privés dans le réseau du client | Chapitre 5 |
+| Sources MySQL, Snowflake et BigQuery | F-07 |
+
+**Reste à faire avant l'ouverture commerciale** (exploitation, pas de nouvelle fonction)
+
+- Essai avec une vraie clé E2B : la sandbox locale ne sert qu'en développement.
+- Essai de la clé maître AWS KMS sur un vrai compte.
+- Choix de l'hébergeur des workers (Fly.io, Railway ou Render), projets Supabase de préproduction et de production, déploiement.
+- Mesures encore vides des barrières du chapitre 12 : sorties LLM invalides et temps moyen de correction, banc exécuté par profil LLM.
+- Recette : test d'intrusion externe, restauration de sauvegarde, bêta fermée avec deux clients au moins.

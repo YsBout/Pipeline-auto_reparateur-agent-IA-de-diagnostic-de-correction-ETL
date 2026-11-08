@@ -66,8 +66,10 @@ WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/autorepair-install.XXXXXX")"
 trap 'rm -rf -- "${WORK_DIR:?}"' EXIT
 
 version_at_least() { # version_at_least <installée> <minimale>, sans dépendre de `sort -V`
-  local IFS=. i a b
-  local -a have=($1) need=($2)
+  local i a b
+  local -a have need
+  IFS=. read -r -a have <<<"$1"
+  IFS=. read -r -a need <<<"$2"
   for i in 0 1 2; do
     a="${have[i]:-0}" b="${need[i]:-0}"
     a="${a%%[!0-9]*}" b="${b%%[!0-9]*}"

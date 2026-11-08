@@ -3,9 +3,9 @@
 > Suivi de l'avancement par rapport au [cahier des charges](./Cahier%20des%20charges%20—%20Pipeline%20auto-réparateur%20(SaaS).md). Contexte résumé : [CONTEXTE.md](./CONTEXTE.md).
 > Mettre à jour ce fichier à chaque Pull Request fusionnée.
 
-**Dernière mise à jour :** 30/10/2026
-**Phase en cours :** Phase 3 — MVP complet (interface web) ; phase 2 en attente des essais réels (App GitHub, clé E2B)
-**État global :** base multi-tenant avec RLS, audit chaîné, API identité et tenants, coffre de secrets, comptes de service. Agent : les 7 étapes sont en place, de l'échec reçu à la Pull Request portant le correctif prouvé. Banc d'injection de pannes : 81,7 % de réparations, cible de 70 % atteinte. Reste pour la phase 2 : essais avec une vraie App GitHub et une vraie clé E2B.
+**Dernière mise à jour :** 08/11/2026
+**Phase en cours :** périmètre de la version 1 figé au niveau livré (cahier des charges, version 1.1, chapitre 15) ; reste l'exploitation : clé E2B, AWS KMS, hébergement, recette
+**État global :** toutes les exigences au périmètre sont livrées, sauf la sandbox E2B (F-18), essayée seulement en local. Essai réel GitHub validé sur le dépôt `pipeline-etl` (Airflow, PostgreSQL, dbt) : six Pull Requests ouvertes par l'App puis fusionnées depuis la file de validation. Banc d'injection de pannes : 81,7 % de réparations, 0 % de fausses corrections.
 
 Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · ❌ abandonné
 
@@ -15,9 +15,10 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 
 | Indicateur | Valeur |
 | --- | --- |
-| Exigences MVP terminées | 26 / 28 |
-| Exigences « Ensuite » terminées | 4 / 7 |
-| Exigences « Plus tard » terminées | 0 / 2 |
+| Exigences MVP terminées | 27 / 28 (F-18 : essai E2B réel à faire) |
+| Exigences « Ensuite » terminées | 7 / 7 |
+| Exigences « Plus tard » terminées | 2 / 2 |
+| Exigences ajoutées en cours de route (F-39 à F-44) | 6 / 6 |
 | Barrières de qualité franchies | 1 / 4 (isolation) ; banc atteint, essais réels à faire |
 | Clients pilotes | 0 / 3 à 5 |
 
@@ -41,7 +42,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | F-01 | Comptes | Inscription, tenant, invitations, rôles (identité managée) | ✅ | API `/v1` et interface : connexion, création du premier tenant, membres (rôle, retrait), invitation envoyée par e-mail (Resend) avec son lien, ou lien à transmettre si l'e-mail n'est pas configuré (jeton dans le fragment de l'URL, conservé le temps de la connexion). rôles personnalisés (jamais plus que les permissions de leur auteur, ni celles du seul propriétaire ; rôles intégrés immuables ; rôle attribué non supprimable) |
 | F-03 | Connecteurs | Airflow : DAG runs, tâches, logs via API REST | ✅ | API v1 (Airflow 2) et v2 (Airflow 3), basic ou bearer ; scrutation toutes les 2 min, idempotente ; sonde de santé ; relance après correctif |
 | F-05 | Connecteurs | Webhook générique d'échec | ✅ | `POST /v1/events/runs`, clé d'API `events:ingest`, idempotent par run |
-| F-06 | Connecteurs | Connexion Git (GitHub d'abord) par application installée | 🟨 | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline, lecture par archive ; création de l'App en un clic par manifeste (`make github-app`, `.env` rempli seul). GitLab et Bitbucket retirés à la demande (migration `20261026000100`). Reste : essai réel avec l'App GitHub |
+| F-06 | Connecteurs | Connexion GitHub par application installée | ✅ | App GitHub : installation vérifiée par OAuth, `state` signé, jeton limité au dépôt du pipeline (casse du nom tolérée), lecture par archive ; création de l'App en un clic par manifeste ; dépôts connectés affichés, déconnexion. GitLab et Bitbucket retirés. Essai réel validé sur `KIRaDV777/Pipeline-ETL` : Pull Requests ouvertes par l'App puis fusionnées depuis la file de validation |
 | F-07 | Connecteurs | Sources en lecture seule : PostgreSQL et fichiers | ✅ | PostgreSQL : lecture seule imposée, délai et lignes plafonnés, tables vérifiées ; l'agent lit les tables du modèle si aucun échantillon n'est reçu. Fichiers : octets bruts reçus par le webhook (`files`, 5 fichiers de 1 Mo au plus, supprimés à la clôture), ou lus dans un stockage compatible S3 rattaché au pipeline : fichiers cités par l'échec (URL `s3://` ou nom de fichier de données dans la trace et les logs), sous le préfixe configuré uniquement, GET seuls, premier mégaoctet lu en flux même si le serveur ignore `Range`, sonde de santé par listage. SFTP non traité (à confirmer selon les clients pilotes) |
 | F-08 | Détection | Réception temps réel des échecs + dédoublonnage | ✅ | Un incident ouvert par pipeline et signature normalisée ; compteur d'occurrences |
 | F-09 | Détection | Extraction erreur, trace, tâche, jeu de données | ✅ | Traces Python, PostgreSQL, dbt, préfixes Airflow ; logs bornés à 512 000 caractères |
@@ -132,7 +133,7 @@ Légende : ⬜ à faire · 🟨 en cours · ✅ terminé · ⏸️ reporté · �
 | ~~Sandbox~~ | E2B retenu | Décidé le 23/10/2026 |
 | Hébergement des workers | Fly.io / Railway / Render | Avant le premier déploiement en préproduction (KMS décidé : AWS KMS, le 24/10/2026) |
 | E-mail transactionnel | Resend / Postmark | Avant phase 3 |
-| Moteur de workflows dans les tests | Inngest (ch. 6) vs Temporal (cité ch. 12) — incohérence à corriger | Phase 1 |
+| ~~Moteur de workflows dans les tests~~ | Inngest partout : le chapitre 12 du cahier des charges est corrigé (version 1.1) | Décidé le 08/11/2026 |
 
 ### Choix d'implémentation (phase 1)
 
@@ -287,3 +288,4 @@ Reste, sans urgence :
 | 01/11/2026 | Panne hors de portée de l'agent (par exemple un `git clone` refusé, code 128) : l'encadré de l'incident dit « aucun correctif connu pour cette panne : à traiter par un humain » au lieu de laisser l'incident sembler bloqué au diagnostic. |
 | 01/11/2026 | Agent en pause (arrêt d'urgence du tenant, pause du pipeline ou de l'incident) ou pipeline au niveau « Observation » : la raison est notée sur l'incident, qui ne semble plus bloqué sans explication. |
 | 01/11/2026 | Suppression groupée depuis la liste des incidents (cases à cocher, `POST /incidents/delete`) : mêmes règles qu'à l'unité, les incidents refusés sont gardés et listés avec la raison. |
+| 08/11/2026 | Cahier des charges passé en version 1.1, aligné sur le produit livré : périmètre de la version 1 figé (chapitre 15) ; GitHub seul, un validateur par défaut, exigences ajoutées F-39 à F-44 (moteur de l'agent, gestion des incidents, pannes expliquées, intégrations modifiables, démonstration, banc d'essai réel), niveaux d'autonomie 2 et 3, décisions dans Slack et Teams, passerelle pour modèles privés et sources MySQL, Snowflake et BigQuery reportés. Essai réel GitHub validé (F-06). |
