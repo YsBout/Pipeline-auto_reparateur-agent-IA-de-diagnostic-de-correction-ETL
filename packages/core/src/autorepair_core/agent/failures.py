@@ -59,12 +59,15 @@ def blocking(result: Any) -> str | None:
 async def record(
     db: Database, tenant_id: UUID, incident_id: UUID, step: str, error: BaseException | str
 ) -> None:
+    """Une exception est passagère (l'agent retente l'étape) ; un motif d'arrêt (texte de
+    `blocking`) est définitif : il faut une action humaine, puis relancer l'agent."""
+    final = isinstance(error, str)
     message = error if isinstance(error, str) else describe(error)
     async with db.tenant(tenant_id) as conn:
         await conn.execute(
             "update app.incidents set agent_error = %s, agent_error_step = %s, "
-            "agent_error_at = now() where id = %s",
-            (message, step[:100], incident_id),
+            "agent_error_at = now(), agent_error_final = %s where id = %s",
+            (message, step[:100], final, incident_id),
         )
 
 
@@ -72,6 +75,7 @@ async def clear(db: Database, tenant_id: UUID, incident_id: UUID, step: str) -> 
     async with db.tenant(tenant_id) as conn:
         await conn.execute(
             "update app.incidents set agent_error = null, agent_error_step = null, "
-            "agent_error_at = null where id = %s and agent_error_step = %s",
+            "agent_error_at = null, agent_error_final = false "
+            "where id = %s and agent_error_step = %s",
             (incident_id, step[:100]),
         )

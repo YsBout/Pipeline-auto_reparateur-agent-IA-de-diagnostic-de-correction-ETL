@@ -204,6 +204,62 @@ async def test_dangerous_or_invented_llm_fixes_are_refused(
     await diagnosis.qualify_incident(db, created.tenant.id, incident_id, gateway=gateway)
     fixed = await repair.fix_step(db, created.tenant.id, incident_id, REPO, gateway=gateway)
     assert fixed.outcome == "no_catalogue_fix"
+    # Le motif du refus est donné : « aucun correctif connu » seul ne disait rien.
+    assert fixed.detail is not None and fixed.detail.startswith("LLM : ")
+    assert "contrôle statique" in fixed.detail or "absent du dépôt" in fixed.detail
+
+
+class FailingLLM(ScriptedLLM):
+    async def complete(
+        self,
+        profile: Profile,
+        api_key: str | None,
+        messages: list[dict[str, str]],
+        schema: dict[str, Any],
+    ) -> Completion:
+        raise ConnectionError("Connection refused")
+
+
+@pytest.mark.parametrize(
+    ("client", "reason"),
+    [
+        (FailingLLM(), "appel en échec, ConnectionError : Connection refused"),
+        (ScriptedLLM("je ne sais pas"), "hors du format JSON attendu"),
+        (
+            ScriptedLLM({"summary": "x", "confidence": 0.9, "files": [], "notes": []}),
+            "sans proposer",
+        ),
+    ],
+)
+async def test_why_the_model_gave_no_fix_is_explained(
+    db: Database, client: ScriptedLLM, reason: str
+) -> None:
+    created, gateway = await llm_tenant(db, client)
+    incident_id = await incident(db, created, OUTLIER_LOGS, SAMPLES)
+    await diagnosis.qualify_incident(db, created.tenant.id, incident_id, gateway=gateway)
+
+    fixed = await repair.fix_step(db, created.tenant.id, incident_id, REPO, gateway=gateway)
+
+    assert fixed.outcome == "no_catalogue_fix"
+    assert fixed.detail is not None and reason in fixed.detail
+    if "sans proposer" not in reason:
+        assert "« m »" in fixed.detail  # le profil en cause est nommé
+
+
+async def test_a_model_never_called_says_so(db: Database) -> None:
+    """Sans profil affecté à la génération de correctifs, LM Studio ne reçoit rien : la note
+    le dit, au lieu de laisser chercher dans les journaux du serveur de modèles."""
+    client = ScriptedLLM()
+    created, gateway = await llm_tenant(db, client)
+    actor = Actor(type="user", id=created.owner.id)
+    await profiles.assign(db, created.tenant.id, actor, "fix_generation", [])
+    incident_id = await incident(db, created, OUTLIER_LOGS, SAMPLES)
+    await diagnosis.qualify_incident(db, created.tenant.id, incident_id, gateway=gateway)
+
+    fixed = await repair.fix_step(db, created.tenant.id, incident_id, REPO, gateway=gateway)
+
+    assert fixed.outcome == "no_catalogue_fix" and client.prompts == []
+    assert fixed.detail is not None and "aucun profil LLM actif affecté" in fixed.detail
 
 
 RENAME_LOGS = "\n".join(

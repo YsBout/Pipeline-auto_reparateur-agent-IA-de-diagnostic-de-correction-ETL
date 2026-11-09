@@ -7870,6 +7870,11 @@
             ],
             "title": "Agent Error At"
           },
+          "agent_error_final": {
+            "type": "boolean",
+            "title": "Agent Error Final",
+            "default": false
+          },
           "agent_paused_at": {
             "anyOf": [
               {

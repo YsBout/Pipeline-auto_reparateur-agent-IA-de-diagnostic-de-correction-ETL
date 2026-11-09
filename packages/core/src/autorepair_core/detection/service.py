@@ -146,7 +146,8 @@ async def list_incidents(
         cur = await conn.execute(
             "select id, pipeline_id, status, error_type, error_message, traceback, task_id, "
             "dataset, category, occurrences, created_at, updated_at, escalated_at, "
-            "escalation_reason, agent_error, agent_error_step, agent_error_at, agent_paused_at "
+            "escalation_reason, agent_error, agent_error_step, agent_error_at, agent_error_final, "
+            "agent_paused_at "
             "from app.incidents order by created_at desc limit %s",
             (limit,),
         )
@@ -157,7 +158,7 @@ async def get_incident(conn: Connection, incident_id: UUID) -> Incident | None:
     cur = await conn.execute(
         "select id, pipeline_id, status, error_type, error_message, traceback, task_id, dataset, "
         "category, occurrences, created_at, updated_at, escalated_at, escalation_reason, "
-        "agent_error, agent_error_step, agent_error_at, agent_paused_at "
+        "agent_error, agent_error_step, agent_error_at, agent_error_final, agent_paused_at "
         "from app.incidents where id = %s",
         (incident_id,),
     )
@@ -212,7 +213,8 @@ async def control_agent(
         else:
             await conn.execute(
                 "update app.incidents set agent_paused_at = null, agent_error = null, "
-                "agent_error_step = null, agent_error_at = null, updated_at = now() "
+                "agent_error_step = null, agent_error_at = null, agent_error_final = false, "
+                "updated_at = now() "
                 "where id = %s",
                 (incident_id,),
             )

@@ -197,6 +197,9 @@ async def fix_step(
         confidence=row["confidence"],
     )
 
+    # Pourquoi le modèle n'a rien donné : affiché sur l'incident avec la panne de l'agent.
+    llm_trace: list[str] = []
+
     async def ask_llm(llm: Gateway) -> FixProposal | None:
         return await llm_fix(
             llm,
@@ -209,6 +212,7 @@ async def fix_step(
             tables=tables,
             feedback=feedback,
             sensitive_columns=policy.sensitive_columns,
+            trace=llm_trace,
         )
 
     proposal: FixProposal | None = None
@@ -230,19 +234,32 @@ async def fix_step(
             proposal = await _weigh_by_track_record(conn, proposal, proposal.rule_id)
     if proposal is None and attempt > 1:
         if gateway is None:
-            return FixResult(outcome="no_llm")
+            return FixResult(outcome="no_llm", detail=NO_GATEWAY)
         if llm_first:
-            return FixResult(outcome="no_llm_fix")
+            return FixResult(outcome="no_llm_fix", detail=_llm_detail(llm_trace))
     if proposal is None and gateway is not None and not llm_first:
         proposal = await ask_llm(gateway)
         if proposal is None and attempt > 1:
-            return FixResult(outcome="no_llm_fix")
+            return FixResult(outcome="no_llm_fix", detail=_llm_detail(llm_trace))
 
     try:
-        return await _record(db, tenant_id, incident_id, row, proposal, workspace, attempt)
+        result = await _record(db, tenant_id, incident_id, row, proposal, workspace, attempt)
     except errors.UniqueViolation:
         # Une exécution concurrente du même incident a déjà enregistré son correctif.
         return FixResult(outcome="already_handled")
+    if result.outcome == "no_catalogue_fix":
+        result.detail = NO_GATEWAY if gateway is None else _llm_detail(llm_trace)
+    return result
+
+
+# Sans coffre de secrets, le worker ne peut lire aucune clé ni aucun profil LLM.
+NO_GATEWAY = (
+    "LLM non appelé : le worker tourne sans coffre de secrets (SECRETS_MASTER_KEY ou KMS absent)"
+)
+
+
+def _llm_detail(trace: list[str]) -> str | None:
+    return f"LLM : {' ; '.join(trace)}" if trace else None
 
 
 async def _feedback(conn: Connection, fix_id: UUID, summary: str) -> list[str]:

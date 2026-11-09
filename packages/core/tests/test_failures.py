@@ -19,6 +19,7 @@ async def test_a_step_failure_is_shown_masked_then_cleared(db: Database) -> None
     assert listed.agent_error_step == "tester-1" and listed.agent_error_at is not None
     assert listed.agent_error is not None and listed.agent_error.startswith("RuntimeError")
     assert "S3cr3t" not in listed.agent_error
+    assert not listed.agent_error_final  # exception : l'agent retente l'étape
 
     # Une autre étape qui réussit ne cache pas la panne ; la même étape, si.
     await failures.clear(db, tid, incident_id, "corriger-1")
@@ -28,6 +29,20 @@ async def test_a_step_failure_is_shown_masked_then_cleared(db: Database) -> None
     async with db.tenant(tid) as conn:
         found = await detection.get_incident(conn, incident_id)
     assert found is not None and found.agent_error is None and found.agent_error_step is None
+
+
+async def test_a_stop_is_marked_final(db: Database) -> None:
+    """Un motif d'arrêt n'est pas retenté : l'interface demande une action puis une relance."""
+    created = await make_tenant(db)
+    incident_id = await diagnosed_incident(db, created)
+    stop = failures.blocking({"outcome": "no_catalogue_fix", "detail": "LLM : profil hors ligne"})
+    assert stop is not None and stop.endswith(": LLM : profil hors ligne")
+    await failures.record(db, created.tenant.id, incident_id, "corriger-1", stop)
+    [listed] = await detection.list_incidents(db, created.tenant.id, created.owner.id)
+    assert listed.agent_error == stop and listed.agent_error_final
+    await failures.clear(db, created.tenant.id, incident_id, "corriger-1")
+    [listed] = await detection.list_incidents(db, created.tenant.id, created.owner.id)
+    assert listed.agent_error is None and not listed.agent_error_final
 
 
 def test_stops_without_exception_are_failures_too() -> None:

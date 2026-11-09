@@ -232,9 +232,19 @@ async def llm_fix(
     tables: dict[str, SampleTable],
     feedback: list[str] | None = None,
     sensitive_columns: Sequence[str] = (),
+    trace: list[str] | None = None,
 ) -> FixProposal | None:
+    """Correctif proposé par le modèle, ou None ; `trace` reçoit le motif d'un None."""
+    notes = trace if trace is not None else []
     files = relevant_files(problem, workspace)
     if not files:
+        cited = ", ".join(
+            f"{k} = {v}" for k, v in problem.evidence.items() if k in {"column", "table", "dataset"}
+        )
+        notes.append(
+            "aucun fichier du dépôt ne correspond au modèle ou aux noms cités par la panne"
+            f"{f' ({cited})' if cited else ''} : le modèle n'a pas été appelé"
+        )
         return None
 
     def build(level: PrivacyLevel) -> dict[str, Any]:
@@ -254,9 +264,12 @@ async def llm_fix(
 
     result = await gateway.structured(
         tenant_id, "fix_generation", instructions=FIX_INSTRUCTIONS, payload=build, schema=LLMFix,
-        incident_id=incident_id,
+        incident_id=incident_id, trace=notes,
     )  # fmt: skip
-    if result is None or not result.value.files:
+    if result is None:
+        return None
+    if not result.value.files:
+        notes.append("le modèle a répondu sans proposer de modification de fichier")
         return None
 
     directories = {str(PurePosixPath(p).parent) for p in workspace.paths(".sql")}
@@ -267,12 +280,17 @@ async def llm_fix(
         elif file.path.endswith(".sql") and str(PurePosixPath(file.path).parent) in directories:
             before = None
         else:
+            notes.append(f"le modèle a proposé un fichier absent du dépôt ({file.path}) : rejeté")
             return None  # chemin inventé : réponse rejetée
         if before != file.content:
             changes.append(FileChange(file.path, before, file.content))
+    if not changes:
+        notes.append("le modèle a renvoyé les fichiers sans aucune modification")
+        return None
     try:
         check_changes(changes)
-    except StaticCheckError:
+    except StaticCheckError as exc:
+        notes.append(f"correctif du modèle refusé par le contrôle statique : {exc}")
         return None
     return FixProposal(
         rule_id=None,

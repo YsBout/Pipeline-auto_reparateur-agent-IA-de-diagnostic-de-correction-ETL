@@ -189,6 +189,16 @@ def embedding_model(profile: Profile) -> str:
 MAX_EMBEDDING_INPUTS = 100
 
 
+_NO_PROFILE = (
+    "aucun profil LLM actif affecté à la tâche « {task} » : le modèle n'a pas été appelé "
+    "(Intégrations > Modèles LLM : vérifier le profil, puis l'affecter à cette tâche)"
+)
+_REFUSALS = {
+    "rate_limited": "limite de requêtes par minute atteinte, profil non appelé",
+    "budget_exceeded": "budget mensuel épuisé, profil non appelé",
+}
+
+
 class Gateway:
     def __init__(
         self,
@@ -212,17 +222,25 @@ class Gateway:
         payload: Callable[[PrivacyLevel], dict[str, Any]],
         schema: type[T],
         incident_id: UUID | None = None,
+        trace: list[str] | None = None,
     ) -> LLMResult[T] | None:
-        """Réponse validée du premier profil de la chaîne qui aboutit, ou None."""
+        """Réponse validée du premier profil de la chaîne qui aboutit, ou None. `trace` reçoit,
+        en clair, pourquoi chaque profil n'a rien donné : sans cela, une panne de l'agent ne
+        disait pas si le modèle avait seulement été appelé."""
+        notes = trace if trace is not None else []
         async with self._db.tenant(tenant_id) as conn:
             if incident_id is not None and (await incident_budget(conn, incident_id)).exhausted:
+                notes.append("budget de l'incident épuisé, aucun appel au modèle")
                 return None  # budget de l'incident épuisé : plus aucun appel (chapitre 4)
             chain = await chain_for(conn, task)
+        if not chain:
+            notes.append(_NO_PROFILE.format(task=task))
         for profile in chain:
             async with self._db.tenant(tenant_id) as conn:
                 refusal = await self._refusal(conn, profile)
                 if refusal is not None:
                     await self._log(conn, profile, task, incident_id, status=refusal)
+                    notes.append(f"profil « {profile.name} » : {_REFUSALS.get(refusal, refusal)}")
                     continue
             try:
                 api_key = (
@@ -247,12 +265,21 @@ class Gateway:
                         conn, profile, task, incident_id, status="error",
                         latency=started, error=type(exc).__name__, messages=messages,
                     )  # fmt: skip
+                detail = " ".join(str(exc).split())[:300]
+                notes.append(
+                    f"profil « {profile.name} » ({profile.base_url or profile.provider}) : "
+                    f"appel en échec, {type(exc).__name__}{f' : {detail}' if detail else ''}"
+                )
                 continue
             try:
                 value = schema.model_validate_json(completion.text)
                 status = "ok"
             except ValidationError:
                 value, status = None, "invalid_output"
+                notes.append(
+                    f"profil « {profile.name} » : réponse hors du format JSON attendu "
+                    "(modèle trop petit, ou sortie structurée non prise en charge)"
+                )
             async with self._db.tenant(tenant_id) as conn:
                 call_id = await self._log(
                     conn, profile, task, incident_id, status=status, latency=started,

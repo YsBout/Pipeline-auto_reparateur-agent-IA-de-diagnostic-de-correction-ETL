@@ -2445,6 +2445,11 @@ export interface components {
             agent_error_step?: string | null;
             /** Agent Error At */
             agent_error_at?: string | null;
+            /**
+             * Agent Error Final
+             * @default false
+             */
+            agent_error_final: boolean;
             /** Agent Paused At */
             agent_paused_at?: string | null;
         };

@@ -124,5 +124,7 @@ class Incident(BaseModel):
     agent_error: str | None = None
     agent_error_step: str | None = None
     agent_error_at: datetime | None = None
+    # Arrêt définitif (action humaine puis relance) plutôt que panne passagère retentée.
+    agent_error_final: bool = False
     # Agent mis en pause sur cet incident depuis sa page ; None : l'agent travaille.
     agent_paused_at: datetime | None = None
