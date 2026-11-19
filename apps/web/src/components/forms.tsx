@@ -10,6 +10,10 @@ export const primary =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-strong disabled:pointer-events-none disabled:opacity-50 dark:text-zinc-950";
 export const danger =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-700 disabled:pointer-events-none disabled:opacity-50";
+// Action destructrice discrète d'une ligne de liste : du texte, pas un bouton du même poids
+// que « Vérifier » ou « Modifier ».
+export const quietDanger =
+  "rounded-md px-2 py-1 text-sm font-medium text-red-700 transition-colors hover:bg-red-500/10 disabled:opacity-50 dark:text-red-400";
 export const dangerOutline =
   "inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-surface px-3 py-1.5 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-50 disabled:pointer-events-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950";
 export const approve =

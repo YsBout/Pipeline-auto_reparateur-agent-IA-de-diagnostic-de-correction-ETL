@@ -26,9 +26,7 @@ function Integrations({ tenantId }: { tenantId: string }) {
         label: t.tabGit,
         icon: GitBranchIcon,
         content: (
-          <div className="grid gap-6 xl:grid-cols-2">
-            <GitHub tenantId={tenantId} />
-          </div>
+          <GitHub tenantId={tenantId} />
         ),
       },
       {

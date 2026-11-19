@@ -3,11 +3,12 @@
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, DataTable, ensureOk, Field, input, primary, td, tr, useAction } from "@/components/forms";
+import { button, Card, DataTable, ensureOk, Field, input, primary, quietDanger, td, tr, useAction } from "@/components/forms";
 import { ActionError, ErrorBox } from "@/components/shell";
 import { CardSkeleton } from "@/components/ui";
+import { StateDot } from "@/components/wiring";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
-import { formatDate } from "@/lib/i18n";
+import { formatDate, type Messages } from "@/lib/i18n";
 
 type Severity = Schemas["ChannelCreate"]["min_severity"];
 
@@ -31,12 +32,14 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
   const [enabled, setEnabled] = useState(true);
   // Canal en cours de modification : le formulaire ci-dessous le reprend.
   const [editing, setEditing] = useState<Schemas["Channel"] | null>(null);
+  const [adding, setAdding] = useState(false);
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
   const [channels, pipelines] = data;
   const reset = () => {
     setEditing(null);
+    setAdding(false);
     setName("");
     setTarget("");
     setSeverity("warning");
@@ -57,59 +60,71 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
   const severityLabel = { info: t.severityInfo, warning: t.severityWarning, critical: t.severityCritical };
 
   return (
-    <Card title={t.notifications}>
+    <Card
+      title={t.alertsTitle}
+      description={t.alertsHelp}
+      actions={
+        !adding && !editing && channels.length > 0 ? (
+          <button type="button" className={button} onClick={() => setAdding(true)}>
+            {t.addChannel}
+          </button>
+        ) : undefined
+      }
+    >
       {channels.length > 0 && (
-        <DataTable>
-          <tbody>
-            {channels.map((channel) => (
-              <tr key={channel.id} className={tr}>
-                <td className={td}>
-                  {channel.name}{" "}
-                  <span className="ml-2 text-xs text-muted">{channel.kind}</span>
-                  {!channel.enabled && <span className="ml-2 text-xs text-red-700 dark:text-red-300">{t.paused}</span>}
-                </td>
-                <td className={`${td} text-xs`}>{channel.recipients.join(", ")}</td>
-                <td className={td}>
-                  {t.minSeverity} : {severityLabel[channel.min_severity]}
-                </td>
-                <td className={`${td} text-xs text-muted`}>
-                  {channel.pipeline_ids.length === 0
-                    ? t.allPipelines
-                    : channel.pipeline_ids.map((id) => names.get(id) ?? id).join(", ")}
-                </td>
-                <td className={`${td} space-x-2 whitespace-nowrap text-right`}>
-                  <button
-                    type="button"
-                    className={button}
-                    disabled={action.busy}
-                    aria-pressed={editing?.id === channel.id}
-                    onClick={() => (editing?.id === channel.id ? reset() : edit(channel))}
-                  >
-                    {t.edit}
-                  </button>
-                  <button
-                    type="button"
-                    className={button}
-                    disabled={action.busy}
-                    onClick={() =>
-                      action.run(async () => {
-                        ensureOk(
-                          await api.DELETE("/v1/tenants/{tenant_id}/notification-channels/{channel_id}", {
-                            params: { path: { tenant_id: tenantId, channel_id: channel.id } },
-                          }),
-                        );
-                        reload();
-                      })
-                    }
-                  >
-                    {t.remove}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
+        <ul className="divide-y rounded-lg border">
+          {channels.map((channel) => (
+            <li key={channel.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+              <div className="min-w-48 flex-1 space-y-1">
+                <p className="flex items-center gap-2">
+                  <StateDot state={channel.enabled ? "ok" : "paused"} />
+                  <span className="font-medium">{channel.name}</span>
+                  <span className="text-xs text-muted">{channel.kind === "email" ? t.email : "Slack"}</span>
+                  {!channel.enabled && <span className="text-xs text-muted">{t.paused}</span>}
+                </p>
+                {channel.recipients.length > 0 && (
+                  <p className="truncate pl-4 font-mono text-xs text-muted">{channel.recipients.join(", ")}</p>
+                )}
+              </div>
+              <p className="w-72 text-xs text-muted">
+                {t.severityRule.replace("{severity}", severityLabel[channel.min_severity])} ·{" "}
+                {channel.pipeline_ids.length === 0
+                  ? t.allPipelines
+                  : channel.pipeline_ids.map((id) => names.get(id) ?? id).join(", ")}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className={button}
+                  disabled={action.busy}
+                  aria-pressed={editing?.id === channel.id}
+                  onClick={() => (editing?.id === channel.id ? reset() : edit(channel))}
+                >
+                  {t.edit}
+                </button>
+                <button
+                  type="button"
+                  className={quietDanger}
+                  disabled={action.busy}
+                  onClick={() =>
+                    action.run(async () => {
+                      ensureOk(
+                        await api.DELETE("/v1/tenants/{tenant_id}/notification-channels/{channel_id}", {
+                          params: { path: { tenant_id: tenantId, channel_id: channel.id } },
+                        }),
+                      );
+                      reload();
+                    })
+                  }
+                >
+                  {t.remove}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
+      {(adding || editing || channels.length === 0) && (
       <form
         className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
         onSubmit={(event) => {
@@ -143,7 +158,7 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
           });
         }}
       >
-        <h3 className="text-sm font-semibold">
+        <h3 className="text-sm font-medium">
           {editing ? t.editChannel.replace("{name}", editing.name) : t.newChannel}
         </h3>
         <div className="grid gap-3 md:grid-cols-4">
@@ -212,13 +227,14 @@ export function NotificationChannels({ tenantId }: { tenantId: string }) {
           <button type="submit" className={primary} disabled={action.busy}>
             {editing ? t.save : t.create}
           </button>
-          {editing && (
+          {(editing || channels.length > 0) && (
             <button type="button" className={button} onClick={reset}>
               {t.cancel}
             </button>
           )}
         </div>
       </form>
+      )}
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
   );
@@ -241,28 +257,45 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
   const [events, setEvents] = useState<string[]>([]);
   const [secret, setSecret] = useState<string | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
   const [endpoints, available] = data;
 
   return (
-    <Card title={t.webhooks}>
-      <p className="text-sm text-muted">{t.webhooksHelp}</p>
+    <Card
+      title={t.systemsTitle}
+      description={t.webhooksHelp}
+      actions={
+        !adding && endpoints.length > 0 ? (
+          <button type="button" className={button} onClick={() => setAdding(true)}>
+            {t.addWebhook}
+          </button>
+        ) : undefined
+      }
+    >
+      {endpoints.length > 0 && (
+      <ul className="divide-y rounded-lg border">
       {endpoints.map((endpoint) => {
         const endpointPath = { tenant_id: tenantId, endpoint_id: endpoint.id };
         return (
-          <div key={endpoint.id} className="space-y-2 border-t pt-3 text-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{endpoint.name}</span>
-              <span className="font-mono text-xs text-muted">{endpoint.url}</span>
-              <span className={endpoint.enabled ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"}>
-                {endpoint.enabled ? t.active : t.paused}
-              </span>
-              {endpoint.disabled_reason && <span className="text-xs text-red-700 dark:text-red-300">{endpoint.disabled_reason}</span>}
-              <div className="ml-auto space-x-2">
-                <button type="button" className={button} onClick={() => setOpened(opened === endpoint.id ? null : endpoint.id)}>
-                  {t.deliveries}
+          <li key={endpoint.id} className="space-y-2 px-4 py-3 text-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="flex min-w-48 flex-1 items-center gap-2">
+                <StateDot state={endpoint.enabled ? "ok" : "error"} />
+                <span className="font-medium">{endpoint.name}</span>
+                <span className="truncate font-mono text-xs text-muted">{endpoint.url}</span>
+              </p>
+              <DeliveryStrip tenantId={tenantId} endpointId={endpoint.id} />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className={button}
+                  aria-pressed={opened === endpoint.id}
+                  onClick={() => setOpened(opened === endpoint.id ? null : endpoint.id)}
+                >
+                  {t.details}
                 </button>
                 <button
                   type="button"
@@ -284,7 +317,7 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
                 </button>
                 <button
                   type="button"
-                  className={button}
+                  className={quietDanger}
                   disabled={action.busy}
                   onClick={() =>
                     action.run(async () => {
@@ -301,13 +334,19 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
                 </button>
               </div>
             </div>
-            <div className="text-xs text-muted">
-              {endpoint.events.length === 0 ? t.allEvents : endpoint.events.join(", ")}
-            </div>
+            {endpoint.disabled_reason && (
+              <p className="pl-4 text-xs text-red-700 dark:text-red-400">{endpoint.disabled_reason}</p>
+            )}
+            <p className="pl-4 text-xs text-muted">
+              {endpoint.events.length === 0 ? t.allEvents : endpoint.events.map((e) => eventLabel(t, e)).join(" · ")}
+            </p>
             {opened === endpoint.id && <Deliveries tenantId={tenantId} endpointId={endpoint.id} />}
-          </div>
+          </li>
         );
       })}
+      </ul>
+      )}
+      {(adding || endpoints.length === 0) && (
       <form
         className="space-y-3 rounded-lg border border-dashed bg-surface-muted/30 p-4"
         onSubmit={(event) => {
@@ -320,6 +359,7 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
               }),
             );
             setSecret(created.signing_secret);
+            setAdding(false);
             setName("");
             setUrl("");
             setEvents([]);
@@ -327,7 +367,7 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
           });
         }}
       >
-        <h3 className="text-sm font-semibold">{t.newWebhook}</h3>
+        <h3 className="text-sm font-medium">{t.newWebhook}</h3>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label={t.tenantName}>
             <input className={`${input} w-full`} required value={name} onChange={(e) => setName(e.target.value)} />
@@ -343,25 +383,41 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
             />
           </Field>
         </div>
-        <fieldset className="flex flex-wrap gap-3 text-sm">
+        <fieldset className="space-y-3 text-sm">
           <legend className="mb-1 text-muted">{t.followedEvents}</legend>
-          {available.map((name) => (
-            <label key={name} className="flex items-center gap-1 font-mono text-xs">
-              <input
-                type="checkbox"
-                checked={events.includes(name)}
-                onChange={(e) =>
-                  setEvents(e.target.checked ? [...events, name] : events.filter((v) => v !== name))
-                }
-              />
-              {name}
-            </label>
+          {eventFamilies(available).map(([family, names]) => (
+            <div key={family} className="space-y-1">
+              <p className="text-xs font-medium">{t[family]}</p>
+              <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
+                {names.map((name) => (
+                  <label key={name} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={events.includes(name)}
+                      onChange={(e) =>
+                        setEvents(e.target.checked ? [...events, name] : events.filter((v) => v !== name))
+                      }
+                    />
+                    <span>{eventLabel(t, name)}</span>
+                    <span className="font-mono text-xs text-muted">{name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
           ))}
         </fieldset>
-        <button type="submit" className={primary} disabled={action.busy}>
-          {t.create}
-        </button>
+        <div className="flex gap-2">
+          <button type="submit" className={primary} disabled={action.busy}>
+            {t.create}
+          </button>
+          {endpoints.length > 0 && (
+            <button type="button" className={button} onClick={() => setAdding(false)}>
+              {t.cancel}
+            </button>
+          )}
+        </div>
       </form>
+      )}
       {secret && (
         <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
           <p>{t.signingSecretOnce}</p>
@@ -402,5 +458,69 @@ function Deliveries({ tenantId, endpointId }: { tenantId: string; endpointId: st
         ))}
       </tbody>
     </DataTable>
+  );
+}
+
+// Événements des webhooks en clair, rangés par famille ; le nom technique reste à côté.
+const EVENT_LABELS: Record<string, keyof Messages> = {
+  "incident.opened": "tlOpened",
+  "incident.resolved": "tlResolved",
+  "agent.escalated": "tlEscalated",
+  "fix.submitted": "tlSubmitted",
+  "fix.approved": "tlApproved",
+  "fix.rejected": "tlRejected",
+  "fix.verification_failed": "tlVerificationFailed",
+  "fix.rollback_proposed": "tlRollbackProposed",
+  "fix.held_by_policy": "tlHeld",
+  "fix.approval_recorded": "tlApprovalRecorded",
+  "fix.approval_policy_bypassed": "evPolicyBypassed",
+  "connector.unhealthy": "evConnectorDown",
+  "connector.recovered": "evConnectorUp",
+};
+
+function eventLabel(t: Messages, name: string): string {
+  const key = EVENT_LABELS[name];
+  return key ? t[key] : name;
+}
+
+function eventFamilies(names: string[]): [keyof Messages, string[]][] {
+  const family = (name: string): keyof Messages =>
+    name.startsWith("incident.") || name.startsWith("agent.")
+      ? "evFamilyIncidents"
+      : name.startsWith("fix.")
+        ? "evFamilyFixes"
+        : name.startsWith("connector.")
+          ? "evFamilyConnectors"
+          : "evFamilyOther";
+  const order: (keyof Messages)[] = ["evFamilyIncidents", "evFamilyFixes", "evFamilyConnectors", "evFamilyOther"];
+  return order
+    .map((key): [keyof Messages, string[]] => [key, names.filter((n) => family(n) === key)])
+    .filter(([, list]) => list.length > 0);
+}
+
+// Les dernières livraisons d'un webhook, un point chacune (la plus récente à droite).
+function DeliveryStrip({ tenantId, endpointId }: { tenantId: string; endpointId: string }) {
+  const { t, locale } = useApp();
+  const { data } = useResource(
+    () =>
+      api
+        .GET("/v1/tenants/{tenant_id}/webhooks/{endpoint_id}/deliveries", {
+          params: { path: { tenant_id: tenantId, endpoint_id: endpointId } },
+        })
+        .then(unwrap),
+    [tenantId, endpointId],
+  );
+  if (!data || data.length === 0) return <span className="text-xs text-muted">{t.noDeliveries}</span>;
+  const recent = [...data].slice(0, 20).reverse();
+  return (
+    <span className="inline-flex items-center gap-1" role="img" aria-label={t.lastDeliveries}>
+      {recent.map((d) => (
+        <span
+          key={d.id}
+          title={`${formatDate(locale, d.created_at)} · ${eventLabel(t, d.event)} · ${d.status}`}
+          className={`size-1.5 rounded-full ${d.status === "delivered" ? "bg-emerald-500" : "bg-red-500"}`}
+        />
+      ))}
+    </span>
   );
 }
