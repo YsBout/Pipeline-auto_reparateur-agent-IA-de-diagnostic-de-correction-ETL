@@ -39,7 +39,7 @@ export function Scim({ tenantId }: { tenantId: string }) {
         </p>
       )}
       {token && (
-        <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        <div role="status" className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
           <p>{t.scimOnce}</p>
           <p>
             {t.scimUrl} : <code>{`${API_URL}/scim/v2`}</code>

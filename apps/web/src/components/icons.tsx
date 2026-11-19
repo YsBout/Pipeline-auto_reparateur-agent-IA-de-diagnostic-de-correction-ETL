@@ -93,8 +93,12 @@ export const ClockIcon = icon(
 export const WrenchIcon = icon(
   <path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8a2.8 2.8 0 0 1-4-4l8-8-1.3-1.3a4 4 0 0 0-1-1.4z" />,
 );
-export const SparkIcon = icon(
-  <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" />,
+export const PlayIcon = icon(<path d="M7 5v14l11-7z" />);
+export const ChipIcon = icon(
+  <>
+    <rect x="6" y="6" width="12" height="12" rx="2" />
+    <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
+  </>,
 );
 export const CheckIcon = icon(<path d="M5 12l5 5L20 7" />);
 export const GitBranchIcon = icon(

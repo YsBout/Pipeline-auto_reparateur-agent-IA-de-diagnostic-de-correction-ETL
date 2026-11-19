@@ -151,10 +151,10 @@ function Queue({
                     type="button"
                     onClick={() => setSelected(item.fix_id)}
                     aria-current={active ? "true" : undefined}
-                    className={`w-full rounded-xl border p-4 text-left text-sm shadow-sm transition-all ${
+                    className={`w-full rounded-xl border p-4 text-left text-sm shadow-sm transition-colors ${
                       active
-                        ? "border-brand bg-brand-soft/60 ring-1 ring-brand"
-                        : "bg-surface hover:shadow-md"
+                        ? "border-brand bg-surface ring-1 ring-inset ring-brand"
+                        : "bg-surface hover:border-zinc-300 dark:hover:border-zinc-600"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -192,7 +192,7 @@ function ConfidenceMeter({ value }: { value: number }) {
   const { t, locale } = useApp();
   return (
     <span className="flex items-center gap-1.5" title={t.confidence}>
-      <span className="h-1.5 w-12 rounded-full bg-indigo-100 dark:bg-indigo-950" aria-hidden="true">
+      <span className="h-1.5 w-12 rounded-full bg-surface-muted" aria-hidden="true">
         <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.round(value * 100)}%` }} />
       </span>
       <span className="tabular-nums">{formatPercent(locale, value)}</span>
@@ -350,7 +350,7 @@ function FixDetail({
             )}
           </dl>
           {(risk.reasons ?? []).length > 0 && (
-            <ul className="list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50 py-2 pl-8 pr-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            <ul className="list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50 py-2 pl-8 pr-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
               {risk.reasons?.map((reason) => (
                 <li key={reason}>{reason}</li>
               ))}

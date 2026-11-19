@@ -95,7 +95,7 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
       <div
         className={`flex flex-wrap items-center gap-3 rounded-lg border p-4 text-sm ${
           paused
-            ? "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950"
+            ? "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40"
             : "bg-surface-muted/40"
         }`}
       >

@@ -7,7 +7,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 export const button =
   "inline-flex items-center justify-center gap-1.5 rounded-lg border bg-surface px-3 py-1.5 text-sm font-medium shadow-sm transition-colors hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-50";
 export const primary =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:pointer-events-none disabled:opacity-50 dark:text-zinc-950 dark:hover:bg-indigo-300";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-strong disabled:pointer-events-none disabled:opacity-50 dark:text-zinc-950";
 export const danger =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-700 disabled:pointer-events-none disabled:opacity-50";
 export const dangerOutline =

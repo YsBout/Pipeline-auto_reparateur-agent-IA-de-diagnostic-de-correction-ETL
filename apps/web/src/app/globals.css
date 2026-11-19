@@ -5,15 +5,18 @@
 
 :root {
   color-scheme: light;
-  --background: #f7f7f8;
-  --foreground: #18181b;
+  /* Graphite : neutres à peine froids, ceux d'un relevé technique. */
+  --background: #f5f6f7;
+  --foreground: #15171a;
   --surface: #ffffff;
-  --surface-muted: #f4f4f5;
-  --line: #e4e4e7;
-  --muted: #71717a;
-  --brand: #4f46e5;
-  --brand-soft: #eef2ff;
-  --brand-ink: #3730a3;
+  --surface-muted: #eef0f2;
+  --line: #e2e4e8;
+  --muted: #646a74;
+  /* Un seul accent, l'encre bleue du relecteur : action principale, sélection, chiffre clé. */
+  --brand: #2453b3;
+  --brand-strong: #1b3f8a;
+  --brand-soft: #edf1f9;
+  --brand-ink: #1b3f8a;
   /* Séries des graphiques : palette validée pour le daltonisme sur la surface claire. */
   --series-1: #2a78d6;
   --series-2: #eb6834;
@@ -21,20 +24,24 @@
   --series-4: #eda100;
   --series-5: #e87ba4;
   --series-6: #008300;
-  --grid: #ececee;
+  /* Valeurs secondaires d'un graphique : pas neutres de la rampe, l'accent porte l'essentiel. */
+  --neutral-1: #a3a9b2;
+  --neutral-2: #c9cdd3;
+  --grid: #eceef1;
 }
 
 :root.dark {
   color-scheme: dark;
-  --background: #09090b;
-  --foreground: #f4f4f5;
-  --surface: #18181b;
-  --surface-muted: #27272a;
-  --line: #2e2e33;
-  --muted: #a1a1aa;
-  --brand: #818cf8;
-  --brand-soft: #1e1b4b;
-  --brand-ink: #c7d2fe;
+  --background: #0e0f11;
+  --foreground: #eceef0;
+  --surface: #16181b;
+  --surface-muted: #1f2226;
+  --line: #2a2d32;
+  --muted: #969ca6;
+  --brand: #8aa9ec;
+  --brand-strong: #a9c0f2;
+  --brand-soft: #18202e;
+  --brand-ink: #c7d6f5;
   /* Mêmes teintes, pas réglés pour la surface sombre. */
   --series-1: #3987e5;
   --series-2: #d95926;
@@ -42,7 +49,9 @@
   --series-4: #c98500;
   --series-5: #d55181;
   --series-6: #008300;
-  --grid: #2a2a2f;
+  --neutral-1: #5d636c;
+  --neutral-2: #3c4047;
+  --grid: #24272c;
 }
 
 @theme inline {
@@ -53,6 +62,7 @@
   --color-line: var(--line);
   --color-muted: var(--muted);
   --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
   --color-brand-ink: var(--brand-ink);
   --font-sans: var(--font-geist-sans);

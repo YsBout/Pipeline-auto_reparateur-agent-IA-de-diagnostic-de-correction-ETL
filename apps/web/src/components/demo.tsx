@@ -7,7 +7,7 @@ import { api, unwrap } from "@/lib/api/client";
 
 import { useApp, useResource } from "./app-context";
 import { button, primary, useAction } from "./forms";
-import { DatabaseIcon, SparkIcon } from "./icons";
+import { DatabaseIcon, PlayIcon } from "./icons";
 import { ActionError } from "./shell";
 
 // La démonstration n'existe qu'en développement, pour qui gère les connecteurs.
@@ -51,9 +51,9 @@ export function DemoPanel({ tenantId, onClose }: { tenantId: string; onClose?: (
     });
 
   return (
-    <section className="w-full rounded-xl border border-indigo-200 bg-brand-soft/60 p-5 shadow-sm dark:border-indigo-900">
+    <section className="w-full rounded-xl border bg-surface p-5 shadow-sm">
       <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand text-white dark:text-zinc-950">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-muted text-muted">
           <DatabaseIcon className="size-5" />
         </span>
         <div className="min-w-0 flex-1 space-y-2">
@@ -67,7 +67,7 @@ export function DemoPanel({ tenantId, onClose }: { tenantId: string; onClose?: (
           </ol>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button type="button" className={primary} disabled={action.busy} onClick={launch}>
-              <SparkIcon className="size-4" />
+              <PlayIcon className="size-4" />
               {action.busy ? t.demoRunning : t.demoLaunch}
             </button>
             <button type="button" className={button} disabled={action.busy} onClick={clean}>
@@ -91,7 +91,7 @@ export function DemoButton({ onClick }: { onClick: () => void }) {
   const { t } = useApp();
   return (
     <button type="button" className={button} onClick={onClick}>
-      <SparkIcon className="size-4 text-brand" />
+      <PlayIcon className="size-4 text-muted" />
       {t.demoLaunch}
     </button>
   );

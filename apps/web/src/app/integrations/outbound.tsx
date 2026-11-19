@@ -363,7 +363,7 @@ export function Webhooks({ tenantId }: { tenantId: string }) {
         </button>
       </form>
       {secret && (
-        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
           <p>{t.signingSecretOnce}</p>
           <input readOnly className={`${input} w-full font-mono text-xs`} value={secret} onFocus={(e) => e.target.select()} />
         </div>

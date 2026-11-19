@@ -190,12 +190,12 @@ export function LoginForm() {
 function Frame({ title, children }: { title: string; children: ReactNode }) {
   const { t } = useApp();
   return (
-    <main className="relative flex flex-1 items-center justify-center bg-gradient-to-b from-brand-soft/60 to-background px-4 py-16">
+    <main className="relative flex flex-1 items-center justify-center bg-background px-4 py-16">
       <div className="absolute right-4 top-4 flex items-center gap-2">
         <ThemeToggle />
         <LocaleSelect />
       </div>
-      <div className="w-full max-w-sm space-y-6 rounded-2xl border bg-surface p-8 shadow-xl shadow-indigo-500/5">
+      <div className="w-full max-w-sm space-y-6 rounded-2xl border bg-surface p-8 shadow-sm">
         <div className="space-y-3">
           <Logo />
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useApp } from "@/components/app-context";
-import { BellIcon, GitBranchIcon, PlugIcon, SparkIcon } from "@/components/icons";
+import { BellIcon, ChipIcon, GitBranchIcon, PlugIcon } from "@/components/icons";
 import { AppShell } from "@/components/shell";
 import { PageHeader, type TabItem, Tabs } from "@/components/ui";
 
@@ -46,7 +46,7 @@ function Integrations({ tenantId }: { tenantId: string }) {
     );
   }
   if (can("llm:manage")) {
-    tabs.push({ id: "llm", label: t.tabLlm, icon: SparkIcon, content: <LlmProfiles tenantId={tenantId} /> });
+    tabs.push({ id: "llm", label: t.tabLlm, icon: ChipIcon, content: <LlmProfiles tenantId={tenantId} /> });
   }
   if (can("policies:manage") || can("connectors:manage")) {
     tabs.push({

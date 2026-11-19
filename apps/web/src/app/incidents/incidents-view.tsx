@@ -6,8 +6,9 @@ import { useState } from "react";
 import { useApp, useResource } from "@/components/app-context";
 import { dangerOutline, useAction } from "@/components/forms";
 import { CheckIcon } from "@/components/icons";
+import { RepairRail } from "@/components/rail";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
-import { Badge, EmptyState, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
+import { EmptyState, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
 import { api, unwrap } from "@/lib/api/client";
 import { formatDate } from "@/lib/i18n";
 
@@ -134,9 +135,12 @@ function Incidents({ tenantId }: { tenantId: string }) {
                   </td>
                   <td className="px-4 py-3 font-medium">{names.get(incident.pipeline_id) ?? "—"}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge status={incident.status} />
+                    <span className="flex items-center gap-2">
+                      <StatusBadge status={incident.status} />
+                      <RepairRail incident={incident} />
+                    </span>
                   </td>
-                  <td className="px-4 py-3">{incident.category ? <Badge>{incident.category}</Badge> : "—"}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-muted">{incident.category ?? "—"}</td>
                   <td className="max-w-md truncate px-4 py-3 font-mono text-xs text-muted">
                     {incident.error_message}
                   </td>

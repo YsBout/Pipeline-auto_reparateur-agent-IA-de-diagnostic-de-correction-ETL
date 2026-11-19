@@ -61,3 +61,23 @@ export function agentWorking(incident: IncidentLike, steps: Step[]): boolean {
   if (CLOSED.has(incident.status)) return false;
   return steps.some((s) => s.state === "current" && s.key !== "review");
 }
+
+// Rail miniature des listes : seul le statut de l'incident est connu, sans ses correctifs.
+const STATUS_RAIL: Record<string, StepState[]> = {
+  open: ["done", "current", "pending", "pending", "pending"],
+  diagnosed: ["done", "done", "current", "pending", "pending"],
+  awaiting_validation: ["done", "done", "done", "done", "current"],
+  verifying: ["done", "done", "done", "done", "done"],
+  resolved: ["done", "done", "done", "done", "done"],
+  rejected: ["done", "done", "done", "done", "failed"],
+};
+const STEP_KEYS: StepKey[] = ["received", "diagnosed", "fixed", "tested", "review"];
+
+export function railFromStatus(incident: IncidentLike): Step[] {
+  const states = STATUS_RAIL[incident.status] ?? STATUS_RAIL.open;
+  const escalated = Boolean(incident.escalated_at) && !CLOSED.has(incident.status);
+  return STEP_KEYS.map((key, index) => ({
+    key,
+    state: escalated && states[index] === "current" ? "failed" : states[index],
+  }));
+}

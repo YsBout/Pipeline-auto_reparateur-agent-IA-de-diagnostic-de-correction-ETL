@@ -188,7 +188,7 @@ export function StackedBar({
 // Barres horizontales d'une seule série : la valeur au bout de la barre.
 export function BarList({
   items,
-  color = "var(--series-1)",
+  color = "var(--brand)",
 }: {
   items: { key: string; label: string; value: number }[];
   color?: string;

@@ -76,7 +76,7 @@ export function Logo() {
   return (
     <span
       aria-hidden="true"
-      className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"
+      className="grid size-8 shrink-0 place-items-center rounded-lg bg-foreground text-background"
     >
       <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round">
         <path d="M4 12h4l2-5 4 10 2-5h4" />
@@ -99,8 +99,8 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   ];
   const group = (title: string, items: NavItem[]) =>
     items.length > 0 && (
-      <div className="space-y-1">
-        <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">{title}</p>
+      <div className="space-y-0.5">
+        <p className="px-3 pb-1.5 text-xs font-medium text-muted">{title}</p>
         {items.map(({ href, key, icon: Icon }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
@@ -109,13 +109,13 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
               href={href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              className={`group flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors ${
                 active
-                  ? "bg-brand-soft text-brand-ink"
-                  : "text-zinc-600 hover:bg-surface-muted hover:text-foreground dark:text-zinc-400"
+                  ? "bg-surface-muted text-foreground ring-1 ring-inset ring-line"
+                  : "text-muted hover:bg-surface-muted/70 hover:text-foreground"
               }`}
             >
-              <Icon className={`size-4 ${active ? "text-brand" : "text-muted group-hover:text-foreground"}`} />
+              <Icon className={`size-4 ${active ? "text-foreground" : "text-muted group-hover:text-foreground"}`} />
               {t[key]}
             </Link>
           );
@@ -185,16 +185,13 @@ function AgentStatus() {
   const { t, membership } = useApp();
   if (!membership) return null;
   return membership.tenant.agent_paused ? (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
       <PauseIcon className="size-3.5" />
       <span className="whitespace-nowrap">{t.agentPaused}</span>
     </span>
   ) : (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-      <span className="relative flex size-2" aria-hidden="true">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-        <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-      </span>
+      <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
       <span className="sr-only whitespace-nowrap sm:not-sr-only">{t.agentActive}</span>
     </span>
   );
@@ -340,7 +337,7 @@ function UnmetRequirement({ kind }: { kind: "mfa" | "sso" }) {
   const { t, signOut } = useApp();
   const router = useRouter();
   return (
-    <section className="mx-auto max-w-lg space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+    <section className="mx-auto max-w-lg space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
       <h1 className="text-base font-semibold">{kind === "mfa" ? t.mfaRequiredTitle : t.ssoRequiredTitle}</h1>
       <p>{kind === "mfa" ? t.mfaRequiredHelp : t.ssoRequiredHelp}</p>
       {kind === "mfa" ? (
@@ -401,7 +398,7 @@ export function ActionError({ error }: { error: unknown }) {
     return (
       <div
         role="alert"
-        className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+        className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
       >
         {t.recentAuthRequired}
         <button

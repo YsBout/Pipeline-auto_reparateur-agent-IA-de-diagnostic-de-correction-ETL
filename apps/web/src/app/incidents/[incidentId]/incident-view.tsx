@@ -96,8 +96,8 @@ function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={incident.status} />
-          {pipeline && <Badge>{pipeline.name}</Badge>}
-          {incident.category && <Badge>{incident.category}</Badge>}
+          {pipeline && <span className="text-sm text-muted">{pipeline.name}</span>}
+          {incident.category && <span className="font-mono text-xs text-muted">{incident.category}</span>}
           <DeleteIncident tenantId={tenantId} incident={incident} />
         </div>
         <h1 className="break-words font-mono text-lg font-semibold leading-relaxed">{incident.error_message}</h1>
@@ -226,7 +226,7 @@ function Lineage({
     <Panel title={t.lineageTitle} description={t.lineageHelp}>
       <div className="space-y-3 text-sm">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">{t.lineageDatasets}</p>
+          <p className="text-xs font-medium text-muted">{t.lineageDatasets}</p>
           <ul className="mt-1 space-y-1">
             {data.datasets.map((d) => (
               <li key={`${d.namespace}/${d.name}`} className="break-words font-mono text-xs">
@@ -237,7 +237,7 @@ function Lineage({
         </div>
         {data.jobs.length > 0 && (
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted">{t.lineageJobs}</p>
+            <p className="text-xs font-medium text-muted">{t.lineageJobs}</p>
             <ul className="mt-1 space-y-1">
               {data.jobs.map((j) => (
                 <li key={`${j.namespace}/${j.name}`} className="break-words">

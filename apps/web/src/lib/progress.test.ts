@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { agentWorking, repairProgress } from "./progress";
+import { agentWorking, railFromStatus, repairProgress } from "./progress";
 
 const states = (steps: ReturnType<typeof repairProgress>) => steps.map((s) => s.state);
 
@@ -48,5 +48,21 @@ describe("avancement de la réparation", () => {
     const tested = repairProgress(open, {}, [{ attempt: 1, status: "tested" }]);
     expect(agentWorking(open, tested)).toBe(false);
     expect(agentWorking({ status: "resolved" }, repairProgress({ status: "resolved" }, {}, []))).toBe(false);
+  });
+});
+
+describe("railFromStatus", () => {
+  const states = (status: string, escalated_at: string | null = null) =>
+    railFromStatus({ status, escalated_at }).map((s) => s.state);
+
+  it("suit le statut de l'incident, étape par étape", () => {
+    expect(states("open")).toEqual(["done", "current", "pending", "pending", "pending"]);
+    expect(states("awaiting_validation")).toEqual(["done", "done", "done", "done", "current"]);
+    expect(states("resolved")).toEqual(["done", "done", "done", "done", "done"]);
+  });
+
+  it("marque l'arrêt : correctif rejeté ou incident confié à un humain", () => {
+    expect(states("rejected")).toEqual(["done", "done", "done", "done", "failed"]);
+    expect(states("diagnosed", "2026-11-19T10:00:00Z")).toEqual(["done", "done", "failed", "pending", "pending"]);
   });
 });
