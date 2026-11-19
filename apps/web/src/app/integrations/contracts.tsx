@@ -21,7 +21,8 @@ export function driftSummary(drift: Schemas["Drift"], t: { contractTableMissing:
 }
 
 // Contrats de données (F-10) : schéma attendu des tables lues, dérive signalée avant la panne.
-export function Contracts({ tenantId }: { tenantId: string }) {
+// Sans `pipelineId`, tous les contrats du tenant ; avec, ceux d'un pipeline (sa fiche).
+export function Contracts({ tenantId, pipelineId: only }: { tenantId: string; pipelineId?: string }) {
   const { t, locale } = useApp();
   const path = { tenant_id: tenantId };
   const { data, error, reload } = useResource(
@@ -37,8 +38,9 @@ export function Contracts({ tenantId }: { tenantId: string }) {
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
-  const [contracts, pipelines] = data;
-  const withSource = pipelines.filter((p) => p.source_connector_id);
+  const [allContracts, pipelines] = data;
+  const contracts = only ? allContracts.filter((c) => c.pipeline_id === only) : allContracts;
+  const withSource = pipelines.filter((p) => p.source_connector_id && (!only || p.id === only));
   const names = new Map(pipelines.map((p) => [p.id, p.name]));
 
   return (
@@ -50,7 +52,9 @@ export function Contracts({ tenantId }: { tenantId: string }) {
             <li key={contract.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
               <span className="min-w-0 flex-1">
                 <strong>{contract.relation}</strong>
-                <span className="text-muted"> · {names.get(contract.pipeline_id)} · {contract.columns.length} {t.contractColumns}</span>
+                <span className="text-muted">
+                  {only ? "" : ` · ${names.get(contract.pipeline_id)}`} · {contract.columns.length} {t.contractColumns}
+                </span>
                 {contract.drift && (
                   <span className="block text-xs text-amber-800 dark:text-amber-200">{driftSummary(contract.drift, t)}</span>
                 )}
@@ -107,6 +111,7 @@ export function Contracts({ tenantId }: { tenantId: string }) {
             });
           }}
         >
+          {!only && (
           <Field label={t.pipeline}>
             <select className={`${input} w-full`} value={pipelineId || withSource[0].id} onChange={(e) => setPipelineId(e.target.value)}>
               {withSource.map((p) => (
@@ -116,6 +121,7 @@ export function Contracts({ tenantId }: { tenantId: string }) {
               ))}
             </select>
           </Field>
+          )}
           <Field label={t.contractRelations}>
             <input
               className={`${input} w-full`}

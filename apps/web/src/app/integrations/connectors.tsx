@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, DataTable, ensureOk, Field, input, primary, td, th, thead, tr, useAction } from "@/components/forms";
+import { button, Card, DataTable, ensureOk, Field, input, primary, td, tr, useAction } from "@/components/forms";
 import { ActionError, ErrorBox } from "@/components/shell";
 import { Badge, CardSkeleton, type Tone } from "@/components/ui";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
@@ -120,44 +121,15 @@ export function Connectors({ tenantId }: { tenantId: string }) {
   const path = { tenant_id: tenantId };
   const { data, error, reload } = useResource(
     () =>
-      Promise.all([
-        api.GET("/v1/tenants/{tenant_id}/connectors", { params: { path } }).then(unwrap),
-        api.GET("/v1/tenants/{tenant_id}/pipelines", { params: { path } }).then(unwrap),
-      ]),
+      api.GET("/v1/tenants/{tenant_id}/connectors", { params: { path } }).then(unwrap),
     [tenantId],
   );
   const action = useAction();
   const [editing, setEditing] = useState<string | null>(null);
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
-  const [connectors, pipelines] = data;
+  const connectors = data;
   const edited = connectors.find((c) => c.id === editing);
-  const airflow = connectors.filter((c) => ORCHESTRATOR_KINDS.has(c.kind));
-  const sources = connectors.filter((c) => c.kind === "postgres" || c.kind === "s3");
-
-  const updateRepository = (pipelineId: string, body: Schemas["PipelineUpdate"]) =>
-    action.run(async () => {
-      unwrap(
-        await api.PATCH("/v1/tenants/{tenant_id}/pipelines/{pipeline_id}", {
-          params: { path: { tenant_id: tenantId, pipeline_id: pipelineId } },
-          body,
-        }),
-      );
-    });
-
-  const assign = (pipelineId: string, slot: "connector" | "source", connectorId: string) =>
-    action.run(async () => {
-      const options = {
-        params: { path: { tenant_id: tenantId, pipeline_id: pipelineId } },
-        body: { connector_id: connectorId || null },
-      };
-      ensureOk(
-        slot === "connector"
-          ? await api.PUT("/v1/tenants/{tenant_id}/pipelines/{pipeline_id}/connector", options)
-          : await api.PUT("/v1/tenants/{tenant_id}/pipelines/{pipeline_id}/source", options),
-      );
-    });
-
   return (
     <Card title={t.connectors}>
       {connectors.length > 0 && (
@@ -244,68 +216,12 @@ export function Connectors({ tenantId }: { tenantId: string }) {
       ) : (
         <ConnectorForm tenantId={tenantId} onDone={reload} />
       )}
-      <NewPipeline tenantId={tenantId} onCreated={reload} />
-      {pipelines.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold">{t.assignment}</h3>
-          <DataTable>
-            <thead className={thead}>
-              <tr>
-                <th className={th}>{t.pipeline}</th>
-                <th className={th}>{t.repository}</th>
-                <th className={th}>{t.orchestratorConnector}</th>
-                <th className={th}>{t.dataSource}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pipelines.map((pipeline) => (
-                <tr key={pipeline.id} className={tr}>
-                  <td className={td}>{pipeline.name}</td>
-                  <td className={td}>
-                    <div className="flex gap-1">
-                      <input
-                        className={input}
-                        aria-label={t.repository}
-                        placeholder="organisation/depot"
-                        defaultValue={pipeline.repository ?? ""}
-                        disabled={action.busy}
-                        onBlur={(e) => {
-                          const value = e.target.value.trim();
-                          if (value && value !== pipeline.repository) {
-                            updateRepository(pipeline.id, { repository: value });
-                          }
-                        }}
-                      />
-                    </div>
-                  </td>
-                  {(
-                    [
-                      ["connector", airflow, pipeline.connector_id],
-                      ["source", sources, pipeline.source_connector_id],
-                    ] as const
-                  ).map(([slot, choices, current]) => (
-                    <td key={slot} className={td}>
-                      <select
-                        className={input}
-                        defaultValue={current ?? ""}
-                        disabled={action.busy || choices.length === 0}
-                        onChange={(e) => assign(pipeline.id, slot, e.target.value)}
-                      >
-                        <option value="">{t.none}</option>
-                        {choices.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        </div>
-      )}
+      <p className="text-sm text-muted">
+        {t.assignmentMoved}{" "}
+        <Link className="font-medium text-brand hover:underline" href="/pipelines">
+          {t.openPipelines}
+        </Link>
+      </p>
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
   );
@@ -313,7 +229,7 @@ export function Connectors({ tenantId }: { tenantId: string }) {
 
 // Pipeline déclaré à la main : un connecteur d'orchestrateur ne scrute que les pipelines qui
 // lui sont rattachés (le webhook, lui, crée le pipeline au premier échec reçu).
-function NewPipeline({ tenantId, onCreated }: { tenantId: string; onCreated: () => void }) {
+export function NewPipeline({ tenantId, onCreated }: { tenantId: string; onCreated: () => void }) {
   const { t } = useApp();
   const empty = { name: "", orchestrator: "airflow" as Schemas["PipelineCreate"]["orchestrator"], external_id: "", repository: "" };
   const [form, setForm] = useState(empty);

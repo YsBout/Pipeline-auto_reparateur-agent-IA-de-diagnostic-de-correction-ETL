@@ -128,3 +128,13 @@ class Incident(BaseModel):
     agent_error_final: bool = False
     # Agent mis en pause sur cet incident depuis sa page ; None : l'agent travaille.
     agent_paused_at: datetime | None = None
+
+
+class TimelineEvent(BaseModel):
+    """Un événement de la vie d'un incident, tiré du journal d'audit."""
+
+    at: datetime
+    action: str
+    actor_type: str
+    fix_id: UUID | None = None
+    data: dict[str, Any] = Field(default_factory=dict)

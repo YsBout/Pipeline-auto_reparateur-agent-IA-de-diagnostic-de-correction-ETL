@@ -17,6 +17,7 @@ import {
   LogOutIcon,
   MenuIcon,
   PauseIcon,
+  PipelineIcon,
   PlugIcon,
   ShieldIcon,
   ValidationIcon,
@@ -50,6 +51,7 @@ const OPERATE: NavItem[] = [
   { href: "/", key: "dashboard", icon: DashboardIcon },
   { href: "/validations", key: "validations", icon: ValidationIcon },
   { href: "/incidents", key: "incidents", icon: IncidentIcon },
+  { href: "/pipelines", key: "pipelines", icon: PipelineIcon },
 ];
 
 export function LocaleSelect() {

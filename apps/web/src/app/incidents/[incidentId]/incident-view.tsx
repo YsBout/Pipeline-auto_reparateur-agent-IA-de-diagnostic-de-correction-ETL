@@ -15,6 +15,7 @@ import {
   XCircleIcon,
 } from "@/components/icons";
 import { AgentFailure } from "@/components/agent-failure";
+import { Timeline } from "@/components/timeline";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { Badge, EmptyState, Panel, Skeleton, StatusBadge, type Tone } from "@/components/ui";
 import { DiffView, Explanation, RiskBadge } from "@/components/widgets";
@@ -96,7 +97,11 @@ function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={incident.status} />
-          {pipeline && <span className="text-sm text-muted">{pipeline.name}</span>}
+          {pipeline && (
+            <Link className="text-sm text-muted hover:text-foreground hover:underline" href={`/pipelines/${pipeline.id}`}>
+              {pipeline.name}
+            </Link>
+          )}
           {incident.category && <span className="font-mono text-xs text-muted">{incident.category}</span>}
           <DeleteIncident tenantId={tenantId} incident={incident} />
         </div>
@@ -180,6 +185,11 @@ function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId
               <Disclosure title={t.showTraceback}>{incident.traceback}</Disclosure>
             </Panel>
           )}
+          <Timeline
+            tenantId={tenantId}
+            incidentId={incidentId}
+            version={`${incident.updated_at}-${fixes.map((f) => f.status).join(",")}`}
+          />
         </div>
 
         <aside className="space-y-6 xl:sticky xl:top-20">

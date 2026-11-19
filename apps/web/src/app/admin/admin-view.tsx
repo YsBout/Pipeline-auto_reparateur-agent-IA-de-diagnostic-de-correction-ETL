@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
 import { button, Card, danger, DataTable, ensureOk, input, primary, td, th, thead, tr, useAction } from "@/components/forms";
-import { DatabaseIcon, PauseIcon, SlidersIcon, UsersIcon, WrenchIcon } from "@/components/icons";
+import { ArrowRightIcon, DatabaseIcon, PauseIcon, SlidersIcon, UsersIcon, WrenchIcon } from "@/components/icons";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { Badge, CardSkeleton, PageHeader, type TabItem, Tabs } from "@/components/ui";
 import { accessToken } from "@/lib/auth";
@@ -79,16 +80,6 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
   const action = useAction();
   const paused = membership.tenant.agent_paused;
 
-  const update = (pipelineId: string, body: Schemas["PipelineUpdate"]) =>
-    action.run(async () => {
-      unwrap(
-        await api.PATCH("/v1/tenants/{tenant_id}/pipelines/{pipeline_id}", {
-          params: { path: { tenant_id: tenantId, pipeline_id: pipelineId } },
-          body,
-        }),
-      );
-      reload();
-    });
 
   return (
     <Card title={t.agentAndPipelines}>
@@ -128,52 +119,22 @@ function AgentAndPipelines({ membership }: { membership: Membership }) {
       {error && <ErrorBox message={error} onRetry={reload} />}
       {data && data.length === 0 && <p className="text-sm text-muted">{t.noPipelines}</p>}
       {data && data.length > 0 && (
-        <DataTable>
-          <thead className={thead}>
-            <tr>
-              <th className={th}>{t.pipeline}</th>
-              <th className={th}>{t.autonomy}</th>
-              <th className={th}>{t.status}</th>
-              <th className={th} />
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((pipeline) => (
-              <tr key={pipeline.id} className={tr}>
-                <td className={td}>
-                  {pipeline.name}{" "}
-                  <span className="ml-2 text-xs text-muted">{pipeline.orchestrator}</span>
-                </td>
-                <td className={td}>
-                  <select
-                    className={input}
-                    value={pipeline.autonomy_level}
-                    disabled={action.busy}
-                    onChange={(e) => update(pipeline.id, { autonomy_level: Number(e.target.value) as 0 | 1 })}
-                  >
-                    <option value={0}>{t.autonomy0}</option>
-                    <option value={1}>{t.autonomy1}</option>
-                  </select>
-                </td>
-                <td className={td}>
-                  <Badge tone={pipeline.agent_paused ? "warning" : "good"} dot>
-                    {pipeline.agent_paused ? t.paused : t.active}
-                  </Badge>
-                </td>
-                <td className={`${td} text-right`}>
-                  <button
-                    type="button"
-                    className={button}
-                    disabled={action.busy}
-                    onClick={() => update(pipeline.id, { agent_paused: !pipeline.agent_paused })}
-                  >
-                    {pipeline.agent_paused ? t.resumePipeline : t.pausePipeline}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
+        <ul className="divide-y rounded-lg border text-sm">
+          {data.map((pipeline) => (
+            <li key={pipeline.id}>
+              <Link
+                href={`/pipelines/${pipeline.id}`}
+                className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-muted/60"
+              >
+                <span className="min-w-0 flex-1 truncate font-medium">{pipeline.name}</span>
+                <span className="text-muted">
+                  {pipeline.agent_paused ? t.paused : pipeline.autonomy_level === 0 ? t.autonomy0 : t.autonomy1}
+                </span>
+                <ArrowRightIcon className="size-4 text-muted" />
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
       {action.error !== null && <ActionError error={action.error} />}
     </Card>

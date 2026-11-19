@@ -16,7 +16,7 @@ from autorepair_api.schemas import AgentSwitch, IncidentDetail, PipelineCreate, 
 from autorepair_core import openlineage, pipelines
 from autorepair_core.agent import bench, diagnosis, verify
 from autorepair_core.detection import service as detection
-from autorepair_core.detection.models import Incident
+from autorepair_core.detection.models import Incident, TimelineEvent
 from autorepair_core.events import BENCH_REQUESTED, INCIDENT_OPENED, EventPublisher
 from autorepair_core.fixes.service import list_fixes
 from autorepair_core.pipelines import Pipeline
@@ -128,6 +128,22 @@ async def get_incident(
         diagnosis=await diagnosis.latest_diagnosis(db, tenant_id, identity.user_id, incident_id),
         fixes=await list_fixes(db, tenant_id, identity.user_id, incident_id),
     )
+
+
+@router.get("/incidents/{incident_id}/timeline")
+async def get_incident_timeline(
+    tenant_id: UUID,
+    incident_id: UUID,
+    membership: ReadIncidents,
+    identity: IdentityDep,
+    db: DbDep,
+) -> list[TimelineEvent]:
+    """Chronologie de l'incident : réception, diagnostic, chaque tentative de correctif, test en
+    sandbox, Pull Request, décision humaine, relance du pipeline."""
+    events = await detection.incident_timeline(db, tenant_id, identity.user_id, incident_id)
+    if events is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "incident introuvable")
+    return events
 
 
 class IncidentSelection(BaseModel):

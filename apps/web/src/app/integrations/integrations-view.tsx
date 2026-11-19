@@ -6,7 +6,6 @@ import { AppShell } from "@/components/shell";
 import { PageHeader, type TabItem, Tabs } from "@/components/ui";
 
 import { Connectors, GitHub } from "./connectors";
-import { Contracts } from "./contracts";
 import { LlmProfiles } from "./llm";
 import { NotificationChannels, Webhooks } from "./outbound";
 
@@ -39,7 +38,6 @@ function Integrations({ tenantId }: { tenantId: string }) {
         content: (
           <div className="space-y-6">
             <Connectors tenantId={tenantId} />
-            <Contracts tenantId={tenantId} />
           </div>
         ),
       },

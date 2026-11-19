@@ -1800,6 +1800,69 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}/timeline": {
+      "get": {
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Get Incident Timeline",
+        "description": "Chronologie de l'incident : réception, diagnostic, chaque tentative de correctif, test en\nsandbox, Pull Request, décision humaine, relance du pipeline.",
+        "operationId": "get_incident_timeline_v1_tenants__tenant_id__incidents__incident_id__timeline_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimelineEvent"
+                  },
+                  "title": "Response Get Incident Timeline V1 Tenants  Tenant Id  Incidents  Incident Id  Timeline Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/incidents/delete": {
       "post": {
         "tags": [
@@ -9976,6 +10039,48 @@
           "created_at"
         ],
         "title": "TestReport"
+      },
+      "TimelineEvent": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "actor_type": {
+            "type": "string",
+            "title": "Actor Type"
+          },
+          "fix_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fix Id"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "action",
+          "actor_type"
+        ],
+        "title": "TimelineEvent",
+        "description": "Un événement de la vie d'un incident, tiré du journal d'audit."
       },
       "Usage": {
         "properties": {

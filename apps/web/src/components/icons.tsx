@@ -93,6 +93,14 @@ export const ClockIcon = icon(
 export const WrenchIcon = icon(
   <path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8a2.8 2.8 0 0 1-4-4l8-8-1.3-1.3a4 4 0 0 0-1-1.4z" />,
 );
+export const PipelineIcon = icon(
+  <>
+    <circle cx="5" cy="6" r="2" />
+    <circle cx="19" cy="6" r="2" />
+    <circle cx="12" cy="18" r="2" />
+    <path d="M7 6h10M6 8l5 8M18 8l-5 8" />
+  </>,
+);
 export const PlayIcon = icon(<path d="M7 5v14l11-7z" />);
 export const ChipIcon = icon(
   <>

@@ -6,7 +6,13 @@ from psycopg.types.json import Jsonb
 
 from autorepair_core.db import Connection, Database, fetch_one
 from autorepair_core.detection.extract import detection_signature, extract
-from autorepair_core.detection.models import MAX_LOGS_LENGTH, Incident, IngestResult, RunEvent
+from autorepair_core.detection.models import (
+    MAX_LOGS_LENGTH,
+    Incident,
+    IngestResult,
+    RunEvent,
+    TimelineEvent,
+)
 from autorepair_core.pipelines import register_from_event
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
@@ -290,3 +296,46 @@ async def find_incident(
 ) -> Incident | None:
     async with db.tenant(tenant_id, user_id) as conn:
         return await get_incident(conn, incident_id)
+
+
+# Détails repris du journal pour la chronologie : de quoi comprendre ce qui s'est passé, sans
+# exposer à un lecteur des incidents le reste des données d'audit.
+TIMELINE_KEYS = frozenset({
+    "attempt", "attempts", "origin", "rule_id", "passed", "reason", "reasons", "risk",
+    "confidence", "pr_url", "comment", "run_id", "category", "subcategory", "method",
+    "decision", "channel", "error", "approvals", "required", "occurrences", "failed_checks",
+    "runner", "without_pull_request", "login",
+})  # fmt: skip
+
+
+async def incident_timeline(
+    db: Database, tenant_id: UUID, user_id: UUID, incident_id: UUID
+) -> list[TimelineEvent] | None:
+    """Ce qui est arrivé à l'incident et à ses correctifs, dans l'ordre ; None s'il n'existe
+    pas. Lisible avec la lecture des incidents, sans le droit de lire tout le journal."""
+    async with db.tenant(tenant_id, user_id) as conn:
+        if await get_incident(conn, incident_id) is None:
+            return None
+        cur = await conn.execute(
+            """
+            select e.created_at as at, e.action, e.actor_type, e.object_type, e.object_id, e.data
+            from app.audit_events e
+            where (e.object_type = 'incident' and e.object_id = %s::text)
+               or (e.object_type = 'fix' and e.object_id in (
+                     select f.id::text from app.fixes f where f.incident_id = %s))
+            order by e.seq
+            limit 500
+            """,
+            (incident_id, incident_id),
+        )
+        rows = await cur.fetchall()
+    return [
+        TimelineEvent(
+            at=row["at"],
+            action=row["action"],
+            actor_type=row["actor_type"],
+            fix_id=UUID(row["object_id"]) if row["object_type"] == "fix" else None,
+            data={k: v for k, v in (row["data"] or {}).items() if k in TIMELINE_KEYS},
+        )
+        for row in rows
+    ]

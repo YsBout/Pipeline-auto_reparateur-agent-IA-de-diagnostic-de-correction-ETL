@@ -503,6 +503,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/incidents/{incident_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Incident Timeline
+         * @description Chronologie de l'incident : réception, diagnostic, chaque tentative de correctif, test en
+         *     sandbox, Pull Request, décision humaine, relance du pipeline.
+         */
+        get: operations["get_incident_timeline_v1_tenants__tenant_id__incidents__incident_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/incidents/delete": {
         parameters: {
             query?: never;
@@ -3262,6 +3283,27 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * TimelineEvent
+         * @description Un événement de la vie d'un incident, tiré du journal d'audit.
+         */
+        TimelineEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Action */
+            action: string;
+            /** Actor Type */
+            actor_type: string;
+            /** Fix Id */
+            fix_id?: string | null;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            };
+        };
         /** Usage */
         Usage: {
             /** Profile Id */
@@ -4407,6 +4449,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_incident_timeline_v1_tenants__tenant_id__incidents__incident_id__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEvent"][];
+                };
             };
             /** @description Validation Error */
             422: {
