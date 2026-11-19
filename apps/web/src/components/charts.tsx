@@ -113,29 +113,33 @@ export function ColumnChart({
           )}
         </div>
       </div>
-      <table className="sr-only">
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">—</th>
-            {series.map((s) => (
-              <th key={s.key} scope="col">
-                {s.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((point) => (
-            <tr key={point.label}>
-              <th scope="row">{formatLabel(point.label)}</th>
+      {/* Données du graphique pour les lecteurs d'écran. Masquées par un bloc et non sur le
+          tableau : un tableau ignore la hauteur de 1 px et allongeait la page sous le contenu. */}
+      <div className="sr-only">
+        <table>
+          <caption>{caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">—</th>
               {series.map((s) => (
-                <td key={s.key}>{point.values[s.key] ?? 0}</td>
+                <th key={s.key} scope="col">
+                  {s.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((point) => (
+              <tr key={point.label}>
+                <th scope="row">{formatLabel(point.label)}</th>
+                {series.map((s) => (
+                  <td key={s.key}>{point.values[s.key] ?? 0}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
