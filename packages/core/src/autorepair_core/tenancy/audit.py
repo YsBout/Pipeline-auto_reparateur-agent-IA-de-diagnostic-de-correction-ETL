@@ -38,19 +38,28 @@ async def record(
 
 
 async def list_events(
-    db: Database, tenant_id: UUID, user_id: UUID, *, after_seq: int = 0, limit: int = 100
+    db: Database,
+    tenant_id: UUID,
+    user_id: UUID,
+    *,
+    after_seq: int = 0,
+    before_seq: int | None = None,
+    newest_first: bool = False,
+    limit: int = 100,
 ) -> list[AuditEvent]:
+    """Événements entre deux numéros de séquence ; du plus récent au plus ancien pour l'écran
+    d'administration, dans l'ordre de la chaîne pour une lecture suivie."""
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
             """
             select seq, actor_type, actor_id, action, object_type, object_id, data,
                    created_at, encode(hash, 'hex') as hash
             from app.audit_events
-            where seq > %s
-            order by seq
+            where seq > %s and (%s::bigint is null or seq < %s)
+            order by case when %s then -seq else seq end
             limit %s
             """,
-            (after_seq, limit),
+            (after_seq, before_seq, before_seq, newest_first, limit),
         )
         return [AuditEvent.model_validate(row) for row in await cur.fetchall()]
 

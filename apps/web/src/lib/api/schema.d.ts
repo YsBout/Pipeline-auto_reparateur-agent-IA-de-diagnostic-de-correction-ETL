@@ -242,7 +242,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Audit Events */
+        /**
+         * List Audit Events
+         * @description Journal d'audit (F-33). `newest_first` et `before_seq` servent à remonter le temps
+         *     page par page depuis l'événement le plus récent.
+         */
         get: operations["list_audit_events_v1_tenants__tenant_id__audit_events_get"];
         put?: never;
         post?: never;
@@ -3876,6 +3880,8 @@ export interface operations {
         parameters: {
             query?: {
                 after_seq?: number;
+                before_seq?: number | null;
+                newest_first?: boolean;
                 limit?: number;
             };
             header?: never;

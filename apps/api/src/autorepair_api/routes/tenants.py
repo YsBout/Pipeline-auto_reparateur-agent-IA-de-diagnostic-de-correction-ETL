@@ -170,10 +170,20 @@ async def list_audit_events(
     identity: IdentityDep,
     db: DbDep,
     after_seq: Annotated[int, Query(ge=0)] = 0,
+    before_seq: Annotated[int | None, Query(ge=1)] = None,
+    newest_first: bool = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[AuditEvent]:
+    """Journal d'audit (F-33). `newest_first` et `before_seq` servent à remonter le temps
+    page par page depuis l'événement le plus récent."""
     return await audit.list_events(
-        db, tenant_id, identity.user_id, after_seq=after_seq, limit=limit
+        db,
+        tenant_id,
+        identity.user_id,
+        after_seq=after_seq,
+        before_seq=before_seq,
+        newest_first=newest_first,
+        limit=limit,
     )
 
 

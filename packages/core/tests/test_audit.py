@@ -25,6 +25,10 @@ async def test_events_are_chained(db: Database) -> None:
     assert [e.seq for e in events] == [1, 2, 3]
     assert "token" not in str([e.data for e in events])
     assert await audit.verify_chain(db, tid) is None
+    newest = await audit.list_events(db, tid, owner, newest_first=True, limit=2)
+    assert [e.seq for e in newest] == [3, 2]
+    older = await audit.list_events(db, tid, owner, newest_first=True, before_seq=2)
+    assert [e.seq for e in older] == [1]
 
 
 async def test_events_cannot_be_modified_or_deleted(db: Database) -> None:

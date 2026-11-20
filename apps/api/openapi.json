@@ -724,6 +724,7 @@
           "tenants"
         ],
         "summary": "List Audit Events",
+        "description": "Journal d'audit (F-33). `newest_first` et `before_seq` servent à remonter le temps\npage par page depuis l'événement le plus récent.",
         "operationId": "list_audit_events_v1_tenants__tenant_id__audit_events_get",
         "security": [
           {
@@ -750,6 +751,33 @@
               "minimum": 0,
               "default": 0,
               "title": "After Seq"
+            }
+          },
+          {
+            "name": "before_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Seq"
+            }
+          },
+          {
+            "name": "newest_first",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Newest First"
             }
           },
           {
