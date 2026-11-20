@@ -12,6 +12,9 @@ import { formatPercent } from "@/lib/i18n";
 type Policy = Schemas["Policy"];
 type Scope = "agent" | "policy";
 
+// Largeur commune des réponses : nombres, listes et cases s'alignent sur le même bord.
+const CONTROL = "w-44 shrink-0";
+
 // La politique du tenant, rangée par question. L'onglet Agent en montre le fonctionnement et
 // les limites ; l'onglet Politique, la validation, les données et l'accès. Chacun enregistre
 // la politique entière : ce que l'autre onglet règle n'est pas touché.
@@ -95,7 +98,7 @@ function Editor({ tenantId, scope, saved, onSaved }: { tenantId: string; scope: 
             </Row>
             <Row label={t.pReuse} help={t.pReuseHelp}>
               <select
-                className={`${input} w-40`}
+                className={`${input} ${CONTROL}`}
                 value={draft.reuse_min_similarity == null ? "" : String(draft.reuse_min_similarity)}
                 onChange={(e) => set("reuse_min_similarity", e.target.value === "" ? null : Number(e.target.value))}
               >
@@ -128,7 +131,7 @@ function Editor({ tenantId, scope, saved, onSaved }: { tenantId: string; scope: 
             </Row>
             <Row label={t.pDual}>
               <select
-                className={`${input} w-40`}
+                className={`${input} ${CONTROL}`}
                 value={draft.dual_approval_risk ?? ""}
                 onChange={(e) => set("dual_approval_risk", (e.target.value || null) as Policy["dual_approval_risk"])}
               >
@@ -226,7 +229,9 @@ function Toggle({ label, help, checked, onChange }: { label: string; help?: stri
         <span className="block text-sm">{label}</span>
         {help && <span className="block text-xs text-muted">{help}</span>}
       </span>
-      <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className={`${CONTROL} flex`}>
+        <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      </span>
     </label>
   );
 }
@@ -249,9 +254,9 @@ function Amount({
 }) {
   const { t } = useApp();
   return (
-    <span className="flex items-center gap-2">
+    <span className={`${CONTROL} flex items-center rounded-lg border bg-surface shadow-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20`}>
       <input
-        className={`${input} w-28 text-right tabular-nums`}
+        className="min-w-0 flex-1 bg-transparent py-1.5 pl-2.5 text-right text-sm tabular-nums outline-none placeholder:text-muted"
         type="number"
         min={min}
         max={max}
@@ -259,7 +264,7 @@ function Amount({
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value === "" ? (optional ? null : min) : Number(e.target.value))}
       />
-      <span className="w-16 text-sm text-muted">{unit}</span>
+      <span className="w-16 shrink-0 pl-2 text-sm text-muted">{unit}</span>
     </span>
   );
 }

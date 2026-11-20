@@ -456,6 +456,15 @@ function KindPicker({ onPick, onCancel }: { onPick: (kind: Kind) => void; onCanc
 
 // Pipeline déclaré à la main : un connecteur d'orchestrateur ne scrute que les pipelines qui
 // lui sont rattachés (le webhook, lui, crée le pipeline au premier échec reçu).
+// Ce que l'orchestrateur appelle un pipeline, avec un exemple : un libellé court par type.
+const EXTERNAL_ID: Record<Schemas["PipelineCreate"]["orchestrator"], [keyof Messages, string]> = {
+  airflow: ["extIdAirflow", "jaffle_shop_dbt"],
+  prefect: ["extIdPrefect", "jaffle-shop/production"],
+  dagster: ["extIdDagster", "jaffle_shop_job"],
+  dbt: ["extIdDbt", "70403103929438"],
+  webhook: ["extIdWebhook", "jaffle_shop"],
+};
+
 export function NewPipeline({ tenantId, onCreated }: { tenantId: string; onCreated: () => void }) {
   const { t } = useApp();
   const empty = { name: "", orchestrator: "airflow" as Schemas["PipelineCreate"]["orchestrator"], external_id: "", repository: "" };
@@ -485,7 +494,7 @@ export function NewPipeline({ tenantId, onCreated }: { tenantId: string; onCreat
       }}
     >
       <h3 className="text-sm font-semibold">{t.newPipeline}</h3>
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid items-end gap-3 md:grid-cols-4">
         <Field label={t.tenantName}>
           <input className={`${input} w-full`} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </Field>
@@ -502,11 +511,11 @@ export function NewPipeline({ tenantId, onCreated }: { tenantId: string; onCreat
             <option value="webhook">{"Webhook"}</option>
           </select>
         </Field>
-        <Field label={t.pipelineExternalId}>
+        <Field label={t[EXTERNAL_ID[form.orchestrator][0]]}>
           <input
             className={`${input} w-full`}
             required
-            placeholder="jaffle_shop_dbt"
+            placeholder={EXTERNAL_ID[form.orchestrator][1]}
             value={form.external_id}
             onChange={(e) => setForm({ ...form, external_id: e.target.value })}
           />
