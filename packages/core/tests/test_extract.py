@@ -120,3 +120,51 @@ def test_dbt_log_wrapped_by_airflow() -> None:
         'column "amount_eur" does not exist',
         "fct_orders",
     )
+
+
+_P = "[2026-11-27, 19:53:05 UTC] {subprocess.py:106} INFO - "
+_BASH_FAILURE = """\
+[2026-11-27, 19:53:06 UTC] {taskinstance.py:3313} ERROR - Task failed with exception
+Traceback (most recent call last):
+  File "/home/airflow/.local/lib/python3.12/site-packages/airflow/operators/bash.py", line 276, in execute
+    raise AirflowException(
+airflow.exceptions.AirflowException: Bash command failed. The command returned a non-zero exit code 1.
+[2026-11-27, 19:53:06 UTC] {taskinstance.py:1226} INFO - Marking task as FAILED.
+"""
+
+
+def test_bash_failure_gives_the_cause_written_above() -> None:
+    # Le BashOperator ne remonte qu'un code de sortie : la cause est dans la sortie de la commande.
+    log = (
+        f"{_P}ERREUR : clonage impossible de https://github.com/acme/pipeline-etl.git.\n"
+        f"{_P}Dépôt privé : renseigner PIPELINE_GIT_TOKEN dans .env\n" + _BASH_FAILURE
+    )
+    error = extract(logs=log)
+    assert (
+        error.message == "ERREUR : clonage impossible de https://github.com/acme/pipeline-etl.git."
+    )
+    assert error.error_type == "airflow.exceptions.AirflowException"
+    assert error.traceback is not None and "bash.py" in error.traceback
+
+
+def test_bash_failure_gives_the_dbt_error_outside_any_model() -> None:
+    log = (
+        f"{_P}19:53:01  Running with dbt=1.9.4\n"
+        f"{_P}19:53:02  Encountered an error:\n"
+        f"{_P}Database Error\n"
+        f'{_P}  connection to server at "entrepot" (172.18.0.3), port 5432 failed: Connection refused\n'
+        + _BASH_FAILURE
+    )
+    error = extract(logs=log)
+    assert error.error_type == "dbt.RuntimeError"
+    assert error.message.startswith("Database Error : connection to server")
+
+
+def test_dbt_model_error_still_wins_over_bash_failure() -> None:
+    log = (
+        f"{_P}19:53:05    Database Error in model stg_payments (models/staging/stg_payments.sql)\n"
+        f'{_P}  invalid input syntax for type numeric: "1,000"\n' + _BASH_FAILURE
+    )
+    error = extract(logs=log)
+    assert (error.error_type, error.dataset) == ("dbt.DatabaseError", "stg_payments")
+    assert error.message == 'invalid input syntax for type numeric: "1,000"'

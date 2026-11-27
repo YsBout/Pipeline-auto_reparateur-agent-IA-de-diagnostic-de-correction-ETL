@@ -242,8 +242,12 @@ async def llm_fix(
             f"{k} = {v}" for k, v in problem.evidence.items() if k in {"column", "table", "dataset"}
         )
         notes.append(
-            "aucun fichier du dépôt ne correspond au modèle ou aux noms cités par la panne"
-            f"{f' ({cited})' if cited else ''} : le modèle n'a pas été appelé"
+            f"aucun fichier du dépôt ne correspond aux noms cités par la panne ({cited}) : "
+            "le modèle n'a pas été appelé"
+            if cited
+            else "la panne ne cite aucun modèle, table ni colonne : l'échec vient sans doute "
+            "d'ailleurs que du code (clonage du dépôt, connexion à l'entrepôt, configuration) ; "
+            "voir le message d'erreur. Le modèle n'a pas été appelé"
         )
         return None
 

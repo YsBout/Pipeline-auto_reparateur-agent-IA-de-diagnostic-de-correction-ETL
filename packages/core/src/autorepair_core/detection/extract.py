@@ -29,6 +29,20 @@ _DBT_ERROR = re.compile(
     r"(?P<model>[\w.]+)"
 )
 
+# Message d'un opérateur qui ne fait qu'enrober l'échec de sa commande (BashOperator…) :
+# la vraie cause est plus haut dans les logs.
+_WRAPPER_FAILURE = re.compile(
+    r"Bash command failed|returned a non-zero exit code|Command exited with return code",
+    re.IGNORECASE,
+)
+_DBT_ENCOUNTERED = re.compile(r"^Encountered an error:?\s*$")
+_CAUSE_LINE = re.compile(r"^(?:ERREUR|ERROR|FATAL|fatal|Error|error)\b\s*[:\-]?\s*\S")
+_AIRFLOW_NOISE = re.compile(
+    r"Task failed with exception|Command exited with return code|Marking task as|"
+    r"Failure caused by|Bash command failed",
+    re.IGNORECASE,
+)
+
 _DATASET_PATTERNS = [
     re.compile(r'column "[^"]+" of relation "(?P<name>[\w.]+)"'),
     re.compile(r'relation "(?P<name>[\w.]+)"'),
@@ -75,6 +89,21 @@ def _last_python_exception(lines: list[str]) -> tuple[str, str, str] | None:
     return None
 
 
+def _cause_before(lines: list[str]) -> tuple[str | None, str] | None:
+    """(type, message) de la vraie cause quand l'opérateur n'a remonté qu'un échec générique :
+    bloc « Encountered an error » de dbt, sinon dernière ligne d'erreur explicite."""
+    for index in range(len(lines) - 1, -1, -1):
+        if _DBT_ENCOUNTERED.match(lines[index].strip()):
+            details = [ln.strip() for ln in lines[index + 1 :] if ln.strip()][:2]
+            if details:
+                return "dbt.RuntimeError", " : ".join(details)
+    for line in reversed(lines):
+        text = line.strip()
+        if _CAUSE_LINE.match(text) and not _AIRFLOW_NOISE.search(text):
+            return None, text
+    return None
+
+
 def _dataset_from(message: str) -> str | None:
     for pattern in _DATASET_PATTERNS:
         if match := pattern.search(message):
@@ -98,6 +127,11 @@ def extract(
 
     if (python := _last_python_exception(lines)) is not None:
         found_type, found_message, found_trace = python
+        if _WRAPPER_FAILURE.search(found_message):
+            starts = [i for i, line in enumerate(lines) if line.strip() == _TRACEBACK_START]
+            if (cause := _cause_before(lines[: starts[-1]])) is not None:
+                found_type = cause[0] or found_type
+                found_message = cause[1]
 
     for index, line in enumerate(lines):
         if match := _DBT_ERROR.match(line.strip()):
