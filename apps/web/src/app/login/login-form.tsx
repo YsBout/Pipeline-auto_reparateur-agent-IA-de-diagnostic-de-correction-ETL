@@ -21,6 +21,8 @@ import {
 } from "@/lib/auth";
 import { hasPendingInvitation } from "@/lib/invitation";
 
+import { RepairLoop } from "./repair-loop";
+
 export function LoginForm() {
   const { t, session } = useApp();
   const router = useRouter();
@@ -33,6 +35,8 @@ export function LoginForm() {
   const [factor, setFactor] = useState<Factor | null>(null);
   const [code, setCode] = useState("");
   const [domain, setDomain] = useState("");
+  const [method, setMethod] = useState<"password" | "link">("password");
+  const [ssoOpen, setSsoOpen] = useState(false);
   const aal = sessionAal(session ?? null);
 
   useEffect(() => {
@@ -60,7 +64,7 @@ export function LoginForm() {
 
   if (session && factor)
     return (
-      <Frame title={t.mfaTitle}>
+      <Frame title={t.mfaTitle} intro={t.mfaPrompt}>
         <form
           className="space-y-3"
           onSubmit={(event) => {
@@ -68,7 +72,6 @@ export function LoginForm() {
             run(() => verifyTotp(factor.id, code.trim()));
           }}
         >
-          <p className="text-sm text-muted">{t.mfaPrompt}</p>
           <input
             className={`${input} w-full text-center font-mono text-lg tracking-widest`}
             inputMode="numeric"
@@ -98,111 +101,153 @@ export function LoginForm() {
     }
   }
 
+  const domainHint = email.split("@")[1] ?? "";
   return (
-    <Frame title={t.signInTitle}>
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            run(() => signInWithPassword(email, password));
-          }}
-        >
-          <label className="block space-y-1 text-sm">
-            <span>{t.email}</span>
+    <Frame title={t.signInTitle} intro={t.loginTagline}>
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (method === "password") run(() => signInWithPassword(email, password));
+          else
+            run(async () => {
+              await sendMagicLink(email, callback());
+              setSent(true);
+            });
+        }}
+      >
+        <label className="block space-y-1.5 text-sm">
+          <span className="block font-medium">{t.email}</span>
+          <input
+            className={`${input} w-full py-2`}
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setSent(false);
+            }}
+          />
+        </label>
+        <div className="grid grid-cols-2 rounded-lg border bg-surface-muted/60 p-0.5 text-sm" role="tablist" aria-label={t.signInTitle}>
+          {(
+            [
+              ["password", t.methodPassword],
+              ["link", t.methodLink],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={method === value}
+              onClick={() => {
+                setMethod(value);
+                setError(null);
+              }}
+              className={`rounded-md px-3 py-1.5 transition-colors ${
+                method === value ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {method === "password" ? (
+          <label className="block space-y-1.5 text-sm">
+            <span className="block font-medium">{t.password}</span>
             <input
-              className={`${input} w-full`}
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <label className="block space-y-1 text-sm">
-            <span>{t.password}</span>
-            <input
-              className={`${input} w-full`}
+              className={`${input} w-full py-2`}
               type="password"
               autoComplete="current-password"
+              required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
-          <button
-            type="submit"
-            disabled={busy || !password}
-            className={`${primary} w-full py-2`}
-          >
-            {busy ? t.signingIn : t.signInWithPassword}
+        ) : (
+          <p className="text-sm text-muted">{t.magicLinkHelp}</p>
+        )}
+        <button type="submit" disabled={busy} className={`${primary} w-full py-2`}>
+          {busy ? t.signingIn : method === "password" ? t.signInWithPassword : t.sendMagicLink}
+        </button>
+        {sent && method === "link" && (
+          <p className="text-sm text-emerald-700 dark:text-emerald-300" role="status">
+            {t.magicLinkSent}
+          </p>
+        )}
+      </form>
+      {error && <ErrorBox message={error} />}
+      <div className="border-t pt-4 text-sm">
+        {!ssoOpen ? (
+          <button type="button" className="text-muted transition-colors hover:text-foreground" onClick={() => setSsoOpen(true)}>
+            {t.ssoTitle} <span aria-hidden="true">→</span>
           </button>
-        </form>
-        <div className="space-y-2 text-sm">
-          <p className="text-muted">{t.orMagicLink}</p>
-          <button
-            type="button"
-            disabled={busy || !email}
-            className={`${button} w-full py-2`}
-            onClick={() =>
+        ) : (
+          <form
+            className="space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault();
               run(async () => {
-                await sendMagicLink(email, `${window.location.origin}/auth/callback`);
-                setSent(true);
-              })
-            }
+                window.location.assign(await signInWithSso(domain.trim() || domainHint, callback()));
+              });
+            }}
           >
-            {t.sendMagicLink}
-          </button>
-          {sent && <p className="text-emerald-700 dark:text-emerald-300">{t.magicLinkSent}</p>}
-        </div>
-        <form
-          className="space-y-2 border-t pt-4 text-sm"
-          onSubmit={(event) => {
-            event.preventDefault();
-            run(async () => {
-              const target = domain.trim() || email.split("@")[1] || "";
-              window.location.assign(await signInWithSso(target, callback()));
-            });
-          }}
-        >
-          <p className="text-muted">{t.ssoTitle}</p>
-          <div className="flex gap-2">
-            <input
-              className={`${input} min-w-0 flex-1`}
-              placeholder={email.split("@")[1] || "entreprise.fr"}
-              aria-label={t.ssoDomain}
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-            />
-            <button type="submit" className={button} disabled={busy || !(domain.trim() || email.includes("@"))}>
-              {t.ssoSignIn}
-            </button>
-          </div>
-          {OAUTH_PROVIDERS.map((provider) => (
-            <a key={provider} className={`${button} w-full justify-center py-2`} href={oauthUrl(provider, callback())}>
-              {t.ssoProvider.replace("{provider}", provider)}
-            </a>
-          ))}
-        </form>
-        {error && <ErrorBox message={error} />}
+            <label className="block space-y-1.5">
+              <span className="block font-medium">{t.ssoTitle}</span>
+              <span className="flex gap-2">
+                <input
+                  className={`${input} min-w-0 flex-1`}
+                  placeholder={domainHint || "entreprise.fr"}
+                  aria-label={t.ssoDomain}
+                  autoFocus
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                />
+                <button type="submit" className={button} disabled={busy || !(domain.trim() || domainHint)}>
+                  {t.ssoUseDomain}
+                </button>
+              </span>
+            </label>
+            {OAUTH_PROVIDERS.map((provider) => (
+              <a key={provider} className={`${button} w-full justify-center py-2`} href={oauthUrl(provider, callback())}>
+                {t.ssoProvider.replace("{provider}", provider)}
+              </a>
+            ))}
+          </form>
+        )}
+      </div>
     </Frame>
   );
 }
 
-function Frame({ title, children }: { title: string; children: ReactNode }) {
+// Écran partagé : le formulaire à gauche, une réparation à droite. Le produit se montre avant
+// même la connexion ; la seule couleur de l'écran marque la Pull Request à valider.
+function Frame({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
   const { t } = useApp();
   return (
-    <main className="relative flex flex-1 items-center justify-center bg-background px-4 py-16">
-      <div className="absolute right-4 top-4 flex items-center gap-2">
-        <ThemeToggle />
-        <LocaleSelect />
-      </div>
-      <div className="w-full max-w-sm space-y-6 rounded-2xl border bg-surface p-8 shadow-sm">
-        <div className="space-y-3">
+    <main className="grid min-h-dvh flex-1 bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <section className="flex flex-col px-6 py-6 sm:px-10">
+        <header className="flex items-center gap-3">
           <Logo />
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          <p className="text-sm text-muted">{t.appName}</p>
+          <span className="text-sm font-medium max-[420px]:hidden">{t.appName}</span>
+          <span className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+            <LocaleSelect />
+          </span>
+        </header>
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center space-y-6 py-12">
+          <div className="space-y-2">
+            <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
+            {intro && <p className="text-sm text-muted">{intro}</p>}
+          </div>
+          {children}
         </div>
-        {children}
-      </div>
+      </section>
+      <aside className="hidden border-l bg-surface-muted/50 lg:flex lg:items-center lg:justify-center lg:p-12">
+        <RepairLoop />
+      </aside>
     </main>
   );
 }
