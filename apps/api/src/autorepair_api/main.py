@@ -31,6 +31,7 @@ from autorepair_api.routes import (
 from autorepair_core import Environment, Settings, get_settings
 from autorepair_core.db import Database
 from autorepair_core.events import EventPublisher, InngestPublisher, make_inngest_client
+from autorepair_core.git.check import workspace_provider
 from autorepair_core.git.github import GitHubApp, github_app_from_settings
 from autorepair_core.git.hosting import GitHosting
 from autorepair_core.llm.gateway import LiteLLMClient, LLMClient
@@ -80,6 +81,8 @@ def create_app(
             app.state.secrets = None  # coffre non configuré : routes LLM indisponibles
         # Hébergement Git des tenants : l'application GitHub.
         app.state.hosting = GitHosting(db, app.state.github)
+        # Lecture des dépôts telle que l'agent la fait, pour la vérification (F-06).
+        app.state.workspaces, _ = workspace_provider(db, settings, app.state.github)
         try:
             yield
         finally:

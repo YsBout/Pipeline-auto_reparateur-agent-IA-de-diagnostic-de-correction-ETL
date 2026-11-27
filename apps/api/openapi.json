@@ -2557,6 +2557,76 @@
         }
       }
     },
+    "/v1/tenants/{tenant_id}/git/check": {
+      "post": {
+        "tags": [
+          "dépôts Git"
+        ],
+        "summary": "Check Git Repositories",
+        "description": "Lit le dépôt de chaque pipeline (ou de `pipeline_id`) comme le fait l'agent : branche,\nrévision, nombre de fichiers et de modèles dbt, ou le motif précis d'un échec.",
+        "operationId": "check_git_repositories_v1_tenants__tenant_id__git_check_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "pipeline_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pipeline Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RepositoryCheck"
+                  },
+                  "title": "Response Check Git Repositories V1 Tenants  Tenant Id  Git Check Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tenants/{tenant_id}/git/connections/{provider}": {
       "delete": {
         "tags": [
@@ -9518,6 +9588,89 @@
           "comment"
         ],
         "title": "Rejection"
+      },
+      "RepositoryCheck": {
+        "properties": {
+          "pipeline_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Pipeline Id"
+          },
+          "pipeline_name": {
+            "type": "string",
+            "title": "Pipeline Name"
+          },
+          "repository": {
+            "type": "string",
+            "title": "Repository"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "default": 0
+          },
+          "models": {
+            "type": "integer",
+            "title": "Models",
+            "default": 0
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pipeline_id",
+          "pipeline_name",
+          "repository",
+          "ok",
+          "duration_ms",
+          "checked_at"
+        ],
+        "title": "RepositoryCheck"
       },
       "Role": {
         "properties": {

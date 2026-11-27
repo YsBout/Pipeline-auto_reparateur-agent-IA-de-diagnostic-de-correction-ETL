@@ -113,8 +113,86 @@ export function GitHub({ tenantId }: { tenantId: string }) {
         </>
       )}
       {connection && <RepositoryMap connection={connection} pipelines={pipelines} onChange={install} busy={action.busy} />}
+      {pipelines.some((p) => p.repository) && <AccessCheck tenantId={tenantId} />}
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
+  );
+}
+
+// Vérification à la demande : chaque dépôt lu comme l'agent le lit pendant un incident.
+// Un dépôt illisible dit pourquoi (App non installée sur ce dépôt, dossier absent…).
+function AccessCheck({ tenantId }: { tenantId: string }) {
+  const { t, locale } = useApp();
+  const action = useAction();
+  const [checks, setChecks] = useState<Schemas["RepositoryCheck"][] | null>(null);
+  const run = () =>
+    action.run(async () => {
+      setChecks(
+        unwrap(await api.POST("/v1/tenants/{tenant_id}/git/check", { params: { path: { tenant_id: tenantId } } })),
+      );
+    });
+  const seconds = (ms: number) =>
+    ms < 1000 ? `${ms} ms` : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
+  return (
+    <section className="space-y-2 border-t pt-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-medium">{t.repoCheckTitle}</h3>
+          <p className="text-xs text-muted">
+            {checks && checks.length > 0
+              ? t.repoCheckedAt.replace(
+                  "{time}",
+                  new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(new Date(checks[0].checked_at)),
+                )
+              : t.repoCheckHelp}
+          </p>
+        </div>
+        <button type="button" className={button} disabled={action.busy} onClick={run}>
+          {action.busy ? t.repoChecking : checks ? t.repoCheckAgain : t.repoCheckRun}
+        </button>
+      </div>
+      {checks && checks.length === 0 && <p className="text-sm text-muted">{t.repoCheckNone}</p>}
+      {checks && checks.length > 0 && (
+        <ul className="divide-y rounded-lg border text-sm">
+          {checks.map((check) => {
+            const warn = check.ok && check.models === 0;
+            const facts = {
+              "{branch}": check.branch ?? "",
+              "{revision}": check.revision ?? "",
+              "{files}": String(check.files),
+              "{models}": String(check.models),
+            };
+            const summary = Object.entries(facts).reduce(
+              (text, [key, value]) => text.replace(key, value),
+              check.branch ? t.repoCheckSummary : t.repoCheckLocal,
+            );
+            return (
+              <li key={check.pipeline_id} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-baseline sm:gap-4">
+                <span className="flex min-w-0 items-center gap-2">
+                  <StateDot state={!check.ok ? "error" : warn ? "paused" : "ok"} />
+                  <Link className="truncate font-medium hover:underline" href={`/pipelines/${check.pipeline_id}`}>
+                    {check.pipeline_name}
+                  </Link>
+                </span>
+                <span className="min-w-0 space-y-0.5">
+                  <span className="block truncate font-mono text-xs">{check.repository}</span>
+                  {check.ok ? (
+                    <span className="block text-xs text-muted">{warn ? t.repoCheckNoModels : summary}</span>
+                  ) : (
+                    <span className="block break-words text-xs text-red-700 dark:text-red-400">{check.error}</span>
+                  )}
+                </span>
+                <span className="text-xs tabular-nums text-muted">
+                  {check.ok && seconds(check.duration_ms)}
+                  {check.ok && check.duration_ms > 10_000 && ` · ${t.repoCheckSlow}`}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {action.error !== null && <ActionError error={action.error} />}
+    </section>
   );
 }
 

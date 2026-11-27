@@ -774,6 +774,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/git/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Git Repositories
+         * @description Lit le dépôt de chaque pipeline (ou de `pipeline_id`) comme le fait l'agent : branche,
+         *     révision, nombre de fichiers et de modèles dbt, ou le motif précis d'un échec.
+         */
+        post: operations["check_git_repositories_v1_tenants__tenant_id__git_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/git/connections/{provider}": {
         parameters: {
             query?: never;
@@ -3064,6 +3085,43 @@ export interface components {
             /** Comment */
             comment: string;
         };
+        /** RepositoryCheck */
+        RepositoryCheck: {
+            /**
+             * Pipeline Id
+             * Format: uuid
+             */
+            pipeline_id: string;
+            /** Pipeline Name */
+            pipeline_name: string;
+            /** Repository */
+            repository: string;
+            /** Ok */
+            ok: boolean;
+            /** Error */
+            error?: string | null;
+            /** Branch */
+            branch?: string | null;
+            /** Revision */
+            revision?: string | null;
+            /**
+             * Files
+             * @default 0
+             */
+            files: number;
+            /**
+             * Models
+             * @default 0
+             */
+            models: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+        };
         /** Role */
         Role: {
             /**
@@ -4875,6 +4933,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitConnection"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_git_repositories_v1_tenants__tenant_id__git_check_post: {
+        parameters: {
+            query?: {
+                pipeline_id?: string | null;
+            };
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryCheck"][];
                 };
             };
             /** @description Validation Error */

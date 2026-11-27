@@ -12,6 +12,7 @@ from autorepair_api.deps import DbDep, IdentityDep, RecentIdentityDep, require
 from autorepair_core import Settings
 from autorepair_core.events import FIX_APPLIED, EventPublisher
 from autorepair_core.git import connections, decisions, webhooks
+from autorepair_core.git.check import RepositoryCheck, check_repositories
 from autorepair_core.git.connections import InstallationRejectedError
 from autorepair_core.git.github import GitHubApp
 from autorepair_core.git.hosting import GitHosting
@@ -130,6 +131,18 @@ async def list_git_connections(
     """Connexions Git du tenant, avec les dépôts ouverts à l'App (lus chez GitHub)."""
     github: GitHubApp | None = request.app.state.github
     return await connections.list_connections(db, tenant_id, identity.user_id, github)
+
+
+@router.post("/tenants/{tenant_id}/git/check")
+async def check_git_repositories(
+    tenant_id: UUID, membership: ManageConnectors, identity: IdentityDep, db: DbDep,
+    request: Request, pipeline_id: UUID | None = None,
+) -> list[RepositoryCheck]:  # fmt: skip
+    """Lit le dépôt de chaque pipeline (ou de `pipeline_id`) comme le fait l'agent : branche,
+    révision, nombre de fichiers et de modèles dbt, ou le motif précis d'un échec."""
+    return await check_repositories(
+        db, tenant_id, identity.user_id, request.app.state.workspaces, pipeline_id
+    )
 
 
 @router.delete(

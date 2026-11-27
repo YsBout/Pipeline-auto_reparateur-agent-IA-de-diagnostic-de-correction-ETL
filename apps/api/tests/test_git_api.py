@@ -187,3 +187,70 @@ async def test_approval_outcome_and_four_eyes_refusal(
     approved = git_client.post(url, headers=auth(token))
     assert approved.status_code == 200, approved.text
     assert approved.json() == {"outcome": "approved"}
+
+
+def test_check_repositories_reads_them_like_the_agent(
+    git_client: TestClient, make_token: TokenFactory, fake: FakeGitHub
+) -> None:
+    fake.files = {
+        "dbt_project.yml": "name: shop\n",
+        "models/staging/stg_orders.sql": "select 1",
+        "models/marts/orders.sql": "select 1",
+    }
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(git_client, owner)
+    path = f"/v1/tenants/{tenant_id}"
+
+    def pipeline(name: str, repository: str | None) -> str:
+        body = {
+            "name": name,
+            "orchestrator": "airflow",
+            "external_id": name,
+            "repository": repository,
+        }
+        created = git_client.post(f"{path}/pipelines", json=body, headers=auth(owner))
+        assert created.status_code == 201, created.text
+        return str(created.json()["id"])
+
+    readable = pipeline("ventes", "acme/shop")
+    pipeline("stock", "acme/stock")
+    pipeline("sans-depot", None)
+
+    # Sans installation rattachée au tenant : le motif dit quoi faire.
+    [unconnected, _] = git_client.post(f"{path}/git/check", headers=auth(owner)).json()
+    assert unconnected["ok"] is False and "Connecter GitHub" in unconnected["error"]
+
+    url = git_client.get(f"{path}/git/github/install-url", headers=auth(owner)).json()["url"]
+    state = parse_qs(urlparse(url).query)["state"][0]
+    callback = {"installation_id": 42, "code": "bon-code", "state": state}
+    assert git_client.post("/v1/git/github/callback", json=callback, headers=auth(owner)).is_success
+
+    checks = {
+        c["repository"]: c for c in git_client.post(f"{path}/git/check", headers=auth(owner)).json()
+    }
+    assert set(checks) == {"acme/shop", "acme/stock"}
+    shop = checks["acme/shop"]
+    assert (shop["ok"], shop["branch"], shop["revision"], shop["models"]) == (
+        True,
+        "main",
+        "base-sha",
+        2,
+    )
+    assert shop["error"] is None
+    assert checks["acme/stock"]["ok"] is False
+    assert "n'est pas installée sur le dépôt" in checks["acme/stock"]["error"]
+
+    one = git_client.post(
+        f"{path}/git/check", params={"pipeline_id": readable}, headers=auth(owner)
+    )
+    assert [c["repository"] for c in one.json()] == ["acme/shop"]
+
+
+def test_check_repositories_requires_connectors_manage(
+    git_client: TestClient, make_token: TokenFactory
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(git_client, owner)
+    stranger, _, _ = make_token()
+    response = git_client.post(f"/v1/tenants/{tenant_id}/git/check", headers=auth(stranger))
+    assert response.status_code in (403, 404)
