@@ -1,6 +1,6 @@
 """Étapes 3 (chercher en mémoire) et 4 (corriger) de l'agent, appliquées à un incident."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from typing import Any, Literal
 from uuid import UUID
@@ -13,6 +13,7 @@ from autorepair_core.agent import memory
 from autorepair_core.agent.assist import llm_fix
 from autorepair_core.agent.budget import incident_budget
 from autorepair_core.agent.diagnosis import AGENT
+from autorepair_core.agent.review import review_fix
 from autorepair_core.connectors.service import relations_read_by
 from autorepair_core.db import Connection, Database
 from autorepair_core.fixes import catalogue, lineage
@@ -200,20 +201,48 @@ async def fix_step(
     # Pourquoi le modèle n'a rien donné : affiché sur l'incident avec la panne de l'agent.
     llm_trace: list[str] = []
 
-    async def ask_llm(llm: Gateway) -> FixProposal | None:
+    error = {k: row[k] for k in ("error_type", "error_message", "traceback")}
+
+    async def generate(llm: Gateway, remarks: Sequence[str] = ()) -> FixProposal | None:
         return await llm_fix(
             llm,
             tenant_id,
             incident_id,
             problem=problem,
             cause=row["cause"] or "",
-            error={k: row[k] for k in ("error_type", "error_message", "traceback")},
+            error=error,
             workspace=workspace,
             tables=tables,
-            feedback=feedback,
+            feedback=[*(feedback or []), *(f"Relecteur : {r}" for r in remarks)] or None,
             sensitive_columns=policy.sensitive_columns,
             trace=llm_trace,
         )
+
+    async def ask_llm(llm: Gateway) -> FixProposal | None:
+        proposal = await generate(llm)
+        if proposal is None:
+            return None
+        # Agent relecteur (désactivé par défaut) : une reprise au plus, avec ses remarques. Si la
+        # reprise échoue, le premier correctif poursuit : la sandbox reste le juge.
+        review = await review_fix(
+            llm, policy, tenant_id, incident_id,
+            problem=problem, cause=row["cause"] or "", error=error, proposal=proposal,
+            sensitive_columns=policy.sensitive_columns, trace=llm_trace,
+        )  # fmt: skip
+        if review is None:
+            return proposal
+        revised = None if review.approved else await generate(llm, review.remarks)
+        async with db.tenant(tenant_id) as conn:
+            await audit.record(
+                conn, AGENT, "fix.reviewed", "incident", incident_id,
+                {
+                    "attempt": attempt,
+                    "verdict": "approve" if review.approved else "revise",
+                    "remarks": list(review.remarks),
+                    "revised": revised is not None,
+                },
+            )  # fmt: skip
+        return revised or proposal
 
     proposal: FixProposal | None = None
     # Moteur « LLM » : le modèle propose d'abord ; sans profil LLM, le graphe d'états s'applique.

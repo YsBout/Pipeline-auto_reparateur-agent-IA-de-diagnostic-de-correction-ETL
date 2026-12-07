@@ -4,7 +4,7 @@ Ce document décrit comment l'agent unique de réparation devient un système d'
 sans perturber le projet existant. Il fixe les principes, le contrat commun des agents, la
 migration des données, l'ordre des changements et la façon de revenir en arrière.
 
-Suivi des étapes livrées : `AVANCEMENT.md`.
+Suivi des étapes livrées : `AVANCEMENT.md`. État : étapes 1 (fondations) et 2 (relecteur) livrées.
 
 ## 1. Point de départ
 
@@ -109,6 +109,21 @@ Chaque étape est une Pull Request, fusionnée seulement après validation.
 | 3 | **Correcteurs par catégorie** : consignes et exemples propres à chaque catégorie du diagnostic, repli sur le correcteur général | Oui, si activé | Même série de tests ; correcteur général inchangé pour les catégories non couvertes |
 | 4 | **Analyste de données** (`agent/analysis.py`) dans `qualifier` : confirme ou corrige la cause sur l'échantillon masqué | Oui, si activé | Uniquement sur l'échantillon masqué ; jamais d'envoi brut sans confirmation ; mêmes tests |
 | 5 | **Profils d'agent par pipeline** : choisir pour chaque pipeline les agents actifs et leurs modèles | Oui | Pipeline sans profil = réglages du tenant |
+
+### Relecteur (étape 2), tel que livré
+
+- Module `agent/review.py`, appelé dans `fix_step` (`agent/repair.py`) uniquement pour un correctif
+  proposé par le LLM, quand l'agent `reviewer` est activé.
+- Il reçoit le diagnostic, l'erreur et le diff du correctif, jamais l'échantillon de données.
+- Verdict `approve` : le correctif poursuit vers la sandbox. Verdict `revise` : ses remarques sont
+  renvoyées **une fois** au correcteur (« Relecteur : … » dans le retour de la tentative). Si la
+  reprise échoue, le premier correctif poursuit : la sandbox reste le juge.
+- Une remarque doit citer le correctif entre guillemets, mot pour mot ; une demande de reprise sans
+  remarque vérifiable est ignorée.
+- Événement d'audit `fix.reviewed` (verdict, remarques, reprise), affiché dans la chronologie de
+  l'incident.
+- Interface : tâche « Relecture » dans Intégrations › Modèles de langage ; interrupteur
+  « Relecteur » dans Administration › Agent › Agents spécialisés.
 
 ## 7. Vérification à chaque étape
 

@@ -42,6 +42,10 @@ const DOTS: Record<Tone, string> = {
 };
 
 function title(t: Messages, event: Event): { text: string; tone: Tone } {
+  if (event.action === "fix.reviewed") {
+    if (event.data?.verdict === "approve") return { text: t.tlReviewApproved, tone: "good" };
+    return { text: event.data?.revised ? t.tlReviewRevised : t.tlReviewKept, tone: "neutral" };
+  }
   if (event.action === "fix.tested") {
     return event.data?.passed ? { text: t.tlTestPassed, tone: "good" } : { text: t.tlTestFailed, tone: "bad" };
   }
@@ -63,6 +67,8 @@ function detail(event: Event): string | null {
       return list(d.failed_checks) || null;
     case "fix.held_by_policy":
       return list(d.reasons);
+    case "fix.reviewed":
+      return Array.isArray(d.remarks) && d.remarks.length ? d.remarks.map(String).join("\n") : null;
     case "fix.untestable":
     case "agent.escalated":
       return (d.reason as string | null) ?? null;
@@ -108,7 +114,7 @@ export function Timeline({ tenantId, incidentId, version }: { tenantId: string; 
                 {formatDate(locale, event.at)}
                 {event.actor_type === "user" ? ` · ${t.tlByUser}` : ""}
               </p>
-              {extra && <p className="mt-1 break-words font-mono text-xs text-muted">{extra}</p>}
+              {extra && <p className="mt-1 whitespace-pre-line break-words font-mono text-xs text-muted">{extra}</p>}
               {pr && (
                 <a className="mt-1 inline-block text-xs font-medium text-brand hover:underline" href={pr} target="_blank" rel="noreferrer">
                   {pr.replace(/^https:\/\/github\.com\//, "")}
