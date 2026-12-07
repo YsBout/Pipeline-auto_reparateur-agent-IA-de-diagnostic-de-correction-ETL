@@ -15,6 +15,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from autorepair_core.agent.category_fixers import CategoryFixer
 from autorepair_core.fixes.catalogue import Problem
 from autorepair_core.fixes.models import FixForm, FixProposal
 from autorepair_core.fixes.static_check import StaticCheckError, check_changes
@@ -233,8 +234,11 @@ async def llm_fix(
     feedback: list[str] | None = None,
     sensitive_columns: Sequence[str] = (),
     trace: list[str] | None = None,
+    specialist: CategoryFixer | None = None,
 ) -> FixProposal | None:
-    """Correctif proposé par le modèle, ou None ; `trace` reçoit le motif d'un None."""
+    """Correctif proposé par le modèle, ou None ; `trace` reçoit le motif d'un None.
+    `specialist` : correcteur de la catégorie de la panne, dont la méthode s'ajoute aux
+    consignes générales (docs/SYSTEME_MULTI_AGENT.md, étape 3)."""
     notes = trace if trace is not None else []
     files = relevant_files(problem, workspace)
     if not files:
@@ -266,8 +270,13 @@ async def llm_fix(
             "echec_de_la_tentative_precedente": feedback or [],
         }
 
+    instructions = FIX_INSTRUCTIONS
+    if specialist is not None:
+        instructions += (
+            f"\n\nTu es le correcteur spécialisé « {specialist.label} ». {specialist.method}"
+        )
     result = await gateway.structured(
-        tenant_id, "fix_generation", instructions=FIX_INSTRUCTIONS, payload=build, schema=LLMFix,
+        tenant_id, "fix_generation", instructions=instructions, payload=build, schema=LLMFix,
         incident_id=incident_id, trace=notes,
     )  # fmt: skip
     if result is None:
@@ -302,6 +311,14 @@ async def llm_fix(
         summary=result.value.summary,
         changes=tuple(changes),
         confidence=round(min(result.value.confidence, MAX_FIX_CONFIDENCE) * problem.confidence, 3),
-        notes=("Correctif généré par le modèle : à relire avec attention.", *result.value.notes),
-        parameters={"llm_profile_id": str(result.profile_id), "llm_call_id": str(result.call_id)},
+        notes=(
+            "Correctif généré par le modèle : à relire avec attention.",
+            *([f"Correcteur spécialisé : {specialist.label}."] if specialist else []),
+            *result.value.notes,
+        ),
+        parameters={
+            "llm_profile_id": str(result.profile_id),
+            "llm_call_id": str(result.call_id),
+            **({"specialist": specialist.category} if specialist else {}),
+        },
     )

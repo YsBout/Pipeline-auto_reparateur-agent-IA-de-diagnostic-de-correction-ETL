@@ -114,19 +114,27 @@ function Editor({ tenantId, scope, saved, onSaved }: { tenantId: string; scope: 
         </Card>
         <Card title={t.specialistsTitle} description={t.specialistsHelp}>
           <Rows>
-            <Toggle
-              label={t.specialistReviewer}
-              help={t.specialistReviewerHelp}
-              checked={(draft.specialist_agents ?? []).includes("reviewer")}
-              onChange={(on) =>
-                set(
-                  "specialist_agents",
-                  on
-                    ? [...new Set([...(draft.specialist_agents ?? []), "reviewer" as const])]
-                    : (draft.specialist_agents ?? []).filter((key) => key !== "reviewer"),
-                )
-              }
-            />
+            {(
+              [
+                ["reviewer", t.specialistReviewer, t.specialistReviewerHelp],
+                ["category_fixers", t.specialistCategoryFixers, t.specialistCategoryFixersHelp],
+              ] as const
+            ).map(([key, label, help]) => (
+              <Toggle
+                key={key}
+                label={label}
+                help={help}
+                checked={(draft.specialist_agents ?? []).includes(key)}
+                onChange={(on) =>
+                  set(
+                    "specialist_agents",
+                    on
+                      ? [...new Set([...(draft.specialist_agents ?? []), key])]
+                      : (draft.specialist_agents ?? []).filter((k) => k !== key),
+                  )
+                }
+              />
+            ))}
           </Rows>
         </Card>
       </>

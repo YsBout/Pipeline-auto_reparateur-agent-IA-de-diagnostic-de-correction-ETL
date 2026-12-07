@@ -12,6 +12,7 @@ from autorepair_core.administration import policy_for
 from autorepair_core.agent import memory
 from autorepair_core.agent.assist import llm_fix
 from autorepair_core.agent.budget import incident_budget
+from autorepair_core.agent.category_fixers import category_fixer
 from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.agent.review import review_fix
 from autorepair_core.connectors.service import relations_read_by
@@ -216,6 +217,8 @@ async def fix_step(
             feedback=[*(feedback or []), *(f"Relecteur : {r}" for r in remarks)] or None,
             sensitive_columns=policy.sensitive_columns,
             trace=llm_trace,
+            # Correcteur de la catégorie de la panne, si activé ; sinon le correcteur général.
+            specialist=category_fixer(policy, problem.category),
         )
 
     async def ask_llm(llm: Gateway) -> FixProposal | None:

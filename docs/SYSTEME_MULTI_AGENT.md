@@ -4,7 +4,7 @@ Ce document décrit comment l'agent unique de réparation devient un système d'
 sans perturber le projet existant. Il fixe les principes, le contrat commun des agents, la
 migration des données, l'ordre des changements et la façon de revenir en arrière.
 
-Suivi des étapes livrées : `AVANCEMENT.md`. État : étapes 1 (fondations) et 2 (relecteur) livrées.
+Suivi des étapes livrées : `AVANCEMENT.md`. État : étapes 1 (fondations), 2 (relecteur) et 3 (correcteurs par catégorie) livrées.
 
 ## 1. Point de départ
 
@@ -124,6 +124,20 @@ Chaque étape est une Pull Request, fusionnée seulement après validation.
   l'incident.
 - Interface : tâche « Relecture » dans Intégrations › Modèles de langage ; interrupteur
   « Relecteur » dans Administration › Agent › Agents spécialisés.
+
+### Correcteurs par catégorie (étape 3), tels que livrés
+
+- Module `agent/category_fixers.py` : un spécialiste par catégorie connue du diagnostic (schéma,
+  format, valeurs, doublons, encodage, contraintes), avec sa méthode (ce qu'il faut vérifier, la
+  forme de correctif attendue, les pièges).
+- Quand l'agent `category_fixers` est activé, la méthode du spécialiste s'ajoute aux consignes du
+  correcteur général dans `assist.llm_fix`. Même tâche `fix_generation`, donc même modèle, même
+  budget, mêmes contrôles (contrôle statique, relecteur, sandbox).
+- Catégorie « inconnue » : correcteur général, comme avant.
+- Le correctif garde la trace du spécialiste : note « Correcteur spécialisé : … » et paramètre
+  `specialist`.
+- Interface : interrupteur « Correcteurs par catégorie » dans Administration › Agent › Agents
+  spécialisés.
 
 ## 7. Vérification à chaque étape
 
