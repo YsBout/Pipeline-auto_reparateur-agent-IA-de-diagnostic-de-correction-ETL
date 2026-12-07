@@ -9,6 +9,7 @@ import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { PageHeader, type TabItem, Tabs } from "@/components/ui";
 import { StateDot } from "@/components/wiring";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
+import { AgentProfiles } from "./agent-profiles";
 import { Bench } from "./bench";
 import { AuditLog, SensitiveActions } from "./data";
 import { PolicyEditor } from "./policy";
@@ -38,6 +39,7 @@ function Admin() {
           <>
             <AgentSwitch membership={membership} />
             <PolicyEditor tenantId={tenantId} scope="agent" />
+            <AgentProfiles tenantId={tenantId} />
           </>
         ),
       },

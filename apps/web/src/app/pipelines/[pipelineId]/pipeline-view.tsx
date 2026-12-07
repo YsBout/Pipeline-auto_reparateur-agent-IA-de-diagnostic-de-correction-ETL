@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { use } from "react";
 
-import { useApp } from "@/components/app-context";
+import { useApp, useResource } from "@/components/app-context";
 import { button, Card, ensureOk, Field, input, useAction } from "@/components/forms";
 import { ArrowLeftIcon, CheckIcon } from "@/components/icons";
 import { RepairRail } from "@/components/rail";
@@ -216,6 +216,7 @@ function Settings({
               <option value={1}>{t.autonomy1}</option>
             </select>
           </Field>
+          <AgentProfileField tenantId={tenantId} pipeline={pipeline} onSaved={onSaved} />
           <div className="flex items-center justify-between gap-3 text-sm">
             <Badge tone={pipeline.agent_paused ? "warning" : "good"} dot>
               {pipeline.agent_paused ? t.paused : t.active}
@@ -233,5 +234,52 @@ function Settings({
       )}
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
+  );
+}
+
+// Profil d'agent du pipeline (docs/SYSTEME_MULTI_AGENT.md) : moteur et agents spécialisés propres
+// à ce pipeline ; sans profil, les réglages du tenant s'appliquent.
+function AgentProfileField({
+  tenantId,
+  pipeline,
+  onSaved,
+}: {
+  tenantId: string;
+  pipeline: Schemas["Pipeline"];
+  onSaved: () => void;
+}) {
+  const { t } = useApp();
+  const action = useAction();
+  const { data } = useResource(
+    () => api.GET("/v1/tenants/{tenant_id}/agent-profiles", { params: { path: { tenant_id: tenantId } } }).then(unwrap),
+    [tenantId],
+  );
+  return (
+    <Field label={t.agentProfile}>
+      <select
+        className={`${input} w-full`}
+        value={pipeline.agent_profile_id ?? ""}
+        disabled={action.busy || !data}
+        onChange={(e) =>
+          action.run(async () => {
+            ensureOk(
+              await api.PUT("/v1/tenants/{tenant_id}/pipelines/{pipeline_id}/agent-profile", {
+                params: { path: { tenant_id: tenantId, pipeline_id: pipeline.id } },
+                body: { agent_profile_id: e.target.value || null },
+              }),
+            );
+            onSaved();
+          })
+        }
+      >
+        <option value="">{t.agentProfileTenant}</option>
+        {(data ?? []).map((profile) => (
+          <option key={profile.id} value={profile.id}>
+            {profile.name}
+          </option>
+        ))}
+      </select>
+      {action.error !== null && <ActionError error={action.error} />}
+    </Field>
   );
 }

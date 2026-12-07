@@ -444,6 +444,68 @@ export interface paths {
         patch: operations["update_pipeline_v1_tenants__tenant_id__pipelines__pipeline_id__patch"];
         trace?: never;
     };
+    "/v1/tenants/{tenant_id}/agent-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Agent Profiles
+         * @description Profils d'agent du tenant (docs/SYSTEME_MULTI_AGENT.md), avec leurs pipelines.
+         */
+        get: operations["list_agent_profiles_v1_tenants__tenant_id__agent_profiles_get"];
+        put?: never;
+        /** Create Agent Profile */
+        post: operations["create_agent_profile_v1_tenants__tenant_id__agent_profiles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/agent-profiles/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Agent Profile */
+        put: operations["update_agent_profile_v1_tenants__tenant_id__agent_profiles__profile_id__put"];
+        post?: never;
+        /**
+         * Delete Agent Profile
+         * @description Ses pipelines reviennent aux réglages du tenant.
+         */
+        delete: operations["delete_agent_profile_v1_tenants__tenant_id__agent_profiles__profile_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tenants/{tenant_id}/pipelines/{pipeline_id}/agent-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign Agent Profile
+         * @description Profil d'agent suivi par le pipeline ; `null` : réglages du tenant.
+         */
+        put: operations["assign_agent_profile_v1_tenants__tenant_id__pipelines__pipeline_id__agent_profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tenants/{tenant_id}/agent": {
         parameters: {
             query?: never;
@@ -1587,6 +1649,54 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentProfile */
+        AgentProfile: {
+            /** Name */
+            name: string;
+            /**
+             * Agent Engine
+             * @default state_graph
+             * @enum {string}
+             */
+            agent_engine: "state_graph" | "llm";
+            /** Specialist Agents */
+            specialist_agents?: ("reviewer" | "data_analyst" | "category_fixers")[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Pipeline Ids */
+            pipeline_ids?: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AgentProfileAssignment */
+        AgentProfileAssignment: {
+            /** Agent Profile Id */
+            agent_profile_id: string | null;
+        };
+        /** AgentProfileSettings */
+        AgentProfileSettings: {
+            /** Name */
+            name: string;
+            /**
+             * Agent Engine
+             * @default state_graph
+             * @enum {string}
+             */
+            agent_engine: "state_graph" | "llm";
+            /** Specialist Agents */
+            specialist_agents?: ("reviewer" | "data_analyst" | "category_fixers")[];
+        };
         /** AgentSwitch */
         AgentSwitch: {
             /** Paused */
@@ -2756,6 +2866,8 @@ export interface components {
             connector_id?: string | null;
             /** Source Connector Id */
             source_connector_id?: string | null;
+            /** Agent Profile Id */
+            agent_profile_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -4387,6 +4499,172 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Pipeline"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_agent_profiles_v1_tenants__tenant_id__agent_profiles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_agent_profile_v1_tenants__tenant_id__agent_profiles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentProfileSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_agent_profile_v1_tenants__tenant_id__agent_profiles__profile_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentProfileSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_agent_profile_v1_tenants__tenant_id__agent_profiles__profile_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_agent_profile_v1_tenants__tenant_id__pipelines__pipeline_id__agent_profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentProfileAssignment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

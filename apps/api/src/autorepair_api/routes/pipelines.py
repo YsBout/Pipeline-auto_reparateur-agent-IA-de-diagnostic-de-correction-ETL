@@ -13,8 +13,9 @@ from autorepair_api.deps import (
     require,
 )
 from autorepair_api.schemas import AgentSwitch, IncidentDetail, PipelineCreate, PipelineUpdate
-from autorepair_core import openlineage, pipelines
+from autorepair_core import agent_profiles, openlineage, pipelines
 from autorepair_core.agent import bench, diagnosis, verify
+from autorepair_core.agent_profiles import AgentProfile, AgentProfileSettings
 from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import Incident, TimelineEvent
 from autorepair_core.events import BENCH_REQUESTED, INCIDENT_OPENED, EventPublisher
@@ -82,6 +83,77 @@ async def update_pipeline(
         autonomy_level=body.autonomy_level,
         agent_paused=body.agent_paused,
     )
+
+
+class AgentProfileAssignment(BaseModel):
+    agent_profile_id: UUID | None
+
+
+@router.get("/agent-profiles")
+async def list_agent_profiles(
+    tenant_id: UUID, membership: MembershipDep, identity: IdentityDep, db: DbDep
+) -> list[AgentProfile]:
+    """Profils d'agent du tenant (docs/SYSTEME_MULTI_AGENT.md), avec leurs pipelines."""
+    return await agent_profiles.list_agent_profiles(db, tenant_id, identity.user_id)
+
+
+@router.post("/agent-profiles", status_code=status.HTTP_201_CREATED)
+async def create_agent_profile(
+    tenant_id: UUID, body: AgentProfileSettings, membership: ManagePolicies,
+    identity: IdentityDep, db: DbDep,
+) -> AgentProfile:  # fmt: skip
+    try:
+        return await agent_profiles.create_agent_profile(
+            db, tenant_id, Actor(type="user", id=identity.user_id), body
+        )
+    except agent_profiles.AgentProfileNameTakenError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "un profil porte déjà ce nom") from exc
+
+
+@router.put("/agent-profiles/{profile_id}")
+async def update_agent_profile(
+    tenant_id: UUID, profile_id: UUID, body: AgentProfileSettings, membership: ManagePolicies,
+    identity: IdentityDep, db: DbDep,
+) -> AgentProfile:  # fmt: skip
+    try:
+        return await agent_profiles.update_agent_profile(
+            db, tenant_id, Actor(type="user", id=identity.user_id), profile_id, body
+        )
+    except agent_profiles.AgentProfileNameTakenError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "un profil porte déjà ce nom") from exc
+    except agent_profiles.AgentProfileNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "profil introuvable") from exc
+
+
+@router.delete("/agent-profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_agent_profile(
+    tenant_id: UUID, profile_id: UUID, membership: ManagePolicies, identity: IdentityDep,
+    db: DbDep,
+) -> Response:  # fmt: skip
+    """Ses pipelines reviennent aux réglages du tenant."""
+    try:
+        await agent_profiles.delete_agent_profile(
+            db, tenant_id, Actor(type="user", id=identity.user_id), profile_id
+        )
+    except agent_profiles.AgentProfileNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "profil introuvable") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/pipelines/{pipeline_id}/agent-profile", status_code=status.HTTP_204_NO_CONTENT)
+async def assign_agent_profile(
+    tenant_id: UUID, pipeline_id: UUID, body: AgentProfileAssignment,
+    membership: ManagePolicies, identity: IdentityDep, db: DbDep,
+) -> Response:  # fmt: skip
+    """Profil d'agent suivi par le pipeline ; `null` : réglages du tenant."""
+    try:
+        await agent_profiles.assign_agent_profile(
+            db, tenant_id, Actor(type="user", id=identity.user_id), pipeline_id,
+            body.agent_profile_id,
+        )  # fmt: skip
+    except agent_profiles.AgentProfileNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "pipeline ou profil introuvable") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/agent", status_code=status.HTTP_204_NO_CONTENT)

@@ -398,7 +398,8 @@ async def execute_run(
             return None
         cur = await conn.execute(
             "select id, name, orchestrator, external_id, repository, git_provider, "
-            "autonomy_level, agent_paused, connector_id, source_connector_id, created_at, "
+            "autonomy_level, agent_paused, connector_id, source_connector_id, agent_profile_id, "
+            "created_at, "
             "updated_at from app.pipelines where id = %s",
             (row["pipeline_id"],),
         )

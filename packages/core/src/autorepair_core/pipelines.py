@@ -57,6 +57,8 @@ class Pipeline(BaseModel):
     # Connecteur d'orchestrateur (F-03) et source en lecture seule (F-07) rattachés.
     connector_id: UUID | None = None
     source_connector_id: UUID | None = None
+    # Profil d'agent du pipeline (docs/SYSTEME_MULTI_AGENT.md) ; None : réglages du tenant.
+    agent_profile_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -102,7 +104,7 @@ async def register_from_event(
     """Pipeline connu, ou créé au premier événement reçu avec le niveau par défaut."""
     cur = await conn.execute(
         "select id, name, orchestrator, external_id, repository, git_provider, autonomy_level, "
-        "agent_paused, connector_id, source_connector_id, created_at, updated_at "
+        "agent_paused, connector_id, source_connector_id, agent_profile_id, created_at, updated_at "
         "from app.pipelines where orchestrator = %s and external_id = %s",
         (orchestrator, external_id),
     )
@@ -116,7 +118,7 @@ async def register_from_event(
         on conflict (tenant_id, orchestrator, external_id)
           do update set updated_at = app.pipelines.updated_at
         returning id, name, orchestrator, external_id, repository, git_provider, autonomy_level,
-          agent_paused, connector_id, source_connector_id, created_at, updated_at
+          agent_paused, connector_id, source_connector_id, agent_profile_id, created_at, updated_at
         """,
         (name, orchestrator, external_id),
     )
@@ -136,7 +138,8 @@ async def list_pipelines(db: Database, tenant_id: UUID, user_id: UUID) -> list[P
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
             "select id, name, orchestrator, external_id, repository, git_provider, autonomy_level, "
-            "agent_paused, connector_id, source_connector_id, created_at, updated_at "
+            "agent_paused, connector_id, source_connector_id, agent_profile_id, created_at, "
+            "updated_at "
             "from app.pipelines order by name"
         )
         return [Pipeline.model_validate(row) for row in await cur.fetchall()]
@@ -169,7 +172,8 @@ async def update_pipeline(
               updated_at = now()
             where id = %(id)s
             returning id, name, orchestrator, external_id, repository, git_provider, autonomy_level,
-              agent_paused, connector_id, source_connector_id, created_at, updated_at
+              agent_paused, connector_id, source_connector_id, agent_profile_id, created_at,
+              updated_at
             """,
             {
                 "id": pipeline_id,
@@ -235,7 +239,7 @@ async def _insert(
           (tenant_id, name, orchestrator, external_id, repository, autonomy_level)
         values (app.current_tenant_id(), %s, %s, %s, %s, %s)
         returning id, name, orchestrator, external_id, repository, git_provider, autonomy_level,
-          agent_paused, connector_id, source_connector_id, created_at, updated_at
+          agent_paused, connector_id, source_connector_id, agent_profile_id, created_at, updated_at
         """,
         (name, orchestrator, external_id, repository, int(autonomy_level)),
     )
@@ -245,7 +249,7 @@ async def _insert(
 async def _get(conn: Connection, pipeline_id: UUID) -> Pipeline:
     cur = await conn.execute(
         "select id, name, orchestrator, external_id, repository, git_provider, autonomy_level, "
-        "agent_paused, connector_id, source_connector_id, created_at, updated_at "
+        "agent_paused, connector_id, source_connector_id, agent_profile_id, created_at, updated_at "
         "from app.pipelines where id = %s",
         (pipeline_id,),
     )

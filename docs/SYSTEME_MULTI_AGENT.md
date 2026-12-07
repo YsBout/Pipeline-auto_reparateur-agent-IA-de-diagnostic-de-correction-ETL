@@ -4,7 +4,7 @@ Ce document décrit comment l'agent unique de réparation devient un système d'
 sans perturber le projet existant. Il fixe les principes, le contrat commun des agents, la
 migration des données, l'ordre des changements et la façon de revenir en arrière.
 
-Suivi des étapes livrées : `AVANCEMENT.md`. État : étapes 1 (fondations), 2 (relecteur), 3 (correcteurs par catégorie) et 4 (analyste de données) livrées.
+Suivi des étapes livrées : `AVANCEMENT.md`. État : les cinq étapes sont livrées (fondations, relecteur, correcteurs par catégorie, analyste de données, profils d'agent par pipeline).
 
 ## 1. Point de départ
 
@@ -94,6 +94,7 @@ fait qu'ajouter.
 | Migration | Contenu | Effet sur l'existant |
 |---|---|---|
 | `20261207000100_specialist_agents.sql` | Tâches LLM `review` et `data_analysis` acceptées dans `app.llm_assignments` ; colonne `app.tenant_policies.specialist_agents text[]` (défaut vide, valeurs limitées aux agents connus) | Aucun : les affectations existantes restent valides, la liste vide désactive tous les agents |
+| `20261207000200_agent_profiles.sql` | Table `app.agent_profiles` (nom, moteur, agents spécialisés ; isolée par tenant, RLS) ; colonne `app.pipelines.agent_profile_id` (vide par défaut, remise à vide si le profil est supprimé) | Aucun : sans profil, un pipeline suit la politique du tenant |
 
 Les migrations des étapes suivantes, s'il en faut, suivent le même modèle : élargir une contrainte,
 ajouter une colonne avec une valeur par défaut neutre.
@@ -154,6 +155,21 @@ Chaque étape est une Pull Request, fusionnée seulement après validation.
   correcteur reçoit.
 - Événement d'audit `incident.analyzed`, affiché dans la chronologie. Tâche « Analyse des
   données » dans Intégrations › Modèles de langage ; interrupteur dans Administration › Agent.
+
+### Profils d'agent par pipeline (étape 5), tels que livrés
+
+- Module `agent_profiles.py` : profils nommés (moteur `state_graph` ou `llm`, agents spécialisés
+  actifs), créés, modifiés et supprimés dans Administration › Agent › Profils d'agent.
+- Affectation sur la fiche de chaque pipeline (Réglages › Profil d'agent) ; « Réglages du tenant »
+  par défaut.
+- `policy_for_pipeline` : politique du tenant, avec le moteur et les agents spécialisés du profil
+  du pipeline s'il en a un. Utilisée par les étapes « Qualifier » et « Corriger ». Le reste de la
+  politique (seuils, budgets, conservation, validation) reste celui du tenant.
+- Les modèles LLM restent affectés par tâche, pour tout le tenant : un profil ne choisit pas encore
+  ses propres modèles (évolution possible : affectations de modèles par profil).
+- API : `GET/POST /tenants/{id}/agent-profiles`, `PUT/DELETE /tenants/{id}/agent-profiles/{id}`,
+  `PUT /tenants/{id}/pipelines/{id}/agent-profile` (gestion des politiques). Profils inclus dans
+  l'export des données du tenant.
 
 ## 7. Vérification à chaque étape
 

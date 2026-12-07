@@ -218,6 +218,7 @@ EXPORTED: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("bench_runs", ()),
     ("git_connections", ()),
     ("tenant_policies", ()),
+    ("agent_profiles", ()),
     ("llm_profiles", ()),
     ("llm_assignments", ()),
     ("llm_calls", ()),
