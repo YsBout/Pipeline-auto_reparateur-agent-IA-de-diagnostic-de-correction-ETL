@@ -41,6 +41,8 @@ Pour voir l'agent réparer une panne réelle en local (base PostgreSQL locale, d
 
 Le guide complet est dans [docs/INSTALLATION.md](./docs/INSTALLATION.md) : étapes manuelles, premier parcours, intégrations (GitHub, LLM, e-mail, E2B, S3), préproduction et dépannage.
 
+Évolution vers un système d'agents spécialisés : [docs/SYSTEME_MULTI_AGENT.md](./docs/SYSTEME_MULTI_AGENT.md).
+
 ## Lancer les services
 
 `dev.cmd` (ou `scripts\autorepair.ps1 dev`) lance tout d'un coup :

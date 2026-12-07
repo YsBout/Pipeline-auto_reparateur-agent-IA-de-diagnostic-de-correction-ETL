@@ -3382,7 +3382,9 @@
                 "qualification",
                 "fix_generation",
                 "explanation",
-                "embeddings"
+                "embeddings",
+                "review",
+                "data_analysis"
               ],
               "type": "string",
               "title": "Task"
@@ -9082,6 +9084,19 @@
             ],
             "title": "Agent Engine",
             "default": "state_graph"
+          },
+          "specialist_agents": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "reviewer",
+                "data_analyst",
+                "category_fixers"
+              ]
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Specialist Agents"
           }
         },
         "type": "object",

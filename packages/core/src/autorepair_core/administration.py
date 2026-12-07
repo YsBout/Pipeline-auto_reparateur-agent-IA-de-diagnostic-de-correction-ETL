@@ -24,6 +24,7 @@ from autorepair_core.tenancy.models import Actor
 DELETION_GRACE = timedelta(days=7)
 EXPORT_FORMAT = "autorepair-export/1"
 
+SpecialistKey = Literal["reviewer", "data_analyst", "category_fixers"]
 ColumnName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
 
 
@@ -50,6 +51,8 @@ class Policy(BaseModel):
     require_sso: bool = False
     # Chapitre 4 : graphe d'états (règles et catalogue d'abord) ou LLM d'abord, avec repli.
     agent_engine: Literal["state_graph", "llm"] = "state_graph"
+    # Agents spécialisés actifs (docs/SYSTEME_MULTI_AGENT.md) ; aucun par défaut.
+    specialist_agents: list[SpecialistKey] = Field(default_factory=list, max_length=10)
 
 
 class AdministrationError(Exception):
@@ -66,7 +69,7 @@ async def policy_for(conn: Connection) -> Policy:
         "runs_retention_days, samples_retention_days, incidents_retention_days, four_eyes, "
         "dual_approval_risk, reuse_min_similarity::float, incident_token_budget, "
         "incident_max_minutes, validation_reminder_hours, require_mfa, require_sso, "
-        "agent_engine from app.tenant_policies"
+        "agent_engine, specialist_agents from app.tenant_policies"
     )
     row = await cur.fetchone()
     return Policy() if row is None else Policy.model_validate(row)
@@ -80,6 +83,7 @@ async def get_policy(db: Database, tenant_id: UUID, user_id: UUID) -> Policy:
 async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Policy) -> Policy:
     values = policy.model_dump()
     values["sensitive_columns"] = sorted({c.lower() for c in policy.sensitive_columns})
+    values["specialist_agents"] = sorted(set(policy.specialist_agents))
     async with db.tenant(tenant_id, actor.id) as conn:
         before = await policy_for(conn)
         await conn.execute(
@@ -89,13 +93,13 @@ async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Pol
                runs_retention_days, samples_retention_days, incidents_retention_days, four_eyes,
                dual_approval_risk, reuse_min_similarity, incident_token_budget,
                incident_max_minutes, validation_reminder_hours, require_mfa, require_sso,
-               agent_engine)
+               agent_engine, specialist_agents)
             values (app.current_tenant_id(), %(min_fix_confidence)s, %(max_changed_files)s,
                     %(sensitive_columns)s, %(keep_samples)s, %(runs_retention_days)s,
                     %(samples_retention_days)s, %(incidents_retention_days)s, %(four_eyes)s,
                     %(dual_approval_risk)s, %(reuse_min_similarity)s, %(incident_token_budget)s,
                     %(incident_max_minutes)s, %(validation_reminder_hours)s, %(require_mfa)s,
-                    %(require_sso)s, %(agent_engine)s)
+                    %(require_sso)s, %(agent_engine)s, %(specialist_agents)s)
             on conflict (tenant_id) do update set
               min_fix_confidence = excluded.min_fix_confidence,
               max_changed_files = excluded.max_changed_files,
@@ -113,6 +117,7 @@ async def update_policy(db: Database, tenant_id: UUID, actor: Actor, policy: Pol
               require_mfa = excluded.require_mfa,
               require_sso = excluded.require_sso,
               agent_engine = excluded.agent_engine,
+              specialist_agents = excluded.specialist_agents,
               updated_at = now()
             """,
             values,

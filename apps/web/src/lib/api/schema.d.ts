@@ -2893,6 +2893,8 @@ export interface components {
              * @enum {string}
              */
             agent_engine: "state_graph" | "llm";
+            /** Specialist Agents */
+            specialist_agents?: ("reviewer" | "data_analyst" | "category_fixers")[];
         };
         /** Profile */
         Profile: {
@@ -5382,7 +5384,7 @@ export interface operations {
             header?: never;
             path: {
                 tenant_id: string;
-                task: "qualification" | "fix_generation" | "explanation" | "embeddings";
+                task: "qualification" | "fix_generation" | "explanation" | "embeddings" | "review" | "data_analysis";
             };
             cookie?: never;
         };

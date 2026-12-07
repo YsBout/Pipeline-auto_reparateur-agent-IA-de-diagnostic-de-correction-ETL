@@ -23,7 +23,11 @@ LOCAL_SERVERS: dict[str, str] = {
     "ollama": "http://localhost:11434",
     "lm_studio": "http://localhost:1234/v1",
 }
-Task = Literal["qualification", "fix_generation", "explanation", "embeddings"]
+Task = Literal[
+    "qualification", "fix_generation", "explanation", "embeddings",
+    # Agents spécialisés (docs/SYSTEME_MULTI_AGENT.md) : relecteur et analyste de données.
+    "review", "data_analysis",
+]  # fmt: skip
 Retention = Literal["30d", "zero"]
 
 MAX_CHAIN = 5
