@@ -1,6 +1,6 @@
 # Cahier des charges — Pipeline auto-réparateur (SaaS)
 
-Oct 23, 2026 · @KiraDV — version 1.1 du 8 novembre 2026, alignée sur le produit livré : le périmètre de la version 1 est figé à ce niveau (chapitre 15).
+Oct 23, 2026 · @KiraDV — version 1.2 du 7 décembre 2026, alignée sur le produit livré : la version 1.1 du 8 novembre 2026 a figé le périmètre de la version 1 ; la version 1.2 y ajoute le système multi-agent et la vérification de l'accès aux dépôts (chapitre 15).
 
 ## 1. Contexte, vision et périmètre
 
@@ -50,7 +50,7 @@ Les droits suivent le principe du moindre privilège. Chaque tenant gère ses pr
 
 ## 3. Exigences fonctionnelles
 
-Le produit est construit par un seul développeur assisté par l'IA. Les exigences étaient classées en trois vagues : **MVP** (ce qu'il faut pour le premier client payant), **Ensuite** (après les retours des clients pilotes) et **Plus tard** (seulement si des clients réels le demandent). Dans la version 1.1, toutes celles qui restent au périmètre sont livrées ; les exigences F-39 à F-44 ont été ajoutées en cours de route, et ce qui sort du périmètre est marqué « Reporté ».
+Le produit est construit par un seul développeur assisté par l'IA. Les exigences étaient classées en trois vagues : **MVP** (ce qu'il faut pour le premier client payant), **Ensuite** (après les retours des clients pilotes) et **Plus tard** (seulement si des clients réels le demandent). Dans la version 1.1, toutes celles qui restent au périmètre sont livrées ; les exigences F-39 à F-44 ont été ajoutées en cours de route, F-45 à F-50 en version 1.2, et ce qui sort du périmètre est marqué « Reporté ».
 
 | ID | Module | Exigence | Vague |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ Le produit est construit par un seul développeur assisté par l'IA. Les exigenc
 | F-06 | Connecteurs | Connexion GitHub par application installée (créée en un clic par manifeste), droits limités au dépôt choisi ; dépôts connectés affichés, déconnexion depuis l'interface. GitLab et Bitbucket : retirés | MVP |
 | F-07 | Connecteurs | Sources de données en lecture seule : PostgreSQL et fichiers au MVP ; MySQL, Snowflake et BigQuery ensuite | MVP |
 | F-08 | Détection | Réception en temps réel de l'échec d'un run, avec dédoublonnage des alertes | MVP |
-| F-09 | Détection | Extraction automatique du message d'erreur, de la trace, de la tâche et du jeu de données concernés | MVP |
+| F-09 | Détection | Extraction automatique du message d'erreur, de la trace, de la tâche et du jeu de données concernés ; quand l'opérateur ne remonte qu'un échec générique (« Bash command failed »), la cause écrite plus haut par la commande (erreur dbt, clonage impossible) | MVP |
 | F-10 | Détection | Détection du schema drift avant la panne, par comparaison à un contrat de données (sources PostgreSQL) | Plus tard, livré |
 | F-11 | Diagnostic | Classification de la panne dans une taxonomie (schéma, format, valeurs, doublons, encodage, contrainte, inconnue) | MVP |
 | F-12 | Diagnostic | Échantillonnage des données fautives avec masquage des champs sensibles avant tout envoi au LLM | MVP |
@@ -97,10 +97,28 @@ Le produit est construit par un seul développeur assisté par l'IA. Les exigenc
 | F-42 | Intégrations | Modification sur place des connecteurs, profils LLM et canaux de notification ; création d'un pipeline depuis l'interface | Ajoutée, livrée |
 | F-43 | Démonstration | Démonstration locale en un clic (base source, pipeline dbt en panne, réparation suivie en direct) et son nettoyage | Ajoutée, livrée |
 | F-44 | Évaluation | Banc d'essai réel, dépôt `pipeline-etl` : Airflow, entrepôt PostgreSQL, dbt Jaffle Shop et six pannes simulées, de la panne à la Pull Request fusionnée | Ajoutée, livrée |
+| F-45 | Agent | Système multi-agent : le graphe de l'agent coordonne des agents spécialisés, chacun avec son rôle, ses consignes, son format de réponse et son modèle ; désactivés par défaut, jamais bloquants (chapitre 4) | Ajoutée (1.2), livrée |
+| F-46 | Agent | Agent relecteur : relit le correctif proposé par le LLM avant la sandbox, l'approuve ou le renvoie une fois au correcteur avec des remarques citant le correctif | Ajoutée (1.2), livrée |
+| F-47 | Agent | Correcteurs par catégorie : un spécialiste par catégorie de la taxonomie (F-11), avec sa méthode ; correcteur général pour une panne inconnue | Ajoutée (1.2), livrée |
+| F-48 | Agent | Analyste de données : confronte la cause du diagnostic à l'échantillon masqué ; confirme, ou met en doute et abaisse la confiance, sans changer la catégorie | Ajoutée (1.2), livrée |
+| F-49 | Agent | Profils d'agent par pipeline : moteur et agents spécialisés propres à un pipeline ; sans profil, réglages du tenant | Ajoutée (1.2), livrée |
+| F-50 | Connecteurs | Vérification à la demande de l'accès de l'agent au dépôt de chaque pipeline : branche, commit, modèles dbt, ou motif précis de l'échec | Ajoutée (1.2), livrée |
 
 ## 4. L'agent IA
 
 L'agent est un graphe d'états à sept étapes. Chaque étape se teste seule, a un budget de temps et de coût, et écrit son résultat dans la base. Le LLM n'intervient qu'aux étapes qui le demandent. Le tenant choisit le moteur : **graphe d'états** (défaut, tableau ci-dessous) ou **LLM d'abord**, où le modèle qualifie et propose en premier, les règles, le catalogue et la mémoire servant de repli ; sans profil LLM actif, le graphe d'états s'applique. Les étapes, la sandbox, les budgets et la validation humaine sont les mêmes dans les deux cas.
+
+**Système multi-agent** (F-45 à F-49 ; stratégie détaillée dans `docs/SYSTEME_MULTI_AGENT.md`). Le graphe ci-dessous est le **coordinateur** : il garde l'ordre des étapes, les budgets, la sandbox et la validation humaine. Il peut consulter des **agents spécialisés**, chacun avec son rôle, ses consignes, son format de réponse et sa tâche LLM, donc son modèle.
+
+| Agent | Étape | Tâche LLM | Rôle et effet |
+| --- | --- | --- | --- |
+| Analyste de données | 2. Qualifier | Analyse des données | Confronte la cause à l'échantillon masqué (jamais brut). Confirme, ou met en doute : la confiance est alors ramenée à 0,5 au plus. Ne change jamais la catégorie ; ses observations vérifiables rejoignent les preuves du diagnostic |
+| Correcteurs par catégorie | 4. Corriger | Génération de correctif | Un spécialiste par catégorie (schéma, format, valeurs, doublons, encodage, contrainte) ajoute sa méthode aux consignes du correcteur ; panne inconnue : correcteur général |
+| Relecteur | 4. Corriger, avant la sandbox | Relecture | Approuve le correctif du LLM, ou le renvoie une fois au correcteur avec des remarques citant le correctif ; si la reprise échoue, le premier correctif poursuit |
+
+Règles communes : chaque agent est **désactivé par défaut** ; il **ne bloque jamais** l'incident (sans modèle, réponse invalide, budget atteint : le coordinateur continue comme sans lui et note pourquoi) ; il **ne peut qu'ajouter des exigences**, jamais contourner l'analyse statique, la sandbox, les seuils ni la validation humaine ; une citation ou une valeur absente des données reçues est écartée ; ses jetons comptent dans le budget de l'incident et son passage figure dans la chronologie. Les agents vivent à l'intérieur des étapes existantes : un incident en cours n'est pas affecté par une mise à jour.
+
+**Profils d'agent** (F-49). Un profil nommé fixe le moteur et les agents spécialisés actifs ; affecté à un pipeline, il remplace pour ce pipeline seulement ces deux réglages du tenant. Seuils, budgets, conservation et validation restent ceux du tenant. Les modèles restent affectés par tâche pour tout le tenant.
 
 | # | Étape | Entrée | Sortie | LLM |
 | --- | --- | --- | --- | --- |
@@ -133,6 +151,7 @@ Un correctif ne passe au niveau 3 que si trois conditions sont réunies : la rè
 - **Analyse statique avant exécution :** le correctif généré est refusé s'il appelle le réseau, le système de fichiers hors de son dossier, des sous-processus ou des secrets.
 - **Budgets :** trois tentatives au plus, plafond de jetons et durée maximale par incident, tous réglables par le client.
 - **Retour arrière :** chaque application garde la version précédente et se défait en un clic ou automatiquement si la relance échoue.
+- **Agents spécialisés bornés :** désactivés par défaut, sans effet sur les garde-fous ci-dessus, consultés uniquement par le coordinateur ; une panne d'agent ne bloque jamais un incident.
 - **Arrêt d'urgence :** un interrupteur suspend l'agent pour un pipeline ou pour tout le tenant ; une pause est aussi possible sur un seul incident.
 - **Arrêts expliqués :** quand l'agent ne peut pas avancer (dépôt illisible, agent en pause, aucun correctif connu, panne hors de sa portée comme un accès Git refusé), la cause et le remède s'affichent sur l'incident : il ne reste jamais bloqué sans explication.
 
@@ -161,7 +180,7 @@ La plateforme n'embarque aucun modèle et ne détient aucune clé LLM : chaque t
 | Plafonds | Budget mensuel en jetons ou en monnaie, limite de requêtes par minute |
 | Confidentialité | Niveau d'envoi des données (voir ci-dessous) et rétention des requêtes |
 
-**Affectation par tâche.** Le client relie un profil à chaque tâche : qualification (un petit modèle rapide suffit), génération de correctif (un modèle plus fort), explications pour les humains, et embeddings pour la mémoire d'incidents. Il définit aussi une chaîne de repli : si le premier profil échoue ou dépasse son budget, le suivant prend le relais.
+**Affectation par tâche.** Le client relie un profil à chaque tâche : qualification (un petit modèle rapide suffit), analyse des données et relecture (agents spécialisés, chapitre 4), génération de correctif (un modèle plus fort), explications pour les humains, et embeddings pour la mémoire d'incidents. Un modèle différent pour la relecture et pour la génération de correctif croise utilement deux regards. Il définit aussi une chaîne de repli : si le premier profil échoue ou dépasse son budget, le suivant prend le relais.
 
 **Vérification à l'enregistrement.** Chaque profil subit un test de connexion, puis un test de capacités : sortie structurée respectée, taille de contexte suffisante, latence mesurée. Le client voit le résultat avant d'activer le profil. Une évaluation rapide sur un jeu de pannes intégré donne un score indicatif, pour comparer deux modèles avant de choisir.
 
@@ -197,7 +216,7 @@ Les deux flèches latérales sont les seules sorties de l'agent : vers les fourn
 | Base, authentification, stockage, vecteurs | Supabase : PostgreSQL avec Row-Level Security, pgvector, Storage, Auth | Neon + Clerk | Quatre services en un, isolation par tenant au niveau de la base |
 | SSO d'entreprise | Supabase Auth : SSO SAML et OIDC, double authentification TOTP ; SCIM 2.0 propre à la plateforme | WorkOS, Clerk, Keycloak | Pas de serveur d'identité à exploiter |
 | Workflows durables | Inngest | Trigger.dev, Temporal Cloud | Un incident peut attendre une validation des jours : reprises, délais et attentes sans serveur à gérer |
-| Agent | Graphe d'états en Python typé, avec une boucle bornée ; moteur « LLM d'abord » au choix du tenant | LangGraph | Moins d'abstraction, plus simple à faire générer et corriger par l'IA ; l'état durable reste dans Inngest |
+| Agent | Graphe d'états en Python typé, avec une boucle bornée ; moteur « LLM d'abord » au choix du tenant ; coordinateur d'agents spécialisés construits sur la passerelle LLM, sans bibliothèque d'agents | LangGraph, CrewAI | Moins d'abstraction, plus simple à faire générer et corriger par l'IA ; l'état durable reste dans Inngest. CrewAI écarté : une « crew » s'exécute d'un bloc (pas de reprise étape par étape) et contournerait la passerelle du tenant (masquage, budgets, clés chiffrées) |
 | Passerelle LLM | LiteLLM en bibliothèque dans les workers, versions épinglées | SDK de chaque fournisseur | Un seul code pour tous les fournisseurs du chapitre 5, repli et mesure des coûts, sans serveur de plus |
 | Traces LLM | Langfuse cloud | OpenLLMetry | Coût, latence et qualité des appels par tenant et par incident |
 | Sandbox d'exécution | E2B, sans réseau, nouvelle instance par exécution ; exécuteur local réservé au développement | Modal ; conteneurs gVisor auto-gérés, plus tard | C'est la partie la plus risquée : l'isolation vient du fournisseur, pas d'un montage maison |
@@ -220,7 +239,7 @@ Toutes les tables métier portent un identifiant de tenant, et PostgreSQL appliq
 | --- | --- | --- |
 | Tenant, utilisateur, rôle | Organisation, comptes, appartenances, rôles personnalisés | Durée du contrat |
 | Connecteur | Type, paramètres, référence vers le secret chiffré, état de santé | Durée du contrat |
-| Pipeline | Identifiant côté orchestrateur, dépôt Git, niveau d'autonomie, contrat de données | Durée du contrat |
+| Pipeline | Identifiant côté orchestrateur, dépôt Git, niveau d'autonomie, contrat de données, profil d'agent | Durée du contrat |
 | Exécution (run) | Statut, durées, tâche en échec, référence vers les logs | 90 jours |
 | Incident | Signature, catégorie, état (ouvert, diagnostiqué, en validation, résolu, rejeté), pipeline concerné | 24 mois |
 | Diagnostic | Cause, éléments de preuve, score de confiance, profil LLM utilisé | 24 mois |
@@ -230,7 +249,8 @@ Toutes les tables métier portent un identifiant de tenant, et PostgreSQL appliq
 | Mémoire d'incident | Vecteur, signature, correctif validé, retour humain | Jusqu'à suppression par le tenant |
 | Profil LLM et affectation | Fournisseur, modèle, référence du secret, plafonds, niveau de confidentialité | Durée du contrat |
 | Appel LLM | Tâche, jetons, coût, latence, incident ; prompt et réponse selon la rétention choisie | 30 jours, ou zéro |
-| Politique | Seuils de confiance, limites de rayon d'impact, règles de masquage, canaux de notification | Durée du contrat |
+| Politique | Seuils de confiance, limites de rayon d'impact, règles de masquage, canaux de notification, moteur de l'agent et agents spécialisés actifs | Durée du contrat |
+| Profil d'agent | Nom, moteur, agents spécialisés ; pipelines qui le suivent | Durée du contrat |
 | Événement d'audit | Acteur, action, objet, horodatage, empreinte chaînée | 5 ans |
 
 **Isolation entre tenants**
@@ -394,6 +414,7 @@ La qualité du produit se mesure sur un banc d'injection de pannes exécuté à 
 | Répartition des origines | Part des correctifs issus du catalogue, de la mémoire, du LLM | Suivi : la part du LLM doit baisser avec le temps |
 | Coût par réparation | Jetons et calcul de la sandbox | Suivi par profil LLM |
 | Sorties invalides | Réponses du modèle hors du schéma imposé | 1 % ou moins |
+| Apport des agents spécialisés | Taux de réparation, fausses corrections et coût, agent activé ou non, sur les mêmes pannes | Suivi : un agent qui n'améliore rien reste désactivé |
 
 **Barrières de qualité.** Une version ne part pas en production si le taux de réparation baisse de plus de deux points, si les fausses corrections dépassent 2 %, ou si un test de sécurité échoue. Les résultats sont archivés par version pour suivre l'évolution.
 
@@ -415,11 +436,11 @@ Les deux risques qui décident du succès sont la confiance des clients envers u
 
 | Risque | Probabilité | Impact | Mesures |
 | --- | --- | --- | --- |
-| Fausse correction qui passe les tests | Moyenne | Élevé | Comparaison à une sortie attendue dans le banc, double validation si fort impact, rayon d'impact affiché, retour arrière automatique |
+| Fausse correction qui passe les tests | Moyenne | Élevé | Comparaison à une sortie attendue dans le banc, double validation si fort impact, rayon d'impact affiché, retour arrière automatique ; relecteur et analyste de données (facultatifs) |
 | Méfiance des clients envers un agent qui modifie du code | Élevée | Élevé | Pull Request uniquement, niveau 1 par défaut, preuve de test jointe, journal d'audit, période d'observation au niveau 0 |
 | Faille de sécurité dans du code généré par l'IA | Moyenne | Critique | Tests d'isolation bloquants, Semgrep et Dependabot à chaque Pull Request, relecture ligne par ligne des changements sensibles, test d'intrusion externe avant le premier client payant |
 | Qualité très variable selon le modèle choisi par le client | Élevée | Moyen | Test de capacités et score à l'enregistrement, recommandations de modèles, chaîne de repli, mode déterministe |
-| Coût LLM imprévisible pour le client | Moyenne | Moyen | Budgets et plafonds, alertes à 80 %, coupure automatique, estimation affichée avant activation |
+| Coût LLM imprévisible pour le client | Moyenne | Moyen | Budgets et plafonds, alertes à 80 %, coupure automatique, estimation affichée avant activation ; agents spécialisés désactivés par défaut, leurs jetons comptés dans le budget de l'incident |
 | Pipelines très hétérogènes (code maison, conventions propres) | Élevée | Élevé | Périmètre limité à Python, SQL et dbt, webhook générique, mesure de la couverture réelle dès la bêta |
 | Fuite ou mélange de données entre clients | Faible | Critique | Chapitre 8 : Row-Level Security, clés par tenant, tests d'isolation bloquants |
 | Évasion de la sandbox | Faible | Critique | Sandbox managée sans réseau, analyse statique du correctif, fournisseur remplaçable ; conteneurs auto-gérés seulement si nécessaire |
@@ -431,7 +452,7 @@ Les deux risques qui décident du succès sont la confiance des clients envers u
 | Démarrage à froid de la mémoire d'incidents | Élevée | Faible | Catalogue de règles utile dès le premier jour, mémoire qui s'enrichit ensuite |
 | Abus des inscriptions | Moyenne | Faible | Limites de débit, vérification de l'e-mail, détection des inscriptions multiples |
 
-## 15. Version 1.1 : périmètre figé et écarts avec la version initiale
+## 15. Versions 1.1 et 1.2 : périmètre figé, écarts et ajouts
 
 La version 1 s'arrête au niveau livré le 8 novembre 2026. Les écarts ci-dessous sont des décisions prises en cours de réalisation ; le suivi détaillé est dans `AVANCEMENT.md`.
 
@@ -465,6 +486,24 @@ La version 1 s'arrête au niveau livré le 8 novembre 2026. Les écarts ci-desso
 | Boutons de décision dans Slack, notifications et décisions dans Teams | F-23, F-32 |
 | Passerelle pour modèles privés dans le réseau du client | Chapitre 5 |
 | Sources MySQL, Snowflake et BigQuery | F-07 |
+
+**Version 1.2 du 7 décembre 2026 : système multi-agent**
+
+Ajouts à la version 1, sans changement du comportement existant tant qu'ils ne sont pas activés. La stratégie de migration (principes, migrations de base, étapes, vérifications, retour arrière) est dans `docs/SYSTEME_MULTI_AGENT.md`.
+
+| Élément | Exigence |
+| --- | --- |
+| Coordinateur et agents spécialisés, contrat commun (désactivés par défaut, jamais bloquants) | F-45 |
+| Agent relecteur | F-46 |
+| Correcteurs par catégorie | F-47 |
+| Analyste de données | F-48 |
+| Profils d'agent par pipeline | F-49 |
+| Vérification de l'accès de l'agent aux dépôts | F-50 |
+| Cause réelle extraite derrière un échec générique de l'opérateur | F-09 |
+| Nouvelles tâches LLM « Relecture » et « Analyse des données » | Chapitre 5 |
+| Bibliothèque d'agents (CrewAI) non retenue | Chapitre 6 |
+
+Reste ouvert : choix des modèles par profil d'agent (aujourd'hui, par tâche pour tout le tenant), et mesure de l'apport de chaque agent sur le banc (chapitre 12).
 
 **Reste à faire avant l'ouverture commerciale** (exploitation, pas de nouvelle fonction)
 

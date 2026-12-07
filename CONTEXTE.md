@@ -55,6 +55,8 @@ Une plateforme SaaS multi-clients qui **détecte** la panne d'un pipeline ETL, *
 - Échec du test (5) → retour à 4 avec l'erreur en contexte. **Max 3 tentatives** ou budget épuisé → escalade humaine.
 - Chaque étape : testable seule, budget temps/coût, résultat écrit en base. État durable dans Inngest.
 
+**Système multi-agent (v1.2, F-45 à F-49)** : le graphe est le coordinateur ; il consulte des agents spécialisés, **désactivés par défaut et jamais bloquants** : analyste de données (étape 2, confirme ou met en doute la cause sur l'échantillon masqué), correcteurs par catégorie (étape 4, méthode propre au type de panne), relecteur (étape 4, avant la sandbox). Profils d'agent par pipeline (moteur + agents actifs). Pas de bibliothèque d'agents (CrewAI écarté). Détail : `docs/SYSTEME_MULTI_AGENT.md`.
+
 **Niveaux d'autonomie (par pipeline)** : 0 Observation · 1 Suggestion (**défaut**) · 2 Validation allégée · 3 Auto-application (règles du catalogue uniquement, confiance > seuil, rayon d'impact < limite, désactivé par défaut).
 
 **Garde-fous :** outils en liste blanche (lecture seule + sandbox) ; logs/données traités comme non fiables (anti-injection de prompt) ; sorties en schéma strict ; analyse statique du correctif (pas de réseau, FS hors dossier, sous-processus, secrets) ; budgets ; retour arrière ; arrêt d'urgence par tenant et par pipeline.
@@ -64,7 +66,7 @@ Une plateforme SaaS multi-clients qui **détecte** la panne d'un pipeline ETL, *
 - Abstraction unique : **LiteLLM** (bibliothèque, versions épinglées).
 - Fournisseurs : API directes (OpenAI, Anthropic, Gemini, Mistral, Cohere), cloud d'entreprise (Azure OpenAI, Bedrock, Vertex), agrégateurs (OpenRouter), endpoints compatibles OpenAI (vLLM, Ollama…).
 - **Profils LLM** : fournisseur/URL, modèle, secret chiffré (jamais réaffiché), paramètres, plafonds, confidentialité.
-- **Affectation par tâche** : qualification, génération de correctif, explications, embeddings + chaîne de repli.
+- **Affectation par tâche** : qualification, analyse des données, génération de correctif, relecture, explications, embeddings + chaîne de repli.
 - Vérification à l'enregistrement : connexion, sortie structurée, contexte, latence, score indicatif sur un jeu de pannes.
 - **Niveaux d'envoi** : 1 métadonnées seules · 2 échantillon masqué (**défaut**) · 3 échantillon brut (confirmation admin).
 - Coûts : payés par le client directement à son fournisseur, zéro marge, alerte 80 %, coupure 100 % avec repli/déterministe, rétention zéro possible.
@@ -78,7 +80,7 @@ Une plateforme SaaS multi-clients qui **détecte** la panne d'un pipeline ETL, *
 | API | FastAPI (Python 3.12), Pydantic, OpenAPI + client TS généré |
 | Base / Auth / Stockage / Vecteurs | Supabase (PostgreSQL + RLS, pgvector, Storage, Auth) |
 | Workflows durables | Inngest |
-| Agent | Graphe d'états Python typé, boucle bornée (pas LangGraph) |
+| Agent | Graphe d'états Python typé, boucle bornée, coordinateur d'agents spécialisés (pas LangGraph, pas CrewAI) |
 | Passerelle LLM / traces | LiteLLM / Langfuse cloud |
 | Sandbox | E2B ou Modal (sans réseau, instance neuve par exécution) ; DuckDB, pandas, Pandera dedans |
 | Connecteurs | Un module Python par système |
@@ -92,7 +94,7 @@ Architecture en 5 plans : expérience, contrôle, exécution de l'agent (isolée
 
 ## 8. Modèle de données (entités principales)
 
-Tenant/utilisateur/rôle · Connecteur · Pipeline · Exécution (90 j) · Incident (24 mois) · Diagnostic · Correctif · Rapport de test · Validation (5 ans) · Mémoire d'incident · Profil LLM · Appel LLM (30 j ou zéro) · Politique · Événement d'audit (5 ans, chaîné, export WORM).
+Tenant/utilisateur/rôle · Connecteur · Pipeline · Exécution (90 j) · Incident (24 mois) · Diagnostic · Correctif · Rapport de test · Validation (5 ans) · Mémoire d'incident · Profil LLM · Appel LLM (30 j ou zéro) · Politique · Profil d'agent · Événement d'audit (5 ans, chaîné, export WORM).
 
 États d'un incident : `ouvert → diagnostiqué → en validation → résolu | rejeté`.
 
