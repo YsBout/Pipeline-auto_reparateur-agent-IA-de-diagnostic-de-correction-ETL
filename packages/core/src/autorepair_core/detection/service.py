@@ -304,7 +304,7 @@ TIMELINE_KEYS = frozenset({
     "attempt", "attempts", "origin", "rule_id", "passed", "reason", "reasons", "risk",
     "confidence", "pr_url", "comment", "run_id", "category", "subcategory", "method",
     "decision", "channel", "error", "approvals", "required", "occurrences", "failed_checks",
-    "runner", "without_pull_request", "login", "verdict", "remarks", "revised",
+    "runner", "without_pull_request", "login", "verdict", "remarks", "revised", "observations",
 })  # fmt: skip
 
 

@@ -1,5 +1,6 @@
 """Exécution de l'étape 2 sur un incident et enregistrement du diagnostic (F-11, F-13)."""
 
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -8,6 +9,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from autorepair_core.administration import policy_for
+from autorepair_core.agent.analysis import DOUBTFUL_CONFIDENCE, analyze
 from autorepair_core.agent.assist import llm_explain, llm_qualify
 from autorepair_core.agent.budget import start_clock
 from autorepair_core.agent.qualify import Category, Qualification, qualify, signature_for
@@ -115,6 +117,30 @@ async def qualify_incident(
         if explained is not None:
             explanation, explanation_profile = explained
 
+    # Agent analyste de données (désactivé par défaut) : confronte la cause à l'échantillon.
+    # Il ne change pas la catégorie ; un doute abaisse la confiance (docs/SYSTEME_MULTI_AGENT.md).
+    analysis = await analyze(
+        gateway, policy, tenant_id, incident_id,
+        diagnosis={
+            "category": result.category, "subcategory": result.subcategory,
+            "cause": result.cause, "evidence": result.evidence,
+        },
+        error=error, tables=tables,
+    )  # fmt: skip
+    if analysis is not None:
+        result = replace(
+            result,
+            confidence=(
+                result.confidence
+                if analysis.confirmed
+                else min(result.confidence, DOUBTFUL_CONFIDENCE)
+            ),
+            evidence={
+                **result.evidence,
+                **({"analyse": " ; ".join(analysis.observations)} if analysis.observations else {}),
+            },
+        )
+
     async with db.tenant(tenant_id) as conn:
         cur = await conn.execute(
             "select status from app.incidents where id = %s for update", (incident_id,)
@@ -169,6 +195,15 @@ async def qualify_incident(
                 "explanation_profile_id": str(explanation_profile) if explanation_profile else None,
             },
         )
+        if analysis is not None:
+            await audit.record(
+                conn, AGENT, "incident.analyzed", "incident", incident_id,
+                {
+                    "verdict": "confirmed" if analysis.confirmed else "doubtful",
+                    "observations": list(analysis.observations),
+                    "confidence": result.confidence,
+                },
+            )  # fmt: skip
     return QualifyResult(outcome="diagnosed", diagnosis=diagnosis)
 
 

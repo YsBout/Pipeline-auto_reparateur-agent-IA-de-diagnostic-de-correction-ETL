@@ -42,6 +42,11 @@ const DOTS: Record<Tone, string> = {
 };
 
 function title(t: Messages, event: Event): { text: string; tone: Tone } {
+  if (event.action === "incident.analyzed") {
+    return event.data?.verdict === "confirmed"
+      ? { text: t.tlAnalyzedConfirmed, tone: "good" }
+      : { text: t.tlAnalyzedDoubtful, tone: "neutral" };
+  }
   if (event.action === "fix.reviewed") {
     if (event.data?.verdict === "approve") return { text: t.tlReviewApproved, tone: "good" };
     return { text: event.data?.revised ? t.tlReviewRevised : t.tlReviewKept, tone: "neutral" };
@@ -67,6 +72,10 @@ function detail(event: Event): string | null {
       return list(d.failed_checks) || null;
     case "fix.held_by_policy":
       return list(d.reasons);
+    case "incident.analyzed":
+      return Array.isArray(d.observations) && d.observations.length
+        ? d.observations.map(String).join("\n")
+        : null;
     case "fix.reviewed":
       return Array.isArray(d.remarks) && d.remarks.length ? d.remarks.map(String).join("\n") : null;
     case "fix.untestable":

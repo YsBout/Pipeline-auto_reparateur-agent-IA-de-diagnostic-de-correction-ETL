@@ -118,6 +118,7 @@ function Editor({ tenantId, scope, saved, onSaved }: { tenantId: string; scope: 
               [
                 ["reviewer", t.specialistReviewer, t.specialistReviewerHelp],
                 ["category_fixers", t.specialistCategoryFixers, t.specialistCategoryFixersHelp],
+                ["data_analyst", t.specialistDataAnalyst, t.specialistDataAnalystHelp],
               ] as const
             ).map(([key, label, help]) => (
               <Toggle

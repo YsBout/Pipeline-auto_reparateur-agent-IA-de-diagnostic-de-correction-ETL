@@ -11,7 +11,7 @@ import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate } from "@/lib/i18n";
 
 type Provider = Schemas["ProfileCreate"]["provider"];
-type Task = "qualification" | "fix_generation" | "review" | "explanation" | "embeddings";
+type Task = "qualification" | "data_analysis" | "fix_generation" | "review" | "explanation" | "embeddings";
 
 const PROVIDERS: Provider[] = [
   "openai", "anthropic", "gemini", "mistral", "cohere", "azure", "bedrock", "vertex_ai",
@@ -37,7 +37,7 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
   ollama: "Ollama",
   lm_studio: "LM Studio",
 };
-const TASKS: Task[] = ["qualification", "fix_generation", "review", "explanation", "embeddings"];
+const TASKS: Task[] = ["qualification", "data_analysis", "fix_generation", "review", "explanation", "embeddings"];
 
 // Profils LLM du client (chapitre 5) : clé au coffre, vérification avant activation,
 // chaîne de repli par tâche, consommation du mois. En tête, qui répond à chaque tâche : une
@@ -264,6 +264,7 @@ function Routing({
     qualification: [t.taskQualification, t.taskQualificationHelp],
     fix_generation: [t.taskFix, t.taskFixHelp],
     review: [t.taskReview, t.taskReviewHelp],
+    data_analysis: [t.taskDataAnalysis, t.taskDataAnalysisHelp],
     explanation: [t.taskExplanation, t.taskExplanationHelp],
     embeddings: [t.taskEmbeddings, t.taskEmbeddingsHelp],
   }[task];

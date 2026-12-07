@@ -4,7 +4,7 @@ Ce document décrit comment l'agent unique de réparation devient un système d'
 sans perturber le projet existant. Il fixe les principes, le contrat commun des agents, la
 migration des données, l'ordre des changements et la façon de revenir en arrière.
 
-Suivi des étapes livrées : `AVANCEMENT.md`. État : étapes 1 (fondations), 2 (relecteur) et 3 (correcteurs par catégorie) livrées.
+Suivi des étapes livrées : `AVANCEMENT.md`. État : étapes 1 (fondations), 2 (relecteur), 3 (correcteurs par catégorie) et 4 (analyste de données) livrées.
 
 ## 1. Point de départ
 
@@ -138,6 +138,22 @@ Chaque étape est une Pull Request, fusionnée seulement après validation.
   `specialist`.
 - Interface : interrupteur « Correcteurs par catégorie » dans Administration › Agent › Agents
   spécialisés.
+
+### Analyste de données (étape 4), tel que livré
+
+- Module `agent/analysis.py`, appelé dans `qualify_incident` (`agent/diagnosis.py`) après le
+  diagnostic et avant son enregistrement, quand l'agent `data_analyst` est activé **et** qu'un
+  échantillon de données a été reçu. Sans échantillon, il n'est pas consulté.
+- Il reçoit le diagnostic, l'erreur et l'échantillon **masqué au plus** (jamais brut, même si le
+  profil l'autorise).
+- Il ne change jamais la catégorie du diagnostic. Verdict `confirmed` : confiance inchangée.
+  Verdict `doubtful` : confiance ramenée à 0,5 au plus, ce qui renforce l'examen humain (seuil de
+  soumission de la politique).
+- Ses observations doivent citer des valeurs présentes dans les données reçues ; les autres sont
+  écartées. Les observations retenues rejoignent les preuves du diagnostic (`analyse`), que le
+  correcteur reçoit.
+- Événement d'audit `incident.analyzed`, affiché dans la chronologie. Tâche « Analyse des
+  données » dans Intégrations › Modèles de langage ; interrupteur dans Administration › Agent.
 
 ## 7. Vérification à chaque étape
 
