@@ -433,7 +433,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Pipeline
+         * @description Supprime le pipeline, ses incidents, exécutions et contrats de données. Refusé (409)
+         *     tant qu'un correctif attend une décision. Action sensible : authentification récente.
+         */
+        delete: operations["delete_pipeline_v1_tenants__tenant_id__pipelines__pipeline_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -2900,6 +2905,15 @@ export interface components {
             /** @default 1 */
             autonomy_level: components["schemas"]["AutonomyLevel"];
         };
+        /** PipelineDeleted */
+        PipelineDeleted: {
+            /** Incidents */
+            incidents: number;
+            /** Runs */
+            runs: number;
+            /** Channels Disabled */
+            channels_disabled: number;
+        };
         /** PipelineRef */
         PipelineRef: {
             /**
@@ -4462,6 +4476,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Pipeline"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_pipeline_v1_tenants__tenant_id__pipelines__pipeline_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineDeleted"];
                 };
             };
             /** @description Validation Error */

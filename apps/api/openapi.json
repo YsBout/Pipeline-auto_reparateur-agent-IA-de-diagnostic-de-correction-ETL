@@ -1601,6 +1601,63 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "pipelines"
+        ],
+        "summary": "Delete Pipeline",
+        "description": "Supprime le pipeline, ses incidents, exécutions et contrats de données. Refusé (409)\ntant qu'un correctif attend une décision. Action sensible : authentification récente.",
+        "operationId": "delete_pipeline_v1_tenants__tenant_id__pipelines__pipeline_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "pipeline_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pipeline Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineDeleted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/tenants/{tenant_id}/agent-profiles": {
@@ -9260,6 +9317,29 @@
           "external_id"
         ],
         "title": "PipelineCreate"
+      },
+      "PipelineDeleted": {
+        "properties": {
+          "incidents": {
+            "type": "integer",
+            "title": "Incidents"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "channels_disabled": {
+            "type": "integer",
+            "title": "Channels Disabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incidents",
+          "runs",
+          "channels_disabled"
+        ],
+        "title": "PipelineDeleted"
       },
       "PipelineRef": {
         "properties": {

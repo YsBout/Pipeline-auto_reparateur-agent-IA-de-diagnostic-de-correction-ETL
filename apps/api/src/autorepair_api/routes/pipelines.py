@@ -85,6 +85,30 @@ async def update_pipeline(
     )
 
 
+class PipelineDeleted(BaseModel):
+    incidents: int
+    runs: int
+    channels_disabled: int
+
+
+@router.delete("/pipelines/{pipeline_id}")
+async def delete_pipeline(
+    tenant_id: UUID, pipeline_id: UUID, membership: ManageConnectors,
+    identity: RecentIdentityDep, db: DbDep,
+) -> PipelineDeleted:  # fmt: skip
+    """Supprime le pipeline, ses incidents, exécutions et contrats de données. Refusé (409)
+    tant qu'un correctif attend une décision. Action sensible : authentification récente."""
+    try:
+        summary = await pipelines.delete_pipeline(
+            db, tenant_id, Actor(type="user", id=identity.user_id), pipeline_id
+        )
+    except pipelines.PipelineNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "pipeline introuvable") from exc
+    except pipelines.PipelineDeletionRefusedError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    return PipelineDeleted(**summary)
+
+
 class AgentProfileAssignment(BaseModel):
     agent_profile_id: UUID | None
 

@@ -77,3 +77,25 @@ def test_bench_is_queued_once_per_pipeline(
     assert again.status_code == 409
     listed = client.get(f"/v1/tenants/{tenant_id}/bench-runs", headers=auth(owner)).json()
     assert [r["id"] for r in listed] == [run["id"]]
+
+
+def test_pipeline_deletion(client: TestClient, make_token: TokenFactory) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    base = f"/v1/tenants/{tenant_id}/pipelines"
+    pipeline = client.post(
+        base, json={"name": "Ventes", "orchestrator": "dbt", "external_id": "ventes"},
+        headers=auth(owner),
+    ).json()  # fmt: skip
+
+    stranger, _, _ = make_token()
+    assert client.delete(f"{base}/{pipeline['id']}", headers=auth(stranger)).status_code in (
+        403,
+        404,
+    )
+
+    deleted = client.delete(f"{base}/{pipeline['id']}", headers=auth(owner))
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json() == {"incidents": 0, "runs": 0, "channels_disabled": 0}
+    assert client.get(base, headers=auth(owner)).json() == []
+    assert client.delete(f"{base}/{pipeline['id']}", headers=auth(owner)).status_code == 404

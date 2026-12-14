@@ -94,7 +94,7 @@ Le produit est construit par un seul développeur assisté par l'IA. Les exigenc
 | F-39 | Agent | Moteur choisi par le tenant : graphe d'états (défaut : règles, catalogue et mémoire d'abord) ou LLM d'abord, avec repli sur les règles | Ajoutée, livrée |
 | F-40 | Incidents | Pause et relance de l'agent sur un incident ; suppression d'un incident, à l'unité ou par sélection, refusée tant qu'un correctif attend une décision | Ajoutée, livrée |
 | F-41 | Incidents | Panne de l'agent visible sur l'incident et dans la file de validation : étape, cause masquée, remède (dépôt introuvable, agent en pause, aucun correctif connu, correctif sans Pull Request) | Ajoutée, livrée |
-| F-42 | Intégrations | Modification sur place des connecteurs, profils LLM et canaux de notification ; création d'un pipeline depuis l'interface | Ajoutée, livrée |
+| F-42 | Intégrations | Modification sur place des connecteurs, profils LLM et canaux de notification ; création et suppression d'un pipeline depuis l'interface (suppression refusée tant qu'un correctif attend une décision) | Ajoutée, livrée |
 | F-43 | Démonstration | Démonstration locale en un clic (base source, pipeline dbt en panne, réparation suivie en direct) et son nettoyage | Ajoutée, livrée |
 | F-44 | Évaluation | Banc d'essai réel, dépôt `pipeline-etl` : Airflow, entrepôt PostgreSQL, dbt Jaffle Shop et six pannes simulées, de la panne à la Pull Request fusionnée | Ajoutée, livrée |
 | F-45 | Agent | Système multi-agent : le graphe de l'agent coordonne des agents spécialisés, chacun avec son rôle, ses consignes, son format de réponse et son modèle ; désactivés par défaut, jamais bloquants (chapitre 4) | Ajoutée (1.2), livrée |
@@ -499,6 +499,7 @@ Ajouts à la version 1, sans changement du comportement existant tant qu'ils ne 
 | Analyste de données | F-48 |
 | Profils d'agent par pipeline | F-49 |
 | Vérification de l'accès de l'agent aux dépôts | F-50 |
+| Suppression d'un pipeline et de ce qui en dépend | F-42 |
 | Cause réelle extraite derrière un échec générique de l'opérateur | F-09 |
 | Nouvelles tâches LLM « Relecture » et « Analyse des données » | Chapitre 5 |
 | Bibliothèque d'agents (CrewAI) non retenue | Chapitre 6 |

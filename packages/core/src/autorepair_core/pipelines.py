@@ -44,6 +44,10 @@ class AutonomyNotAvailableError(PipelineError):
     pass
 
 
+class PipelineDeletionRefusedError(PipelineError):
+    pass
+
+
 class Pipeline(BaseModel):
     id: UUID
     name: str
@@ -193,6 +197,66 @@ async def update_pipeline(
         if changes:
             await audit.record(conn, actor, "pipeline.updated", "pipeline", pipeline_id, changes)
     return after
+
+
+# Un correctif dans ces états attend un humain ou sa vérification : on ne l'efface pas.
+_PENDING_STATUSES = ("awaiting_validation", "verifying")
+
+
+async def delete_pipeline(
+    db: Database, tenant_id: UUID, actor: Actor, pipeline_id: UUID
+) -> dict[str, int]:
+    """Supprime un pipeline et tout ce qui en dépend (incidents, correctifs, exécutions,
+    contrats de données, bancs d'essai : cascade en base). Refusé tant qu'un correctif attend
+    une décision ou sa vérification. Un canal de notification qui ne suivait que ce pipeline
+    est désactivé (une liste vide voudrait dire « tous les pipelines »). Le journal d'audit et
+    la mémoire d'incidents restent."""
+    async with db.tenant(tenant_id, actor.id) as conn:
+        pipeline = await _get(conn, pipeline_id)
+        cur = await conn.execute(
+            """
+            select count(*) as incidents,
+                   count(*) filter (where status = any(%s)) as pending,
+                   (select count(*) from app.runs where pipeline_id = %s) as runs
+            from app.incidents where pipeline_id = %s
+            """,
+            (list(_PENDING_STATUSES), pipeline_id, pipeline_id),
+        )
+        counts = await fetch_one(cur)
+        if counts["pending"]:
+            raise PipelineDeletionRefusedError(
+                "un correctif de ce pipeline attend une décision ou sa vérification : "
+                "approuvez-le ou rejetez-le d'abord"
+            )
+        cur = await conn.execute(
+            """
+            update app.notification_channels
+            set enabled = false
+            where pipeline_ids = array[%s::uuid] and enabled
+            returning id
+            """,
+            (pipeline_id,),
+        )
+        disabled = len(await cur.fetchall())
+        await conn.execute(
+            """
+            update app.notification_channels
+            set pipeline_ids = array_remove(pipeline_ids, %s::uuid)
+            where %s::uuid = any(pipeline_ids) and cardinality(pipeline_ids) > 1
+            """,
+            (pipeline_id, pipeline_id),
+        )
+        await conn.execute("delete from app.pipelines where id = %s", (pipeline_id,))
+        summary = {
+            "incidents": counts["incidents"],
+            "runs": counts["runs"],
+            "channels_disabled": disabled,
+        }
+        await audit.record(
+            conn, actor, "pipeline.deleted", "pipeline", pipeline_id,
+            {"name": pipeline.name, "external_id": pipeline.external_id, **summary},
+        )  # fmt: skip
+    return summary
 
 
 async def set_tenant_agent_paused(

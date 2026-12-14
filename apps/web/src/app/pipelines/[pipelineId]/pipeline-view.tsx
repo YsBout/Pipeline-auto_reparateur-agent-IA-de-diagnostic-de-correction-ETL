@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, ensureOk, Field, input, useAction } from "@/components/forms";
+import { button, Card, ensureOk, Field, input, quietDanger, useAction } from "@/components/forms";
 import { ArrowLeftIcon, CheckIcon } from "@/components/icons";
 import { RepairRail } from "@/components/rail";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
@@ -130,6 +131,7 @@ function Settings({
   onSaved: () => void;
 }) {
   const { t } = useApp();
+  const router = useRouter();
   const action = useAction();
   const path = { tenant_id: tenantId, pipeline_id: pipeline.id };
   const orchestrators = (connectors ?? []).filter((c) => ORCHESTRATOR_KINDS.has(c.kind));
@@ -230,6 +232,25 @@ function Settings({
               {pipeline.agent_paused ? t.resumePipeline : t.pausePipeline}
             </button>
           </div>
+        </div>
+      )}
+      {canConnect && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <span className="text-xs text-muted">{t.deletePipelineHelp}</span>
+          <button
+            type="button"
+            className={quietDanger}
+            disabled={action.busy}
+            onClick={() => {
+              if (!window.confirm(t.deletePipelineConfirm.replace("{name}", pipeline.name))) return;
+              action.run(async () => {
+                unwrap(await api.DELETE("/v1/tenants/{tenant_id}/pipelines/{pipeline_id}", { params: { path } }));
+                router.push("/pipelines");
+              });
+            }}
+          >
+            {t.deletePipeline}
+          </button>
         </div>
       )}
       {action.error !== null && <ActionError error={action.error} />}
