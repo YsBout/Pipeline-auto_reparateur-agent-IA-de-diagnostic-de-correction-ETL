@@ -14,7 +14,6 @@ import {
   oauthUrl,
   sendMagicLink,
   sessionAal,
-  signInWithPassword,
   signInWithSso,
   verifiedFactor,
   verifyTotp,
@@ -27,7 +26,6 @@ export function LoginForm() {
   const { t, session } = useApp();
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -35,7 +33,6 @@ export function LoginForm() {
   const [factor, setFactor] = useState<Factor | null>(null);
   const [code, setCode] = useState("");
   const [domain, setDomain] = useState("");
-  const [method, setMethod] = useState<"password" | "link">("password");
   const [ssoOpen, setSsoOpen] = useState(false);
   const aal = sessionAal(session ?? null);
 
@@ -108,12 +105,10 @@ export function LoginForm() {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (method === "password") run(() => signInWithPassword(email, password));
-          else
-            run(async () => {
-              await sendMagicLink(email, callback());
-              setSent(true);
-            });
+          run(async () => {
+            await sendMagicLink(email, callback());
+            setSent(true);
+          });
         }}
       >
         <label className="block space-y-1.5 text-sm">
@@ -130,49 +125,11 @@ export function LoginForm() {
             }}
           />
         </label>
-        <div className="grid grid-cols-2 rounded-lg border bg-surface-muted/60 p-0.5 text-sm" role="tablist" aria-label={t.signInTitle}>
-          {(
-            [
-              ["password", t.methodPassword],
-              ["link", t.methodLink],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={method === value}
-              onClick={() => {
-                setMethod(value);
-                setError(null);
-              }}
-              className={`rounded-md px-3 py-1.5 transition-colors ${
-                method === value ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-foreground"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {method === "password" ? (
-          <label className="block space-y-1.5 text-sm">
-            <span className="block font-medium">{t.password}</span>
-            <input
-              className={`${input} w-full py-2`}
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-        ) : (
-          <p className="text-sm text-muted">{t.magicLinkHelp}</p>
-        )}
+        <p className="text-sm text-muted">{t.magicLinkHelp}</p>
         <button type="submit" disabled={busy} className={`${primary} w-full py-2`}>
-          {busy ? t.signingIn : method === "password" ? t.signInWithPassword : t.sendMagicLink}
+          {busy ? t.signingIn : t.sendMagicLink}
         </button>
-        {sent && method === "link" && (
+        {sent && (
           <p className="text-sm text-emerald-700 dark:text-emerald-300" role="status">
             {t.magicLinkSent}
           </p>

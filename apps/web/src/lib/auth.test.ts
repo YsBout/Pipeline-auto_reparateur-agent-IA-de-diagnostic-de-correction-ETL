@@ -1,10 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { AuthError, needsRefresh, qrCodeSource, sessionFromHash, sessionFromTokens, signInWithPassword } from "./auth";
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+import { needsRefresh, qrCodeSource, sessionFromHash, sessionFromTokens } from "./auth";
 
 describe("session", () => {
   it("calcule l'expiration depuis la durée de vie du jeton", () => {
@@ -25,30 +21,6 @@ describe("session", () => {
     const session = sessionFromHash("#access_token=a&refresh_token=r&expires_in=60&expires_at=2000");
     expect(session).toMatchObject({ accessToken: "a", refreshToken: "r", expiresAt: 2_000 });
     expect(sessionFromHash("#error=access_denied")).toBeNull();
-  });
-});
-
-describe("signInWithPassword", () => {
-  it("appelle Supabase Auth et renvoie la session", async () => {
-    const fetch = vi.fn(async () =>
-      Response.json({ access_token: "a", refresh_token: "r", expires_in: 60, user: { email: "ada@exemple.fr" } }),
-    );
-    vi.stubGlobal("fetch", fetch);
-
-    const session = await signInWithPassword("ada@exemple.fr", "secret");
-
-    expect(session.accessToken).toBe("a");
-    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toMatch(/\/auth\/v1\/token\?grant_type=password$/);
-    expect(JSON.parse(String(init.body))).toEqual({ email: "ada@exemple.fr", password: "secret" });
-  });
-
-  it("remonte le message de refus", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error_description: "Invalid login credentials" }, { status: 400 })),
-    );
-    await expect(signInWithPassword("ada@exemple.fr", "faux")).rejects.toThrow(AuthError);
   });
 });
 

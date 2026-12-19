@@ -85,12 +85,6 @@ async function readTokens(response: Response): Promise<Session> {
   return sessionFromTokens((await response.json()) as TokenResponse);
 }
 
-export async function signInWithPassword(email: string, password: string): Promise<Session> {
-  const session = await readTokens(await auth("token?grant_type=password", { email, password }));
-  saveSession(session);
-  return session;
-}
-
 export async function sendMagicLink(email: string, redirectTo: string): Promise<void> {
   const response = await auth(`otp?redirect_to=${encodeURIComponent(redirectTo)}`, {
     email,
