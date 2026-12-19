@@ -151,3 +151,48 @@ def test_custom_roles_api(client: TestClient, make_token: TokenFactory) -> None:
         == 409
     )
     assert client.delete(f"{base}/roles/astreinte", headers=auth(owner)).status_code == 204
+
+
+def test_member_suspension_and_self_deactivation(
+    client: TestClient, make_token: TokenFactory
+) -> None:
+    owner, _, _ = make_token()
+    tenant_id = _create_tenant(client, owner, _slug("suspend"))
+    member, member_id, member_email = make_token()
+    invitation = client.post(
+        f"/v1/tenants/{tenant_id}/invitations",
+        json={"email": member_email, "role": "reader"},
+        headers=_auth(owner),
+    ).json()
+    client.post(
+        "/v1/invitations/accept", json={"token": invitation["token"]}, headers=_auth(member)
+    )
+
+    status_url = f"/v1/tenants/{tenant_id}/members/{member_id}/status"
+    assert client.put(status_url, json={"disabled": True}, headers=_auth(owner)).status_code == 204
+    assert client.get(f"/v1/tenants/{tenant_id}", headers=_auth(member)).status_code == 404
+    me = client.get("/v1/me", headers=_auth(member)).json()
+    assert [t["disabled"] for t in me["tenants"]] == [True]
+
+    assert client.put(status_url, json={"disabled": False}, headers=_auth(owner)).status_code == 204
+    assert client.get(f"/v1/tenants/{tenant_id}", headers=_auth(member)).status_code == 200
+
+    # On ne se suspend pas soi-même depuis l'équipe ; le dernier propriétaire ne se désactive pas.
+    owner_id = client.get("/v1/me", headers=_auth(owner)).json()["user"]["id"]
+    own_url = f"/v1/tenants/{tenant_id}/members/{owner_id}/status"
+    assert client.put(own_url, json={"disabled": True}, headers=_auth(owner)).status_code == 422
+    assert client.post("/v1/me/deactivate", headers=_auth(owner)).status_code == 409
+
+    # Désactiver son compte demande une authentification récente.
+    stale, _, _ = make_token(member_id, member_email, issued_ago=3600)
+    assert client.post("/v1/me/deactivate", headers=_auth(stale)).status_code == 401
+    done = client.post("/v1/me/deactivate", headers=_auth(member))
+    assert done.json() == {"memberships": 1}
+    assert client.get(f"/v1/tenants/{tenant_id}", headers=_auth(member)).status_code == 404
+
+    events = client.get(f"/v1/tenants/{tenant_id}/audit-events", headers=_auth(owner)).json()
+    assert [e["action"] for e in events][-3:] == [
+        "membership.disabled",
+        "membership.enabled",
+        "account.deactivated",
+    ]

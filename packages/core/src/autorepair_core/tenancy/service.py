@@ -19,6 +19,7 @@ from autorepair_core.tenancy.errors import (
     RoleInUseError,
     RoleKeyTakenError,
     RoleNotFoundError,
+    SelfSuspensionError,
     SlugTakenError,
 )
 from autorepair_core.tenancy.models import (
@@ -109,7 +110,8 @@ async def list_user_tenants(db: Database, user_id: UUID) -> list[TenantMembershi
         cur = await conn.execute(
             """
             select t.id, t.name, t.slug, t.agent_paused, t.deletion_scheduled_for, t.created_at,
-                   r.key as role_key, r.permissions, sec.require_mfa, sec.require_sso
+                   r.key as role_key, r.permissions, sec.require_mfa, sec.require_sso,
+                   m.disabled_at is not null as disabled
             from app.memberships m
             join app.tenants t on t.id = m.tenant_id
             join app.roles r on r.id = m.role_id
@@ -122,7 +124,8 @@ async def list_user_tenants(db: Database, user_id: UUID) -> list[TenantMembershi
 
 
 async def get_membership(db: Database, tenant_id: UUID, user_id: UUID) -> TenantMembership | None:
-    """Rôle de l'utilisateur dans le tenant, ou None s'il n'en est pas membre."""
+    """Rôle de l'utilisateur dans le tenant, ou None s'il n'en est pas membre ou si son adhésion
+    est suspendue : un membre suspendu n'ouvre plus rien."""
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
             """
@@ -132,7 +135,7 @@ async def get_membership(db: Database, tenant_id: UUID, user_id: UUID) -> Tenant
             join app.tenants t on t.id = m.tenant_id
             join app.roles r on r.id = m.role_id
             join app.my_tenant_security() sec on sec.tenant_id = m.tenant_id
-            where m.user_id = app.current_user_id()
+            where m.user_id = app.current_user_id() and m.disabled_at is null
             """
         )
         row = await cur.fetchone()
@@ -283,7 +286,7 @@ async def list_members(db: Database, tenant_id: UUID, user_id: UUID) -> list[Mem
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(
             """
-            select u.id, u.email, u.display_name, r.key as role_key, m.created_at
+            select u.id, u.email, u.display_name, r.key as role_key, m.created_at, m.disabled_at
             from app.memberships m
             join app.users u on u.id = m.user_id
             join app.roles r on r.id = m.role_id
@@ -292,7 +295,10 @@ async def list_members(db: Database, tenant_id: UUID, user_id: UUID) -> list[Mem
         )
         return [
             Member(
-                user=User.model_validate(row), role_key=row["role_key"], joined_at=row["created_at"]
+                user=User.model_validate(row),
+                role_key=row["role_key"],
+                joined_at=row["created_at"],
+                disabled_at=row["disabled_at"],
             )
             for row in await cur.fetchall()
         ]
@@ -330,6 +336,64 @@ async def remove_member(db: Database, tenant_id: UUID, actor_id: UUID, member_id
                 conn, Actor(type="user", id=actor_id), "membership.removed", "user", member_id
             )
         return cur.rowcount > 0
+
+
+async def set_member_disabled(
+    db: Database, tenant_id: UUID, actor_id: UUID, member_id: UUID, disabled: bool
+) -> None:
+    """Suspend ou réactive un membre. On ne suspend ni soi-même (Sécurité du compte), ni un
+    membre plus puissant que soi, ni le dernier propriétaire actif."""
+    if member_id == actor_id:
+        raise SelfSuspensionError
+    async with db.tenant(tenant_id, actor_id) as conn:
+        await _guard_target(conn, member_id)
+        await _guard_last_owner(conn, member_id, losing_owner=disabled)
+        cur = await conn.execute(
+            """
+            update app.memberships
+               set disabled_at = case when %(disabled)s then coalesce(disabled_at, now()) end,
+                   disabled_by = case when %(disabled)s then %(actor)s::uuid end
+             where user_id = %(member)s
+            """,
+            {"disabled": disabled, "actor": actor_id, "member": member_id},
+        )
+        if cur.rowcount == 0:
+            raise RoleNotFoundError("membre introuvable")
+        await audit.record(
+            conn,
+            Actor(type="user", id=actor_id),
+            "membership.disabled" if disabled else "membership.enabled",
+            "user",
+            member_id,
+        )
+
+
+async def deactivate_own_account(db: Database, user_id: UUID) -> int:
+    """L'utilisateur désactive son propre compte : toutes ses adhésions sont suspendues, jusqu'à
+    ce qu'un administrateur de chaque tenant le réactive. Refusé s'il est le dernier propriétaire
+    actif d'un tenant : le tenant resterait sans personne pour le gérer. Renvoie le nombre
+    d'adhésions suspendues."""
+    async with db.user(user_id) as conn:
+        cur = await conn.execute(
+            "select tenant_id from app.memberships "
+            "where user_id = app.current_user_id() and disabled_at is null"
+        )
+        tenant_ids: list[UUID] = [row["tenant_id"] for row in await cur.fetchall()]
+    # Toutes les vérifications d'abord : un refus ne laisse aucune adhésion à moitié suspendue.
+    for tenant_id in tenant_ids:
+        async with db.tenant(tenant_id, user_id) as conn:
+            await _guard_last_owner(conn, user_id, losing_owner=True)
+    for tenant_id in tenant_ids:
+        async with db.tenant(tenant_id, user_id) as conn:
+            await conn.execute(
+                "update app.memberships set disabled_at = now(), disabled_by = %s "
+                "where user_id = %s and disabled_at is null",
+                (user_id, user_id),
+            )
+            await audit.record(
+                conn, Actor(type="user", id=user_id), "account.deactivated", "user", user_id
+            )
+    return len(tenant_ids)
 
 
 async def create_invitation(
@@ -429,13 +493,14 @@ async def _guard_target(conn: Connection, member_id: UUID) -> None:
 
 
 async def _guard_last_owner(conn: Connection, member_id: UUID, *, losing_owner: bool) -> None:
-    """Un tenant garde toujours au moins un propriétaire."""
+    """Un tenant garde toujours au moins un propriétaire actif (non suspendu)."""
     if not losing_owner:
         return
     cur = await conn.execute(
         """
-        select count(*) filter (where r.key = %(owner)s) as owners,
-               bool_or(m.user_id = %(member)s and r.key = %(owner)s) as member_is_owner
+        select count(*) filter (where r.key = %(owner)s and m.disabled_at is null) as owners,
+               bool_or(m.user_id = %(member)s and r.key = %(owner)s and m.disabled_at is null)
+                 as member_is_owner
         from app.memberships m join app.roles r on r.id = m.role_id
         """,
         {"owner": OWNER_ROLE, "member": member_id},
@@ -452,4 +517,5 @@ def _membership(row: DictRow) -> TenantMembership:
         permissions=frozenset(row["permissions"]),
         require_mfa=bool(row.get("require_mfa")),
         require_sso=bool(row.get("require_sso")),
+        disabled=bool(row.get("disabled")),
     )

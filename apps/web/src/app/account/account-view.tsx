@@ -1,11 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, Field, input, primary, useAction } from "@/components/forms";
+import { button, Card, dangerOutline, Field, input, primary, useAction } from "@/components/forms";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { Badge, CardSkeleton, PageHeader } from "@/components/ui";
+import { api, unwrap } from "@/lib/api/client";
 import { enrollTotp, listFactors, sessionAal, unenrollFactor, verifyTotp } from "@/lib/auth";
 
 export function AccountView() {
@@ -13,6 +15,35 @@ export function AccountView() {
 }
 
 // Sécurité du compte (F-02) : double authentification par application (TOTP).
+// Désactiver son propre compte : toutes les adhésions sont suspendues, jusqu'à ce qu'un
+// administrateur réactive le compte. Le dernier propriétaire d'un tenant ne peut pas le faire.
+function DeactivateAccount() {
+  const { t, signOut } = useApp();
+  const router = useRouter();
+  const action = useAction();
+  return (
+    <Card title={t.deactivateAccountTitle}>
+      <p className="text-sm text-muted">{t.deactivateAccountHelp}</p>
+      <button
+        type="button"
+        className={dangerOutline}
+        disabled={action.busy}
+        onClick={() => {
+          if (!window.confirm(t.deactivateAccountConfirm)) return;
+          action.run(async () => {
+            unwrap(await api.POST("/v1/me/deactivate"));
+            await signOut();
+            router.replace("/login");
+          });
+        }}
+      >
+        {t.deactivateAccount}
+      </button>
+      {action.error !== null && <ActionError error={action.error} />}
+    </Card>
+  );
+}
+
 function Security() {
   const { t, session, reloadMe } = useApp();
   const { data, error, reload } = useResource(() => listFactors(), [session?.accessToken]);
@@ -137,6 +168,7 @@ function Security() {
         )}
         {action.error !== null && <ActionError error={action.error} />}
       </Card>
+      <DeactivateAccount />
     </div>
   );
 }

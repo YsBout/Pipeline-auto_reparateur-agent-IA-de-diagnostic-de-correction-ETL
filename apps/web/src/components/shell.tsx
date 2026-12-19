@@ -9,7 +9,7 @@ import { sessionAal, verifiedFactor } from "@/lib/auth";
 import { LOCALES, type Locale, type Messages } from "@/lib/i18n";
 
 import { useApp } from "./app-context";
-import { input, primary } from "./forms";
+import { button, input, primary } from "./forms";
 import {
   ChevronsUpDownIcon,
   CloseIcon,
@@ -344,6 +344,7 @@ export function AppShell({
   if (!session || (!me && !meError)) body = <ShellSkeleton />;
   else if (meError) body = <ErrorBox message={meError} />;
   else if (!membership) body = <CreateTenant />;
+  else if (membership.disabled) body = <SuspendedAccess />;
   else if (unmet && !allowUnmet) body = <UnmetRequirement kind={unmet} />;
   else body = children(membership.tenant.id);
 
@@ -403,6 +404,29 @@ export function AppShell({
         </main>
       </div>
     </div>
+  );
+}
+
+// Adhésion suspendue (par un administrateur ou par l'utilisateur lui-même) : le membre garde son
+// rôle, mais n'entre plus tant qu'un administrateur du tenant ne l'a pas réactivé.
+function SuspendedAccess() {
+  const { t, signOut } = useApp();
+  const router = useRouter();
+  return (
+    <section className="mx-auto mt-8 max-w-lg space-y-3 rounded-2xl border bg-surface p-6 text-sm">
+      <h1 className="flex items-center gap-2 text-base font-medium">
+        <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+        {t.accessSuspendedTitle}
+      </h1>
+      <p className="text-muted">{t.accessSuspendedHelp}</p>
+      <button
+        type="button"
+        className={button}
+        onClick={() => signOut().then(() => router.replace("/login"))}
+      >
+        {t.signOut}
+      </button>
+    </section>
   );
 }
 

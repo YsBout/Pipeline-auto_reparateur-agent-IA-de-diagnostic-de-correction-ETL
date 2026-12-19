@@ -38,6 +38,18 @@ class MemberUpdate(BaseModel):
     role: RoleKey
 
 
+class MemberStatus(BaseModel):
+    """Suspendre (true) ou réactiver (false) un membre."""
+
+    disabled: bool
+
+
+class AccountDeactivated(BaseModel):
+    """Nombre d'adhésions suspendues par la désactivation du compte."""
+
+    memberships: int
+
+
 class InvitationCreate(BaseModel):
     email: EmailStr
     role: RoleKey

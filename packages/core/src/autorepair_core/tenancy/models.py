@@ -42,6 +42,8 @@ class TenantMembership(BaseModel):
     # Exigences de connexion du tenant (F-02) : double authentification, SSO.
     require_mfa: bool = False
     require_sso: bool = False
+    # Adhésion suspendue : le membre garde son rôle mais n'accède plus au tenant.
+    disabled: bool = False
 
     def can(self, permission: Permission) -> bool:
         return permission in self.permissions
@@ -51,6 +53,7 @@ class Member(BaseModel):
     user: User
     role_key: str
     joined_at: datetime
+    disabled_at: datetime | None = None
 
 
 class Invitation(BaseModel):

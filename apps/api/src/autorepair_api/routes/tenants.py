@@ -12,6 +12,7 @@ from autorepair_api.schemas import (
     AuditChainStatus,
     InvitationCreate,
     InvitationCreated,
+    MemberStatus,
     MemberUpdate,
     PermissionInfo,
     RoleCreate,
@@ -118,6 +119,20 @@ async def update_member(
     db: DbDep,
 ) -> Response:
     await service.change_member_role(db, tenant_id, identity.user_id, user_id, body.role)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{tenant_id}/members/{user_id}/status", status_code=status.HTTP_204_NO_CONTENT)
+async def set_member_status(
+    tenant_id: UUID,
+    user_id: UUID,
+    body: MemberStatus,
+    membership: ManageUsers,
+    identity: IdentityDep,
+    db: DbDep,
+) -> Response:
+    """Suspend ou réactive un membre : suspendu, il garde son rôle mais n'accède plus au tenant."""
+    await service.set_member_disabled(db, tenant_id, identity.user_id, user_id, body.disabled)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

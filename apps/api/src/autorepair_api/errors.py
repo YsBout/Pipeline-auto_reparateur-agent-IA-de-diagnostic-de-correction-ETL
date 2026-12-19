@@ -25,7 +25,14 @@ _STATUS: dict[type[Exception], tuple[int, str]] = {
         "impossible d'attribuer un rôle plus puissant que le sien",
     ),
     errors.InvitationInvalidError: (status.HTTP_400_BAD_REQUEST, "invitation invalide ou expirée"),
-    errors.LastOwnerError: (status.HTTP_409_CONFLICT, "le tenant doit garder un propriétaire"),
+    errors.LastOwnerError: (
+        status.HTTP_409_CONFLICT,
+        "le tenant doit garder un propriétaire actif : nommez d'abord un autre propriétaire",
+    ),
+    errors.SelfSuspensionError: (
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "pour désactiver votre propre compte, passez par Sécurité du compte",
+    ),
     errors.BuiltinRoleError: (status.HTTP_409_CONFLICT, "un rôle intégré ne se modifie pas"),
     errors.RoleInUseError: (
         status.HTTP_409_CONFLICT,

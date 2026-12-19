@@ -6,7 +6,7 @@ import { useApp, useResource } from "@/components/app-context";
 import { button, Card, ensureOk, input, primary, quietDanger, useAction } from "@/components/forms";
 import { CheckIcon } from "@/components/icons";
 import { ActionError, ErrorBox } from "@/components/shell";
-import { CardSkeleton } from "@/components/ui";
+import { Badge, CardSkeleton } from "@/components/ui";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDate, type Messages } from "@/lib/i18n";
 
@@ -128,6 +128,8 @@ export function Members({ tenantId }: { tenantId: string }) {
       <ul className="divide-y">
         {members.map((member) => {
           const self = member.user.id === me?.user.id;
+          const suspended = member.disabled_at != null;
+          const name = member.user.display_name || member.user.email;
           return (
             <li key={member.user.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
               <span
@@ -137,9 +139,14 @@ export function Members({ tenantId }: { tenantId: string }) {
                 {initials(member.user)}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">
-                  {member.user.display_name || member.user.email}
-                  {self && <span className="text-muted"> · {t.memberYou}</span>}
+                <span className={`flex items-center gap-2 truncate text-sm ${suspended ? "text-muted" : ""}`}>
+                  {name}
+                  {self && <span className="text-muted">· {t.memberYou}</span>}
+                  {suspended && (
+                    <Badge tone="warning" dot>
+                      {t.memberSuspended}
+                    </Badge>
+                  )}
                 </span>
                 <span className="block truncate text-xs text-muted">
                   {member.user.display_name ? `${member.user.email} · ` : ""}
@@ -159,6 +166,27 @@ export function Members({ tenantId }: { tenantId: string }) {
                   </option>
                 ))}
               </select>
+              {!self && (
+                <button
+                  type="button"
+                  className={button}
+                  disabled={action.busy}
+                  onClick={() => {
+                    if (!suspended && !window.confirm(t.memberSuspendConfirm.replace("{name}", name))) return;
+                    action.run(async () => {
+                      ensureOk(
+                        await api.PUT("/v1/tenants/{tenant_id}/members/{user_id}/status", {
+                          params: { path: { tenant_id: tenantId, user_id: member.user.id } },
+                          body: { disabled: !suspended },
+                        }),
+                      );
+                      reload();
+                    });
+                  }}
+                >
+                  {suspended ? t.memberReactivate : t.memberSuspend}
+                </button>
+              )}
               <span className="w-16 text-right">
                 {!self && (
                   <button

@@ -12,6 +12,7 @@ from autorepair_core.tenancy.errors import (
     LastOwnerError,
     RoleEscalationError,
     RoleNotFoundError,
+    SelfSuspensionError,
     SlugTakenError,
 )
 from autorepair_core.tenancy.permissions import BUILTIN_ROLES, Permission
@@ -146,3 +147,71 @@ async def test_cannot_grant_a_role_stronger_than_ones_own(db: Database) -> None:
         await service.change_member_role(db, tid, admin.id, owner, "reader")
     with pytest.raises(RoleEscalationError):
         await service.remove_member(db, tid, admin.id, owner)
+
+
+async def _join(db: Database, tenant_id, owner_id, role: str):  # type: ignore[no-untyped-def]
+    member = await make_user(db)
+    _, token = await service.create_invitation(db, tenant_id, owner_id, member.email, role)
+    await service.accept_invitation(db, member.id, token)
+    return member
+
+
+async def test_suspended_member_keeps_role_but_loses_access(db: Database) -> None:
+    created = await make_tenant(db)
+    tid, owner = created.tenant.id, created.owner.id
+    member = await _join(db, tid, owner, "validator")
+
+    await service.set_member_disabled(db, tid, owner, member.id, True)
+    assert await service.get_membership(db, tid, member.id) is None
+    listed = {m.user.id: m for m in await service.list_members(db, tid, owner)}
+    assert listed[member.id].role_key == "validator"
+    assert listed[member.id].disabled_at is not None
+    # Le membre voit encore le tenant, marqué suspendu, pour comprendre pourquoi il n'entre pas.
+    [own] = await service.list_user_tenants(db, member.id)
+    assert own.disabled
+
+    await service.set_member_disabled(db, tid, owner, member.id, False)
+    membership = await service.get_membership(db, tid, member.id)
+    assert membership is not None and membership.role_key == "validator"
+
+
+async def test_suspension_guards(db: Database) -> None:
+    created = await make_tenant(db)
+    tid, owner = created.tenant.id, created.owner.id
+    admin = await _join(db, tid, owner, "admin")
+
+    with pytest.raises(SelfSuspensionError):
+        await service.set_member_disabled(db, tid, owner, owner, True)
+    # Un administrateur ne suspend pas un propriétaire, plus puissant que lui.
+    with pytest.raises(RoleEscalationError):
+        await service.set_member_disabled(db, tid, admin.id, owner, True)
+
+    # Deux propriétaires : l'un peut suspendre l'autre, mais pas le dernier actif.
+    second = await _join(db, tid, owner, "owner")
+    await service.set_member_disabled(db, tid, second.id, owner, True)
+    with pytest.raises(LastOwnerError):
+        await service.remove_member(db, tid, second.id, second.id)
+    with pytest.raises(LastOwnerError):
+        await service.deactivate_own_account(db, second.id)
+
+
+async def test_deactivate_own_account_suspends_every_membership(db: Database) -> None:
+    first = await make_tenant(db)
+    second = await make_tenant(db)
+    user = await _join(db, first.tenant.id, first.owner.id, "reader")
+    _, token = await service.create_invitation(
+        db, second.tenant.id, second.owner.id, user.email, "validator"
+    )
+    await service.accept_invitation(db, user.id, token)
+
+    assert await service.deactivate_own_account(db, user.id) == 2
+    assert await service.get_membership(db, first.tenant.id, user.id) is None
+    assert await service.get_membership(db, second.tenant.id, user.id) is None
+    assert all(m.disabled for m in await service.list_user_tenants(db, user.id))
+
+
+async def test_last_owner_cannot_deactivate_own_account(db: Database) -> None:
+    created = await make_tenant(db)
+    with pytest.raises(LastOwnerError):
+        await service.deactivate_own_account(db, created.owner.id)
+    assert await service.get_membership(db, created.tenant.id, created.owner.id) is not None

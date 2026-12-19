@@ -124,6 +124,33 @@
         ]
       }
     },
+    "/v1/me/deactivate": {
+      "post": {
+        "tags": [
+          "compte"
+        ],
+        "summary": "Deactivate Account",
+        "description": "Désactive le compte de l'appelant : toutes ses adhésions sont suspendues jusqu'à ce qu'un\nadministrateur le réactive. Action sensible : authentification récente exigée.",
+        "operationId": "deactivate_account_v1_me_deactivate_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeactivated"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/tenants": {
       "post": {
         "tags": [
@@ -642,6 +669,68 @@
             }
           }
         ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tenants/{tenant_id}/members/{user_id}/status": {
+      "put": {
+        "tags": [
+          "tenants"
+        ],
+        "summary": "Set Member Status",
+        "description": "Suspend ou réactive un membre : suspendu, il garde son rôle mais n'accède plus au tenant.",
+        "operationId": "set_member_status_v1_tenants__tenant_id__members__user_id__status_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberStatus"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -6027,6 +6116,20 @@
   },
   "components": {
     "schemas": {
+      "AccountDeactivated": {
+        "properties": {
+          "memberships": {
+            "type": "integer",
+            "title": "Memberships"
+          }
+        },
+        "type": "object",
+        "required": [
+          "memberships"
+        ],
+        "title": "AccountDeactivated",
+        "description": "Nombre d'adhésions suspendues par la désactivation du compte."
+      },
       "AgentProfile": {
         "properties": {
           "name": {
@@ -8900,6 +9003,18 @@
             "type": "string",
             "format": "date-time",
             "title": "Joined At"
+          },
+          "disabled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled At"
           }
         },
         "type": "object",
@@ -8909,6 +9024,20 @@
           "joined_at"
         ],
         "title": "Member"
+      },
+      "MemberStatus": {
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "title": "Disabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "disabled"
+        ],
+        "title": "MemberStatus",
+        "description": "Suspendre (true) ou réactiver (false) un membre."
       },
       "MemberUpdate": {
         "properties": {
@@ -10686,6 +10815,11 @@
           "require_sso": {
             "type": "boolean",
             "title": "Require Sso",
+            "default": false
+          },
+          "disabled": {
+            "type": "boolean",
+            "title": "Disabled",
             "default": false
           }
         },

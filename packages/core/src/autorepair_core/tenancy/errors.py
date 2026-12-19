@@ -22,6 +22,10 @@ class LastOwnerError(TenancyError):
     pass
 
 
+class SelfSuspensionError(TenancyError):
+    """Un administrateur ne se suspend pas depuis l'équipe : il passe par son propre compte."""
+
+
 class RoleEscalationError(TenancyError):
     """Attribuer un rôle plus puissant que le sien est interdit."""
 

@@ -1,7 +1,13 @@
 from fastapi import APIRouter
 
-from autorepair_api.deps import DbDep, IdentityDep
-from autorepair_api.schemas import Assurance, InvitationAccept, InvitationAccepted, Me
+from autorepair_api.deps import DbDep, IdentityDep, RecentIdentityDep
+from autorepair_api.schemas import (
+    AccountDeactivated,
+    Assurance,
+    InvitationAccept,
+    InvitationAccepted,
+    Me,
+)
 from autorepair_core.tenancy import scim, service
 
 router = APIRouter(tags=["compte"])
@@ -26,3 +32,12 @@ async def accept_invitation(
 ) -> InvitationAccepted:
     user = await service.ensure_user(db, identity.user_id, identity.email)
     return InvitationAccepted(tenant_id=await service.accept_invitation(db, user.id, body.token))
+
+
+@router.post("/me/deactivate")
+async def deactivate_account(identity: RecentIdentityDep, db: DbDep) -> AccountDeactivated:
+    """Désactive le compte de l'appelant : toutes ses adhésions sont suspendues jusqu'à ce qu'un
+    administrateur le réactive. Action sensible : authentification récente exigée."""
+    return AccountDeactivated(
+        memberships=await service.deactivate_own_account(db, identity.user_id)
+    )

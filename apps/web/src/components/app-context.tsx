@@ -126,7 +126,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const membership = useMemo(() => {
     const tenants = me?.tenants ?? [];
-    return tenants.find((m) => m.tenant.id === tenantId) ?? tenants[0] ?? null;
+    // Un tenant où l'adhésion est suspendue ne s'ouvre pas : on lui préfère un tenant actif.
+    const chosen = tenants.find((m) => m.tenant.id === tenantId);
+    if (chosen && !chosen.disabled) return chosen;
+    return tenants.find((m) => !m.disabled) ?? chosen ?? tenants[0] ?? null;
   }, [me, tenantId]);
 
   const value = useMemo<AppState>(
