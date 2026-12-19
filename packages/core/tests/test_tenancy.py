@@ -191,8 +191,6 @@ async def test_suspension_guards(db: Database) -> None:
     await service.set_member_disabled(db, tid, second.id, owner, True)
     with pytest.raises(LastOwnerError):
         await service.remove_member(db, tid, second.id, second.id)
-    with pytest.raises(LastOwnerError):
-        await service.deactivate_own_account(db, second.id)
 
 
 async def test_deactivate_own_account_suspends_every_membership(db: Database) -> None:
@@ -210,8 +208,7 @@ async def test_deactivate_own_account_suspends_every_membership(db: Database) ->
     assert all(m.disabled for m in await service.list_user_tenants(db, user.id))
 
 
-async def test_last_owner_cannot_deactivate_own_account(db: Database) -> None:
+async def test_last_owner_can_deactivate_own_account(db: Database) -> None:
     created = await make_tenant(db)
-    with pytest.raises(LastOwnerError):
-        await service.deactivate_own_account(db, created.owner.id)
-    assert await service.get_membership(db, created.tenant.id, created.owner.id) is not None
+    assert await service.deactivate_own_account(db, created.owner.id) == 1
+    assert await service.get_membership(db, created.tenant.id, created.owner.id) is None

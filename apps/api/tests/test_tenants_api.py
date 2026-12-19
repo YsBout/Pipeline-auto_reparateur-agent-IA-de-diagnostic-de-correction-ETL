@@ -177,11 +177,10 @@ def test_member_suspension_and_self_deactivation(
     assert client.put(status_url, json={"disabled": False}, headers=_auth(owner)).status_code == 204
     assert client.get(f"/v1/tenants/{tenant_id}", headers=_auth(member)).status_code == 200
 
-    # On ne se suspend pas soi-même depuis l'équipe ; le dernier propriétaire ne se désactive pas.
+    # On ne se suspend pas soi-même depuis l'équipe.
     owner_id = client.get("/v1/me", headers=_auth(owner)).json()["user"]["id"]
     own_url = f"/v1/tenants/{tenant_id}/members/{owner_id}/status"
     assert client.put(own_url, json={"disabled": True}, headers=_auth(owner)).status_code == 422
-    assert client.post("/v1/me/deactivate", headers=_auth(owner)).status_code == 409
 
     # Désactiver son compte demande une authentification récente.
     stale, _, _ = make_token(member_id, member_email, issued_ago=3600)
@@ -196,3 +195,7 @@ def test_member_suspension_and_self_deactivation(
         "membership.enabled",
         "account.deactivated",
     ]
+
+    # Le dernier propriétaire actif peut, lui aussi, désactiver son compte.
+    assert client.post("/v1/me/deactivate", headers=_auth(owner)).json() == {"memberships": 1}
+    assert client.get(f"/v1/tenants/{tenant_id}", headers=_auth(owner)).status_code == 404

@@ -370,19 +370,15 @@ async def set_member_disabled(
 
 async def deactivate_own_account(db: Database, user_id: UUID) -> int:
     """L'utilisateur désactive son propre compte : toutes ses adhésions sont suspendues, jusqu'à
-    ce qu'un administrateur de chaque tenant le réactive. Refusé s'il est le dernier propriétaire
-    actif d'un tenant : le tenant resterait sans personne pour le gérer. Renvoie le nombre
-    d'adhésions suspendues."""
+    ce qu'un administrateur de chaque tenant le réactive. Permis même au dernier propriétaire
+    actif : c'est son choix, le tenant reste alors sans propriétaire actif jusqu'à sa
+    réactivation. Renvoie le nombre d'adhésions suspendues."""
     async with db.user(user_id) as conn:
         cur = await conn.execute(
             "select tenant_id from app.memberships "
             "where user_id = app.current_user_id() and disabled_at is null"
         )
         tenant_ids: list[UUID] = [row["tenant_id"] for row in await cur.fetchall()]
-    # Toutes les vérifications d'abord : un refus ne laisse aucune adhésion à moitié suspendue.
-    for tenant_id in tenant_ids:
-        async with db.tenant(tenant_id, user_id) as conn:
-            await _guard_last_owner(conn, user_id, losing_owner=True)
     for tenant_id in tenant_ids:
         async with db.tenant(tenant_id, user_id) as conn:
             await conn.execute(
