@@ -14,7 +14,7 @@ from autorepair_core.agent.budget import incident_budget
 from autorepair_core.agent.category_fixers import category_fixer
 from autorepair_core.agent.diagnosis import AGENT
 from autorepair_core.agent.review import review_fix
-from autorepair_core.agent_profiles import policy_for_pipeline
+from autorepair_core.agent_profiles import agent_profile_of, policy_for_pipeline
 from autorepair_core.connectors.service import relations_read_by
 from autorepair_core.db import Connection, Database
 from autorepair_core.fixes import catalogue, lineage
@@ -159,6 +159,7 @@ async def fix_step(
         tables = await incident_samples(conn, incident_id)
         files = await incident_files(conn, incident_id)
         policy = await policy_for_pipeline(conn, row["pipeline_id"])
+        agent_profile = await agent_profile_of(conn, row["pipeline_id"])
         feedback = await _feedback(conn, previous["id"], previous["summary"]) if previous else None
     # Lecture du dépôt hors transaction : elle peut prendre du temps.
     workspace = await workspaces.load(tenant_id, pipeline)
@@ -198,6 +199,10 @@ async def fix_step(
         evidence=row["evidence"],
         confidence=row["confidence"],
     )
+
+    # Modèles du profil d'agent du pipeline d'abord, ceux du tenant en repli.
+    if gateway is not None:
+        gateway = gateway.for_agent_profile(agent_profile)
 
     # Pourquoi le modèle n'a rien donné : affiché sur l'incident avec la panne de l'agent.
     llm_trace: list[str] = []

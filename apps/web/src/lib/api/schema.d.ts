@@ -1666,6 +1666,10 @@ export interface components {
             agent_engine: "state_graph" | "llm";
             /** Specialist Agents */
             specialist_agents?: ("reviewer" | "data_analyst" | "category_fixers")[];
+            /** Models */
+            models?: {
+                [key: string]: string[];
+            };
             /**
              * Id
              * Format: uuid
@@ -1701,6 +1705,10 @@ export interface components {
             agent_engine: "state_graph" | "llm";
             /** Specialist Agents */
             specialist_agents?: ("reviewer" | "data_analyst" | "category_fixers")[];
+            /** Models */
+            models?: {
+                [key: string]: string[];
+            };
         };
         /** AgentSwitch */
         AgentSwitch: {

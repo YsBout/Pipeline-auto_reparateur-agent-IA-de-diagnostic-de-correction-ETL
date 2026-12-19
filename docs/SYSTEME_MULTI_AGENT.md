@@ -165,8 +165,11 @@ Chaque étape est une Pull Request, fusionnée seulement après validation.
 - `policy_for_pipeline` : politique du tenant, avec le moteur et les agents spécialisés du profil
   du pipeline s'il en a un. Utilisée par les étapes « Qualifier » et « Corriger ». Le reste de la
   politique (seuils, budgets, conservation, validation) reste celui du tenant.
-- Les modèles LLM restent affectés par tâche, pour tout le tenant : un profil ne choisit pas encore
-  ses propres modèles (évolution possible : affectations de modèles par profil).
+- Modèles par profil (livré le 19/12/2026, migration `20261219000100_agent_profile_models.sql`) :
+  un profil peut choisir son modèle pour la qualification, l'analyse des données, la génération
+  de correctif, la relecture et les explications. Ses modèles passent d'abord ; la chaîne du
+  tenant reste en repli (`chain_for`, `Gateway.for_agent_profile`). Les embeddings ne se
+  choisissent pas par profil : la mémoire d'incidents compare des vecteurs d'un seul modèle.
 - API : `GET/POST /tenants/{id}/agent-profiles`, `PUT/DELETE /tenants/{id}/agent-profiles/{id}`,
   `PUT /tenants/{id}/pipelines/{id}/agent-profile` (gestion des politiques). Profils inclus dans
   l'export des données du tenant.

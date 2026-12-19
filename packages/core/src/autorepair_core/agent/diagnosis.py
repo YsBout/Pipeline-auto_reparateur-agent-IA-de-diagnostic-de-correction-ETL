@@ -12,7 +12,7 @@ from autorepair_core.agent.analysis import DOUBTFUL_CONFIDENCE, analyze
 from autorepair_core.agent.assist import llm_explain, llm_qualify
 from autorepair_core.agent.budget import start_clock
 from autorepair_core.agent.qualify import Category, Qualification, qualify, signature_for
-from autorepair_core.agent_profiles import policy_for_pipeline
+from autorepair_core.agent_profiles import agent_profile_of, policy_for_pipeline
 from autorepair_core.db import Database, fetch_one
 from autorepair_core.llm.gateway import Gateway
 from autorepair_core.pipelines import agent_is_active
@@ -65,6 +65,10 @@ async def qualify_incident(
         tables = await incident_samples(conn, incident_id)
         # Politique du tenant, avec le profil d'agent du pipeline s'il en a un.
         policy = await policy_for_pipeline(conn, incident["pipeline_id"])
+        agent_profile = await agent_profile_of(conn, incident["pipeline_id"])
+    # Modèles du profil d'agent du pipeline d'abord, ceux du tenant en repli.
+    if gateway is not None:
+        gateway = gateway.for_agent_profile(agent_profile)
 
     result = qualify(
         error_type=incident["error_type"],

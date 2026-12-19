@@ -6057,6 +6057,26 @@
             "maxItems": 10,
             "title": "Specialist Agents"
           },
+          "models": {
+            "additionalProperties": {
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "qualification",
+                "data_analysis",
+                "fix_generation",
+                "review",
+                "explanation"
+              ]
+            },
+            "type": "object",
+            "title": "Models"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -6140,6 +6160,26 @@
             "type": "array",
             "maxItems": 10,
             "title": "Specialist Agents"
+          },
+          "models": {
+            "additionalProperties": {
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "qualification",
+                "data_analysis",
+                "fix_generation",
+                "review",
+                "explanation"
+              ]
+            },
+            "type": "object",
+            "title": "Models"
           }
         },
         "type": "object",

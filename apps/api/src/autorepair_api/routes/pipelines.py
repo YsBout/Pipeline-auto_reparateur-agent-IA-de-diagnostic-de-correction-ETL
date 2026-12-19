@@ -20,6 +20,7 @@ from autorepair_core.detection import service as detection
 from autorepair_core.detection.models import Incident, TimelineEvent
 from autorepair_core.events import BENCH_REQUESTED, INCIDENT_OPENED, EventPublisher
 from autorepair_core.fixes.service import list_fixes
+from autorepair_core.llm.profiles import ProfileError, ProfileNotFoundError
 from autorepair_core.pipelines import Pipeline
 from autorepair_core.tenancy.models import Actor, TenantMembership
 from autorepair_core.tenancy.permissions import Permission
@@ -132,6 +133,14 @@ async def create_agent_profile(
         )
     except agent_profiles.AgentProfileNameTakenError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "un profil porte déjà ce nom") from exc
+    except (agent_profiles.AgentProfileError, ProfileError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _model_error(exc)) from exc
+
+
+def _model_error(exc: Exception) -> str:
+    if isinstance(exc, ProfileNotFoundError):
+        return "modèle inconnu : choisissez un profil LLM de ce tenant"
+    return str(exc)
 
 
 @router.put("/agent-profiles/{profile_id}")
@@ -147,6 +156,8 @@ async def update_agent_profile(
         raise HTTPException(status.HTTP_409_CONFLICT, "un profil porte déjà ce nom") from exc
     except agent_profiles.AgentProfileNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "profil introuvable") from exc
+    except (agent_profiles.AgentProfileError, ProfileError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _model_error(exc)) from exc
 
 
 @router.delete("/agent-profiles/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)

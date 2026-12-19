@@ -101,7 +101,7 @@ Le produit est construit par un seul développeur assisté par l'IA. Les exigenc
 | F-46 | Agent | Agent relecteur : relit le correctif proposé par le LLM avant la sandbox, l'approuve ou le renvoie une fois au correcteur avec des remarques citant le correctif | Ajoutée (1.2), livrée |
 | F-47 | Agent | Correcteurs par catégorie : un spécialiste par catégorie de la taxonomie (F-11), avec sa méthode ; correcteur général pour une panne inconnue | Ajoutée (1.2), livrée |
 | F-48 | Agent | Analyste de données : confronte la cause du diagnostic à l'échantillon masqué ; confirme, ou met en doute et abaisse la confiance, sans changer la catégorie | Ajoutée (1.2), livrée |
-| F-49 | Agent | Profils d'agent par pipeline : moteur et agents spécialisés propres à un pipeline ; sans profil, réglages du tenant | Ajoutée (1.2), livrée |
+| F-49 | Agent | Profils d'agent par pipeline : moteur, agents spécialisés et modèles LLM par tâche propres à un pipeline (la chaîne du tenant reste en repli, embeddings exclus) ; sans profil, réglages du tenant | Ajoutée (1.2), livrée |
 | F-50 | Connecteurs | Vérification à la demande de l'accès de l'agent au dépôt de chaque pipeline : branche, commit, modèles dbt, ou motif précis de l'échec | Ajoutée (1.2), livrée |
 
 ## 4. L'agent IA
@@ -118,7 +118,7 @@ L'agent est un graphe d'états à sept étapes. Chaque étape se teste seule, a 
 
 Règles communes : chaque agent est **désactivé par défaut** ; il **ne bloque jamais** l'incident (sans modèle, réponse invalide, budget atteint : le coordinateur continue comme sans lui et note pourquoi) ; il **ne peut qu'ajouter des exigences**, jamais contourner l'analyse statique, la sandbox, les seuils ni la validation humaine ; une citation ou une valeur absente des données reçues est écartée ; ses jetons comptent dans le budget de l'incident et son passage figure dans la chronologie. Les agents vivent à l'intérieur des étapes existantes : un incident en cours n'est pas affecté par une mise à jour.
 
-**Profils d'agent** (F-49). Un profil nommé fixe le moteur et les agents spécialisés actifs ; affecté à un pipeline, il remplace pour ce pipeline seulement ces deux réglages du tenant. Seuils, budgets, conservation et validation restent ceux du tenant. Les modèles restent affectés par tâche pour tout le tenant.
+**Profils d'agent** (F-49). Un profil nommé fixe le moteur, les agents spécialisés actifs et, s'il le souhaite, un modèle par tâche (qualification, analyse des données, génération de correctif, relecture, explications) ; affecté à un pipeline, il remplace pour ce pipeline seulement ces réglages du tenant. Si un modèle du profil échoue, la chaîne du tenant prend le relais. Les embeddings restent ceux du tenant, pour que la mémoire d'incidents compare des vecteurs d'un seul modèle. Seuils, budgets, conservation et validation restent ceux du tenant.
 
 | # | Étape | Entrée | Sortie | LLM |
 | --- | --- | --- | --- | --- |
@@ -250,7 +250,7 @@ Toutes les tables métier portent un identifiant de tenant, et PostgreSQL appliq
 | Profil LLM et affectation | Fournisseur, modèle, référence du secret, plafonds, niveau de confidentialité | Durée du contrat |
 | Appel LLM | Tâche, jetons, coût, latence, incident ; prompt et réponse selon la rétention choisie | 30 jours, ou zéro |
 | Politique | Seuils de confiance, limites de rayon d'impact, règles de masquage, canaux de notification, moteur de l'agent et agents spécialisés actifs | Durée du contrat |
-| Profil d'agent | Nom, moteur, agents spécialisés ; pipelines qui le suivent | Durée du contrat |
+| Profil d'agent | Nom, moteur, agents spécialisés, modèles par tâche ; pipelines qui le suivent | Durée du contrat |
 | Événement d'audit | Acteur, action, objet, horodatage, empreinte chaînée | 5 ans |
 
 **Isolation entre tenants**
@@ -504,7 +504,7 @@ Ajouts à la version 1, sans changement du comportement existant tant qu'ils ne 
 | Nouvelles tâches LLM « Relecture » et « Analyse des données » | Chapitre 5 |
 | Bibliothèque d'agents (CrewAI) non retenue | Chapitre 6 |
 
-Reste ouvert : choix des modèles par profil d'agent (aujourd'hui, par tâche pour tout le tenant), et mesure de l'apport de chaque agent sur le banc (chapitre 12).
+Reste ouvert : mesure de l'apport de chaque agent sur le banc (chapitre 12). Le choix des modèles par profil d'agent est livré (19/12/2026).
 
 **Reste à faire avant l'ouverture commerciale** (exploitation, pas de nouvelle fonction)
 

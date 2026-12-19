@@ -5,6 +5,7 @@ contenu à analyser (protection contre l'injection de prompt, chapitre 4). Toute
 du schéma demandé est rejetée. Sans profil utilisable, l'agent reste en mode déterministe.
 """
 
+import copy
 import json
 import os
 import time
@@ -212,6 +213,16 @@ class Gateway:
         self._secrets = secrets
         self._client = client
         self._tracer = tracer  # traces Langfuse, facultatives (chapitre 11)
+        # Profil d'agent du pipeline traité : ses modèles passent avant ceux du tenant.
+        self._agent_profile_id: UUID | None = None
+
+    def for_agent_profile(self, agent_profile_id: UUID | None) -> "Gateway":
+        """Même passerelle, liée aux modèles choisis par un profil d'agent (None : tenant)."""
+        if agent_profile_id == self._agent_profile_id:
+            return self
+        bound = copy.copy(self)
+        bound._agent_profile_id = agent_profile_id
+        return bound
 
     async def structured[T: BaseModel](
         self,
@@ -232,7 +243,7 @@ class Gateway:
             if incident_id is not None and (await incident_budget(conn, incident_id)).exhausted:
                 notes.append("budget de l'incident épuisé, aucun appel au modèle")
                 return None  # budget de l'incident épuisé : plus aucun appel (chapitre 4)
-            chain = await chain_for(conn, task)
+            chain = await chain_for(conn, task, self._agent_profile_id)
         if not chain:
             notes.append(_NO_PROFILE.format(task=task))
         for profile in chain:

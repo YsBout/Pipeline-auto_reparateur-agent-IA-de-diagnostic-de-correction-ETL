@@ -14,6 +14,15 @@ type Profile = Schemas["AgentProfile"];
 type Settings = Schemas["AgentProfileSettings"];
 type Specialist = NonNullable<Settings["specialist_agents"]>[number];
 
+type ModelTask = keyof NonNullable<Settings["models"]>;
+const MODEL_TASKS: [ModelTask, keyof Messages][] = [
+  ["qualification", "taskQualification"],
+  ["data_analysis", "taskDataAnalysis"],
+  ["fix_generation", "taskFix"],
+  ["review", "taskReview"],
+  ["explanation", "taskExplanation"],
+];
+
 const SPECIALISTS: [Specialist, keyof Messages][] = [
   ["data_analyst", "specialistDataAnalyst"],
   ["category_fixers", "specialistCategoryFixers"],
@@ -30,6 +39,7 @@ export function AgentProfiles({ tenantId }: { tenantId: string }) {
       Promise.all([
         api.GET("/v1/tenants/{tenant_id}/agent-profiles", { params: { path } }).then(unwrap),
         api.GET("/v1/tenants/{tenant_id}/pipelines", { params: { path } }).then(unwrap),
+        api.GET("/v1/tenants/{tenant_id}/llm/profiles", { params: { path } }).then(unwrap),
       ]),
     [tenantId],
   );
@@ -37,8 +47,9 @@ export function AgentProfiles({ tenantId }: { tenantId: string }) {
   const action = useAction();
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <CardSkeleton />;
-  const [profiles, pipelines] = data;
+  const [profiles, pipelines, models] = data;
   const names = new Map(pipelines.map((p) => [p.id, p.name]));
+  const modelNames = new Map(models.map((m) => [m.id, m.name]));
 
   return (
     <Card
@@ -56,6 +67,7 @@ export function AgentProfiles({ tenantId }: { tenantId: string }) {
         <ProfileForm
           tenantId={tenantId}
           profile={editing === "new" ? null : editing}
+          models={models.filter((m) => m.enabled)}
           onDone={() => {
             setEditing(null);
             reload();
@@ -76,6 +88,16 @@ export function AgentProfiles({ tenantId }: { tenantId: string }) {
                     ...SPECIALISTS.filter(([key]) => profile.specialist_agents?.includes(key)).map(([, label]) => t[label]),
                   ].join(" · ")}
                 </span>
+                {Object.keys(profile.models ?? {}).length > 0 && (
+                  <span className="block text-xs text-muted">
+                    {t.agentProfileModelsShort.replace(
+                      "{list}",
+                      MODEL_TASKS.filter(([task]) => profile.models?.[task]?.length)
+                        .map(([task, label]) => `${t[label]} → ${modelNames.get(profile.models![task]![0]) ?? "?"}`)
+                        .join(", "),
+                    )}
+                  </span>
+                )}
                 <span className="block text-xs text-muted">
                   {(profile.pipeline_ids ?? []).length === 0
                     ? t.agentProfileUnused
@@ -121,11 +143,13 @@ export function AgentProfiles({ tenantId }: { tenantId: string }) {
 function ProfileForm({
   tenantId,
   profile,
+  models,
   onDone,
   onCancel,
 }: {
   tenantId: string;
   profile: Profile | null;
+  models: Schemas["Profile"][];
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -134,6 +158,7 @@ function ProfileForm({
     name: profile?.name ?? "",
     agent_engine: profile?.agent_engine ?? "state_graph",
     specialist_agents: profile?.specialist_agents ?? [],
+    models: profile?.models ?? {},
   });
   const action = useAction();
   const chosen = draft.specialist_agents ?? [];
@@ -198,6 +223,34 @@ function ProfileForm({
             {t[label]}
           </label>
         ))}
+      </fieldset>
+      <fieldset className="space-y-2 text-sm">
+        <legend className="font-medium">{t.agentProfileModels}</legend>
+        <p className="text-xs text-muted">{t.agentProfileModelsHelp}</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {MODEL_TASKS.map(([task, label]) => (
+            <label key={task} className="space-y-1">
+              <span className="block text-xs text-muted">{t[label]}</span>
+              <select
+                className={`${input} w-full`}
+                value={draft.models?.[task]?.[0] ?? ""}
+                onChange={(e) => {
+                  const next = { ...(draft.models ?? {}) };
+                  if (e.target.value) next[task] = [e.target.value];
+                  else delete next[task];
+                  setDraft({ ...draft, models: next });
+                }}
+              >
+                <option value="">{t.agentProfileTenantModel}</option>
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} · {m.model}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
       </fieldset>
       <div className="flex gap-2">
         <button type="submit" className={primary} disabled={action.busy}>

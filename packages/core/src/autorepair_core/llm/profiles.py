@@ -335,8 +335,18 @@ async def assignments(db: Database, tenant_id: UUID, user_id: UUID) -> dict[str,
     return chains
 
 
-async def chain_for(conn: Connection, task: Task) -> list[Profile]:
-    """Profils actifs de la chaîne, dans l'ordre."""
+# Tâches dont un profil d'agent peut choisir les modèles ; pas les embeddings, qui doivent
+# rester ceux de toute la mémoire d'incidents.
+AGENT_PROFILE_TASKS: tuple[Task, ...] = (
+    "qualification", "data_analysis", "fix_generation", "review", "explanation",
+)  # fmt: skip
+
+
+async def chain_for(
+    conn: Connection, task: Task, agent_profile_id: UUID | None = None
+) -> list[Profile]:
+    """Profils actifs de la chaîne, dans l'ordre. Avec un profil d'agent qui a choisi ses
+    modèles pour cette tâche : ceux-là d'abord, puis la chaîne du tenant en repli."""
     cur = await conn.execute(
         """
         select id, name, provider, model, base_url, temperature::float, max_tokens, timeout_seconds,
@@ -349,4 +359,21 @@ async def chain_for(conn: Connection, task: Task) -> list[Profile]:
         """,
         (task,),
     )
-    return [Profile.model_validate(row) for row in await cur.fetchall()]
+    tenant = [Profile.model_validate(row) for row in await cur.fetchall()]
+    if agent_profile_id is None or task not in AGENT_PROFILE_TASKS:
+        return tenant
+    cur = await conn.execute(
+        """
+        select id, name, provider, model, base_url, temperature::float, max_tokens, timeout_seconds,
+          max_retries, monthly_token_budget, monthly_cost_budget::float, requests_per_minute,
+          privacy_level, retention, secret_name is not null as has_secret, enabled, verified_at,
+          verification, created_at
+        from app.agent_profile_models m join app.llm_profiles p on p.id = m.profile_id
+        where m.agent_profile_id = %s and m.task = %s and p.enabled
+        order by m.position
+        """,
+        (agent_profile_id, task),
+    )
+    chosen = [Profile.model_validate(row) for row in await cur.fetchall()]
+    ids = {p.id for p in chosen}
+    return [*chosen, *(p for p in tenant if p.id not in ids)]

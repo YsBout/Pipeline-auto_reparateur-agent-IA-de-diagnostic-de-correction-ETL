@@ -14,9 +14,12 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from autorepair_core.administration import Policy, SpecialistKey, policy_for
 from autorepair_core.db import Connection, Database, fetch_one
+from autorepair_core.llm.profiles import MAX_CHAIN, get_profile
 from autorepair_core.tenancy import audit
 from autorepair_core.tenancy.models import Actor
 
+# Tâches dont le profil peut choisir les modèles (pas les embeddings : voir llm.profiles).
+ModelTask = Literal["qualification", "data_analysis", "fix_generation", "review", "explanation"]
 ProfileName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
@@ -24,6 +27,9 @@ class AgentProfileSettings(BaseModel):
     name: ProfileName
     agent_engine: Literal["state_graph", "llm"] = "state_graph"
     specialist_agents: list[SpecialistKey] = Field(default_factory=list, max_length=10)
+    # Modèles du profil, tâche par tâche, dans l'ordre de repli ; tâche absente : ceux du
+    # tenant. La chaîne du tenant reste toujours en repli derrière ceux du profil.
+    models: dict[ModelTask, list[UUID]] = Field(default_factory=dict)
 
 
 class AgentProfile(AgentProfileSettings):
@@ -66,7 +72,10 @@ _ONE = """
 async def list_agent_profiles(db: Database, tenant_id: UUID, user_id: UUID) -> list[AgentProfile]:
     async with db.tenant(tenant_id, user_id) as conn:
         cur = await conn.execute(_LIST)
-        return [AgentProfile.model_validate(row) for row in await cur.fetchall()]
+        return [
+            AgentProfile.model_validate({**row, "models": await _models(conn, row["id"])})
+            for row in await cur.fetchall()
+        ]
 
 
 async def _get(conn: Connection, profile_id: UUID) -> AgentProfile:
@@ -74,7 +83,39 @@ async def _get(conn: Connection, profile_id: UUID) -> AgentProfile:
     row = await cur.fetchone()
     if row is None:
         raise AgentProfileNotFoundError(profile_id)
-    return AgentProfile.model_validate(row)
+    return AgentProfile.model_validate({**row, "models": await _models(conn, profile_id)})
+
+
+async def _models(conn: Connection, profile_id: UUID) -> dict[str, list[UUID]]:
+    cur = await conn.execute(
+        "select task, profile_id from app.agent_profile_models "
+        "where agent_profile_id = %s order by task, position",
+        (profile_id,),
+    )
+    chains: dict[str, list[UUID]] = {}
+    for row in await cur.fetchall():
+        chains.setdefault(row["task"], []).append(row["profile_id"])
+    return chains
+
+
+async def _save_models(conn: Connection, profile_id: UUID, settings: AgentProfileSettings) -> None:
+    """Remplace les modèles du profil ; chaque modèle doit être un profil LLM du tenant."""
+    for task, chain in settings.models.items():
+        if len(chain) > MAX_CHAIN or len(set(chain)) != len(chain):
+            raise AgentProfileError(f"{task} : {MAX_CHAIN} modèles distincts au plus")
+        for llm_profile_id in chain:
+            await get_profile(conn, llm_profile_id)
+    await conn.execute(
+        "delete from app.agent_profile_models where agent_profile_id = %s", (profile_id,)
+    )
+    for task, chain in settings.models.items():
+        for position, llm_profile_id in enumerate(chain):
+            await conn.execute(
+                "insert into app.agent_profile_models "
+                "(tenant_id, agent_profile_id, task, position, profile_id) "
+                "values (app.current_tenant_id(), %s, %s, %s, %s)",
+                (profile_id, task, position, llm_profile_id),
+            )
 
 
 async def create_agent_profile(
@@ -90,10 +131,12 @@ async def create_agent_profile(
                 """,
                 (settings.name, settings.agent_engine, sorted(set(settings.specialist_agents))),
             )
-            profile = await _get(conn, (await fetch_one(cur))["id"])
+            profile_id = (await fetch_one(cur))["id"]
+            await _save_models(conn, profile_id, settings)
+            profile = await _get(conn, profile_id)
             await audit.record(
                 conn, actor, "agent_profile.created", "agent_profile", profile.id,
-                settings.model_dump(),
+                settings.model_dump(mode="json"),
             )  # fmt: skip
     except errors.UniqueViolation as exc:
         raise AgentProfileNameTakenError(settings.name) from exc
@@ -119,9 +162,13 @@ async def update_agent_profile(
                     profile_id,
                 ),
             )
+            await _save_models(conn, profile_id, settings)
             after = await _get(conn, profile_id)
             changed = {
-                name: {"avant": getattr(before, name), "apres": getattr(after, name)}
+                name: {
+                    "avant": before.model_dump(mode="json")[name],
+                    "apres": after.model_dump(mode="json")[name],
+                }
                 for name in AgentProfileSettings.model_fields
                 if getattr(before, name) != getattr(after, name)
             }
@@ -184,3 +231,12 @@ async def policy_for_pipeline(conn: Connection, pipeline_id: UUID) -> Policy:
     return policy.model_copy(
         update={"agent_engine": row["agent_engine"], "specialist_agents": row["specialist_agents"]}
     )
+
+
+async def agent_profile_of(conn: Connection, pipeline_id: UUID) -> UUID | None:
+    """Profil d'agent suivi par un pipeline, ou None (réglages et modèles du tenant)."""
+    cur = await conn.execute(
+        "select agent_profile_id from app.pipelines where id = %s", (pipeline_id,)
+    )
+    row = await cur.fetchone()
+    return None if row is None else row["agent_profile_id"]

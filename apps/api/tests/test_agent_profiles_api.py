@@ -45,3 +45,22 @@ def test_agent_profiles_flow_and_permissions(client: TestClient, make_token: Tok
     )
     [reloaded] = client.get(f"{base}/pipelines", headers=auth(owner)).json()
     assert reloaded["agent_profile_id"] is None
+
+
+def test_unknown_model_is_refused_clearly(client: TestClient, make_token: TokenFactory) -> None:
+    owner, _, _ = make_token()
+    tenant_id = create_tenant(client, owner)
+    body = {
+        "name": "Fort",
+        "models": {"fix_generation": ["00000000-0000-0000-0000-000000000001"]},
+    }
+    refused = client.post(f"/v1/tenants/{tenant_id}/agent-profiles", json=body, headers=auth(owner))
+    assert refused.status_code == 422
+    assert "modèle inconnu" in refused.json()["detail"]
+    embeddings = {"name": "Mémoire", "models": {"embeddings": []}}
+    assert (
+        client.post(
+            f"/v1/tenants/{tenant_id}/agent-profiles", json=embeddings, headers=auth(owner)
+        ).status_code
+        == 422
+    )
