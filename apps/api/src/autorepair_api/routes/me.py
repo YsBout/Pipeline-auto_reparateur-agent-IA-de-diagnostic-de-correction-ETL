@@ -1,8 +1,9 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
+from autorepair_api.auth import delete_auth_identity
 from autorepair_api.deps import DbDep, IdentityDep, RecentIdentityDep
 from autorepair_api.schemas import (
-    AccountDeactivated,
+    AccountDeleted,
     Assurance,
     InvitationAccept,
     InvitationAccepted,
@@ -34,10 +35,13 @@ async def accept_invitation(
     return InvitationAccepted(tenant_id=await service.accept_invitation(db, user.id, body.token))
 
 
-@router.post("/me/deactivate")
-async def deactivate_account(identity: RecentIdentityDep, db: DbDep) -> AccountDeactivated:
-    """Désactive le compte de l'appelant : toutes ses adhésions sont suspendues jusqu'à ce qu'un
-    administrateur le réactive. Action sensible : authentification récente exigée."""
-    return AccountDeactivated(
-        memberships=await service.deactivate_own_account(db, identity.user_id)
-    )
+@router.post("/me/delete")
+async def delete_account(
+    identity: RecentIdentityDep, db: DbDep, request: Request
+) -> AccountDeleted:
+    """Supprime définitivement le compte de l'appelant. Les tenants dont il est le seul
+    propriétaire sont effacés avec leurs données ; il est retiré des autres. Son identité de
+    connexion est ensuite effacée. Action sensible : authentification récente exigée."""
+    deletion = await service.delete_own_account(db, identity.user_id)
+    identity_deleted = await delete_auth_identity(request.app.state.settings, identity.user_id)
+    return AccountDeleted(**deletion.model_dump(), identity_deleted=identity_deleted)

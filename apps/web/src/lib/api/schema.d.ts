@@ -79,7 +79,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/me/deactivate": {
+    "/v1/me/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -89,11 +89,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deactivate Account
-         * @description Désactive le compte de l'appelant : toutes ses adhésions sont suspendues jusqu'à ce qu'un
-         *     administrateur le réactive. Action sensible : authentification récente exigée.
+         * Delete Account
+         * @description Supprime définitivement le compte de l'appelant. Les tenants dont il est le seul
+         *     propriétaire sont effacés avec leurs données ; il est retiré des autres. Son identité de
+         *     connexion est ensuite effacée. Action sensible : authentification récente exigée.
          */
-        post: operations["deactivate_account_v1_me_deactivate_post"];
+        post: operations["delete_account_v1_me_delete_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1696,12 +1697,16 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * AccountDeactivated
-         * @description Nombre d'adhésions suspendues par la désactivation du compte.
+         * AccountDeleted
+         * @description Bilan de la suppression du compte.
          */
-        AccountDeactivated: {
-            /** Memberships */
-            memberships: number;
+        AccountDeleted: {
+            /** Tenants Erased */
+            tenants_erased: number;
+            /** Memberships Removed */
+            memberships_removed: number;
+            /** Identity Deleted */
+            identity_deleted: boolean;
         };
         /** AgentProfile */
         AgentProfile: {
@@ -3777,7 +3782,7 @@ export interface operations {
             };
         };
     };
-    deactivate_account_v1_me_deactivate_post: {
+    delete_account_v1_me_delete_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3792,7 +3797,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountDeactivated"];
+                    "application/json": components["schemas"]["AccountDeleted"];
                 };
             };
         };

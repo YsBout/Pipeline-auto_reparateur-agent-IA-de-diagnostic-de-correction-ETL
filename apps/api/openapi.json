@@ -124,21 +124,21 @@
         ]
       }
     },
-    "/v1/me/deactivate": {
+    "/v1/me/delete": {
       "post": {
         "tags": [
           "compte"
         ],
-        "summary": "Deactivate Account",
-        "description": "Désactive le compte de l'appelant : toutes ses adhésions sont suspendues jusqu'à ce qu'un\nadministrateur le réactive. Action sensible : authentification récente exigée.",
-        "operationId": "deactivate_account_v1_me_deactivate_post",
+        "summary": "Delete Account",
+        "description": "Supprime définitivement le compte de l'appelant. Les tenants dont il est le seul\npropriétaire sont effacés avec leurs données ; il est retiré des autres. Son identité de\nconnexion est ensuite effacée. Action sensible : authentification récente exigée.",
+        "operationId": "delete_account_v1_me_delete_post",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountDeactivated"
+                  "$ref": "#/components/schemas/AccountDeleted"
                 }
               }
             }
@@ -6116,19 +6116,29 @@
   },
   "components": {
     "schemas": {
-      "AccountDeactivated": {
+      "AccountDeleted": {
         "properties": {
-          "memberships": {
+          "tenants_erased": {
             "type": "integer",
-            "title": "Memberships"
+            "title": "Tenants Erased"
+          },
+          "memberships_removed": {
+            "type": "integer",
+            "title": "Memberships Removed"
+          },
+          "identity_deleted": {
+            "type": "boolean",
+            "title": "Identity Deleted"
           }
         },
         "type": "object",
         "required": [
-          "memberships"
+          "tenants_erased",
+          "memberships_removed",
+          "identity_deleted"
         ],
-        "title": "AccountDeactivated",
-        "description": "Nombre d'adhésions suspendues par la désactivation du compte."
+        "title": "AccountDeleted",
+        "description": "Bilan de la suppression du compte."
       },
       "AgentProfile": {
         "properties": {

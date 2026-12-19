@@ -44,10 +44,13 @@ class MemberStatus(BaseModel):
     disabled: bool
 
 
-class AccountDeactivated(BaseModel):
-    """Nombre d'adhésions suspendues par la désactivation du compte."""
+class AccountDeleted(BaseModel):
+    """Bilan de la suppression du compte."""
 
-    memberships: int
+    tenants_erased: int
+    memberships_removed: int
+    # Faux si l'identité de connexion n'a pas pu être effacée dans Supabase Auth.
+    identity_deleted: bool
 
 
 class InvitationCreate(BaseModel):

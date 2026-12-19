@@ -4,7 +4,7 @@ import psycopg
 import pytest
 from core_factories import make_tenant, make_user
 
-from autorepair_core.db import Database
+from autorepair_core.db import Database, fetch_one
 from autorepair_core.tenancy import service
 from autorepair_core.tenancy.errors import (
     EmailTakenError,
@@ -193,22 +193,38 @@ async def test_suspension_guards(db: Database) -> None:
         await service.remove_member(db, tid, second.id, second.id)
 
 
-async def test_deactivate_own_account_suspends_every_membership(db: Database) -> None:
-    first = await make_tenant(db)
-    second = await make_tenant(db)
-    user = await _join(db, first.tenant.id, first.owner.id, "reader")
+async def test_delete_own_account_leaves_shared_tenants_and_erases_owned_ones(
+    db: Database,
+) -> None:
+    # Tenant A : l'utilisateur en est le seul propriétaire, avec un autre membre -> effacé.
+    owned = await make_tenant(db)
+    user_id = owned.owner.id
+    other = await _join(db, owned.tenant.id, user_id, "admin")
+    # Tenant B : simple lecteur -> il en est seulement retiré.
+    shared = await make_tenant(db)
     _, token = await service.create_invitation(
-        db, second.tenant.id, second.owner.id, user.email, "validator"
+        db, shared.tenant.id, shared.owner.id, owned.owner.email, "reader"
     )
-    await service.accept_invitation(db, user.id, token)
+    await service.accept_invitation(db, user_id, token)
+    # Tenant C : copropriétaire avec un autre propriétaire actif -> conservé.
+    co_owned = await make_tenant(db)
+    _, token = await service.create_invitation(
+        db, co_owned.tenant.id, co_owned.owner.id, owned.owner.email, "owner"
+    )
+    await service.accept_invitation(db, user_id, token)
 
-    assert await service.deactivate_own_account(db, user.id) == 2
-    assert await service.get_membership(db, first.tenant.id, user.id) is None
-    assert await service.get_membership(db, second.tenant.id, user.id) is None
-    assert all(m.disabled for m in await service.list_user_tenants(db, user.id))
+    deletion = await service.delete_own_account(db, user_id)
 
-
-async def test_last_owner_can_deactivate_own_account(db: Database) -> None:
-    created = await make_tenant(db)
-    assert await service.deactivate_own_account(db, created.owner.id) == 1
-    assert await service.get_membership(db, created.tenant.id, created.owner.id) is None
+    assert (deletion.tenants_erased, deletion.memberships_removed) == (1, 2)
+    assert await service.list_user_tenants(db, other.id) == []
+    assert await service.get_membership(db, shared.tenant.id, shared.owner.id) is not None
+    assert await service.get_membership(db, co_owned.tenant.id, co_owned.owner.id) is not None
+    assert await service.get_membership(db, shared.tenant.id, user_id) is None
+    async with db.user(user_id) as conn:
+        cur = await conn.execute("select count(*) as n from app.users where id = %s", (user_id,))
+        assert (await fetch_one(cur))["n"] == 0
+    async with db.tenant(shared.tenant.id, shared.owner.id) as conn:
+        cur = await conn.execute(
+            "select count(*) as n from app.audit_events where action = 'account.deleted'"
+        )
+        assert (await fetch_one(cur))["n"] == 1

@@ -153,7 +153,7 @@ def test_custom_roles_api(client: TestClient, make_token: TokenFactory) -> None:
     assert client.delete(f"{base}/roles/astreinte", headers=auth(owner)).status_code == 204
 
 
-def test_member_suspension_and_self_deactivation(
+def test_member_suspension_and_account_deletion(
     client: TestClient, make_token: TokenFactory
 ) -> None:
     owner, _, _ = make_token()
@@ -182,20 +182,18 @@ def test_member_suspension_and_self_deactivation(
     own_url = f"/v1/tenants/{tenant_id}/members/{owner_id}/status"
     assert client.put(own_url, json={"disabled": True}, headers=_auth(owner)).status_code == 422
 
-    # Désactiver son compte demande une authentification récente.
-    stale, _, _ = make_token(member_id, member_email, issued_ago=3600)
-    assert client.post("/v1/me/deactivate", headers=_auth(stale)).status_code == 401
-    done = client.post("/v1/me/deactivate", headers=_auth(member))
-    assert done.json() == {"memberships": 1}
-    assert client.get(f"/v1/tenants/{tenant_id}", headers=_auth(member)).status_code == 404
-
     events = client.get(f"/v1/tenants/{tenant_id}/audit-events", headers=_auth(owner)).json()
-    assert [e["action"] for e in events][-3:] == [
-        "membership.disabled",
-        "membership.enabled",
-        "account.deactivated",
-    ]
+    assert [e["action"] for e in events][-2:] == ["membership.disabled", "membership.enabled"]
 
-    # Le dernier propriétaire actif peut, lui aussi, désactiver son compte.
-    assert client.post("/v1/me/deactivate", headers=_auth(owner)).json() == {"memberships": 1}
-    assert client.get(f"/v1/tenants/{tenant_id}", headers=_auth(owner)).status_code == 404
+    # Supprimer son compte demande une authentification récente.
+    stale, _, _ = make_token(member_id, member_email, issued_ago=3600)
+    assert client.post("/v1/me/delete", headers=_auth(stale)).status_code == 401
+    done = client.post("/v1/me/delete", headers=_auth(member)).json()
+    assert done == {"tenants_erased": 0, "memberships_removed": 1, "identity_deleted": False}
+    members = client.get(f"/v1/tenants/{tenant_id}/members", headers=_auth(owner)).json()
+    assert member_id not in [m["user"]["id"] for m in members]
+
+    # Le seul propriétaire supprime son compte : le tenant est effacé.
+    deleted = client.post("/v1/me/delete", headers=_auth(owner)).json()
+    assert deleted["tenants_erased"] == 1
+    assert client.get("/v1/me", headers=_auth(owner)).json()["tenants"] == []

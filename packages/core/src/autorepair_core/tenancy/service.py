@@ -23,6 +23,7 @@ from autorepair_core.tenancy.errors import (
     SlugTakenError,
 )
 from autorepair_core.tenancy.models import (
+    AccountDeletion,
     Actor,
     Invitation,
     Member,
@@ -368,28 +369,51 @@ async def set_member_disabled(
         )
 
 
-async def deactivate_own_account(db: Database, user_id: UUID) -> int:
-    """L'utilisateur désactive son propre compte : toutes ses adhésions sont suspendues, jusqu'à
-    ce qu'un administrateur de chaque tenant le réactive. Permis même au dernier propriétaire
-    actif : c'est son choix, le tenant reste alors sans propriétaire actif jusqu'à sa
-    réactivation. Renvoie le nombre d'adhésions suspendues."""
+async def delete_own_account(db: Database, user_id: UUID) -> AccountDeletion:
+    """L'utilisateur supprime définitivement son compte. Les tenants dont il est le seul
+    propriétaire (aucun autre propriétaire actif) sont effacés avec toutes leurs données, même
+    s'ils comptent d'autres membres ; dans les autres, il est seulement retiré. Son profil est
+    enfin supprimé. L'identité de connexion (Supabase Auth) est effacée par l'appelant."""
+    actor = Actor(type="user", id=user_id)
     async with db.user(user_id) as conn:
         cur = await conn.execute(
-            "select tenant_id from app.memberships "
-            "where user_id = app.current_user_id() and disabled_at is null"
+            "select tenant_id from app.memberships where user_id = app.current_user_id()"
         )
         tenant_ids: list[UUID] = [row["tenant_id"] for row in await cur.fetchall()]
+    erased: list[UUID] = []
     for tenant_id in tenant_ids:
         async with db.tenant(tenant_id, user_id) as conn:
-            await conn.execute(
-                "update app.memberships set disabled_at = now(), disabled_by = %s "
-                "where user_id = %s and disabled_at is null",
-                (user_id, user_id),
+            cur = await conn.execute(
+                """
+                select bool_or(m.user_id = %(user)s and r.key = %(owner)s) as is_owner,
+                       count(*) filter (
+                         where m.user_id <> %(user)s and r.key = %(owner)s
+                           and m.disabled_at is null
+                       ) as other_owners
+                from app.memberships m join app.roles r on r.id = m.role_id
+                """,
+                {"user": user_id, "owner": OWNER_ROLE},
             )
-            await audit.record(
-                conn, Actor(type="user", id=user_id), "account.deactivated", "user", user_id
-            )
-    return len(tenant_ids)
+            row = await fetch_one(cur)
+            if row["is_owner"] and row["other_owners"] == 0:
+                # Effacement immédiat : même fonction que la suppression programmée d'un
+                # tenant, avec une échéance fixée à maintenant.
+                await conn.execute(
+                    "update app.tenants set deletion_requested_at = now(), "
+                    "deletion_scheduled_for = now(), agent_paused = true where id = %s",
+                    (tenant_id,),
+                )
+                await audit.record(conn, actor, "account.deleted", "user", user_id)
+                await conn.execute("select app.erase_tenant(%s)", (tenant_id,))
+                erased.append(tenant_id)
+            else:
+                await audit.record(conn, actor, "account.deleted", "user", user_id)
+                await conn.execute("delete from app.memberships where user_id = %s", (user_id,))
+    async with db.user(user_id) as conn:
+        await conn.execute("delete from app.users where id = app.current_user_id()")
+    return AccountDeletion(
+        tenants_erased=len(erased), memberships_removed=len(tenant_ids) - len(erased)
+    )
 
 
 async def create_invitation(

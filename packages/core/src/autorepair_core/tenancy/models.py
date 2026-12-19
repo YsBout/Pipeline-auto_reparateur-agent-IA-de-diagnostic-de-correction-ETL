@@ -33,6 +33,13 @@ class Role(BaseModel):
     builtin: bool
 
 
+class AccountDeletion(BaseModel):
+    """Bilan de la suppression d'un compte."""
+
+    tenants_erased: int
+    memberships_removed: int
+
+
 class TenantMembership(BaseModel):
     """Tenant vu par l'un de ses membres, avec son rôle."""
 

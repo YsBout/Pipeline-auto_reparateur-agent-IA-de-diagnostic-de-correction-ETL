@@ -1,8 +1,10 @@
 """Vérification des jetons d'accès émis par Supabase Auth."""
 
+import logging
 from dataclasses import dataclass
 from uuid import UUID
 
+import httpx
 import jwt
 
 from autorepair_core import Settings
@@ -10,6 +12,8 @@ from autorepair_core import Settings
 _ASYMMETRIC = ["ES256", "RS256", "EdDSA"]
 # Méthodes de connexion (`amr`) qui passent par le fournisseur d'identité du client.
 SSO_METHODS = frozenset({"sso/saml", "oauth"})
+
+logger = logging.getLogger(__name__)
 
 
 class InvalidTokenError(Exception):
@@ -80,3 +84,31 @@ class TokenVerifier:
             )
         except ValueError as exc:
             raise InvalidTokenError("identifiant d'utilisateur invalide") from exc
+
+
+async def delete_auth_identity(
+    settings: Settings, user_id: UUID, transport: httpx.AsyncBaseTransport | None = None
+) -> bool:
+    """Efface l'identité de connexion dans Supabase Auth (API d'administration, clé de service).
+    Renvoie False si la clé de service n'est pas configurée ou si l'appel échoue : les données
+    de l'application sont déjà effacées et une reconnexion ne retrouverait qu'un compte vide."""
+    if settings.supabase_service_role_key is None:
+        return False
+    key = settings.supabase_service_role_key.get_secret_value()
+    url = f"{settings.supabase_url.rstrip('/')}/auth/v1/admin/users/{user_id}"
+    try:
+        async with httpx.AsyncClient(transport=transport, timeout=10) as client:
+            response = await client.delete(
+                url, headers={"apikey": key, "Authorization": f"Bearer {key}"}
+            )
+    except httpx.HTTPError:
+        logger.warning("suppression de l'identité %s : Supabase Auth injoignable", user_id)
+        return False
+    if response.status_code not in (200, 204, 404):
+        logger.warning(
+            "suppression de l'identité %s refusée par Supabase Auth (%s)",
+            user_id,
+            response.status_code,
+        )
+        return False
+    return True

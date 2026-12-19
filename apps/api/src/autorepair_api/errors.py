@@ -31,7 +31,8 @@ _STATUS: dict[type[Exception], tuple[int, str]] = {
     ),
     errors.SelfSuspensionError: (
         status.HTTP_422_UNPROCESSABLE_CONTENT,
-        "pour désactiver votre propre compte, passez par Sécurité du compte",
+        "vous ne pouvez pas vous suspendre vous-même ; "
+        "pour supprimer votre compte, passez par Sécurité du compte",
     ),
     errors.BuiltinRoleError: (status.HTTP_409_CONFLICT, "un rôle intégré ne se modifie pas"),
     errors.RoleInUseError: (

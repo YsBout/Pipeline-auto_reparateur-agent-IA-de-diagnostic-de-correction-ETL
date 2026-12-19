@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, dangerOutline, Field, input, primary, useAction } from "@/components/forms";
+import { button, Card, danger, Field, input, primary, useAction } from "@/components/forms";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { Badge, CardSkeleton, PageHeader } from "@/components/ui";
 import { api, unwrap } from "@/lib/api/client";
@@ -15,30 +15,48 @@ export function AccountView() {
 }
 
 // Sécurité du compte (F-02) : double authentification par application (TOTP).
-// Désactiver son propre compte : toutes les adhésions sont suspendues, jusqu'à ce qu'un
-// administrateur réactive le compte. Le dernier propriétaire d'un tenant ne peut pas le faire.
-function DeactivateAccount() {
-  const { t, signOut } = useApp();
+// Supprimer définitivement son compte : les tenants dont on est le seul propriétaire sont
+// effacés avec leurs données, on est retiré des autres. Confirmation en saisissant son e-mail.
+function DeleteAccount() {
+  const { t, me, signOut } = useApp();
   const router = useRouter();
   const action = useAction();
+  const [confirm, setConfirm] = useState("");
+  const email = me?.user.email ?? "";
   return (
-    <Card title={t.deactivateAccountTitle}>
-      <p className="text-sm text-muted">{t.deactivateAccountHelp}</p>
-      <button
-        type="button"
-        className={dangerOutline}
-        disabled={action.busy}
-        onClick={() => {
-          if (!window.confirm(t.deactivateAccountConfirm)) return;
+    <Card title={t.deleteAccountTitle}>
+      <p className="text-sm text-muted">{t.deleteAccountHelp}</p>
+      <form
+        className="space-y-2 text-sm"
+        onSubmit={(event) => {
+          event.preventDefault();
           action.run(async () => {
-            unwrap(await api.POST("/v1/me/deactivate"));
+            unwrap(await api.POST("/v1/me/delete"));
             await signOut();
             router.replace("/login");
           });
         }}
       >
-        {t.deactivateAccount}
-      </button>
+        <p className="text-xs text-muted">
+          {t.deleteAccountConfirm} <code className="font-mono">{email}</code>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            className={`${input} max-w-xs`}
+            aria-label={t.deleteAccountConfirm}
+            autoComplete="off"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
+          <button
+            type="submit"
+            className={danger}
+            disabled={action.busy || email === "" || confirm.trim().toLowerCase() !== email.toLowerCase()}
+          >
+            {t.deleteAccount}
+          </button>
+        </div>
+      </form>
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
   );
@@ -168,7 +186,7 @@ function Security() {
         )}
         {action.error !== null && <ActionError error={action.error} />}
       </Card>
-      <DeactivateAccount />
+      <DeleteAccount />
     </div>
   );
 }
