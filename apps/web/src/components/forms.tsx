@@ -4,32 +4,31 @@ import { useState, type ReactNode } from "react";
 
 import { ApiError, errorMessage } from "@/lib/api/client";
 
-export const button =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg border bg-surface px-3 py-1.5 text-sm font-medium shadow-sm transition-colors hover:bg-surface-muted disabled:pointer-events-none disabled:opacity-50";
-export const primary =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-strong disabled:pointer-events-none disabled:opacity-50 dark:text-zinc-950";
-export const danger =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-700 disabled:pointer-events-none disabled:opacity-50";
+// Commandes : même hauteur (36 px), même rayon (10 px), sans ombre ; la couleur ne marque que
+// l'action principale, une validation ou une destruction.
+const CONTROL =
+  "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-3.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-40";
+export const button = `${CONTROL} border bg-surface hover:bg-surface-muted`;
+export const primary = `${CONTROL} bg-brand text-white hover:bg-brand-strong dark:text-zinc-950`;
+export const danger = `${CONTROL} bg-red-600 text-white hover:bg-red-700`;
 // Action destructrice discrète d'une ligne de liste : du texte, pas un bouton du même poids
 // que « Vérifier » ou « Modifier ».
 export const quietDanger =
-  "rounded-md px-2 py-1 text-sm font-medium text-red-700 transition-colors hover:bg-red-500/10 disabled:opacity-50 dark:text-red-400";
-export const dangerOutline =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-surface px-3 py-1.5 text-sm font-medium text-red-700 shadow-sm transition-colors hover:bg-red-50 disabled:pointer-events-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950";
-export const approve =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-50";
+  "rounded-lg px-2 py-1 text-sm font-medium text-red-700 transition-colors hover:bg-red-500/10 disabled:opacity-40 dark:text-red-400";
+export const dangerOutline = `${CONTROL} border border-red-200 bg-surface text-red-700 hover:bg-red-50 dark:border-red-900/70 dark:text-red-300 dark:hover:bg-red-950/60`;
+export const approve = `${CONTROL} bg-emerald-600 text-white hover:bg-emerald-700`;
 export const input =
-  "rounded-lg border bg-surface px-2.5 py-1.5 text-sm shadow-sm outline-none transition-shadow placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20";
+  "h-9 rounded-[10px] border bg-surface px-3 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-muted focus:border-brand focus:ring-3 focus:ring-brand/15";
 
 // Tableaux des pages de réglages : en-tête discret, lignes séparées, survol.
-export const thead = "bg-surface-muted/60 text-xs font-medium text-muted";
+export const thead = "bg-foreground/[0.02] text-xs font-medium text-muted";
 export const th = "px-3 py-2.5 font-medium";
-export const tr = "border-t transition-colors hover:bg-surface-muted/40";
+export const tr = "border-t transition-colors hover:bg-foreground/[0.02]";
 export const td = "px-3 py-2.5 align-middle";
 
 export function DataTable({ dense = false, children }: { dense?: boolean; children: ReactNode }) {
   return (
-    <div className="-mx-5 overflow-x-auto border-y sm:mx-0 sm:rounded-lg sm:border">
+    <div className="-mx-5 overflow-x-auto border-y sm:mx-0 sm:rounded-xl sm:border">
       <table className={`w-full text-left ${dense ? "text-xs" : "text-sm"}`}>{children}</table>
     </div>
   );
@@ -47,10 +46,10 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="min-w-0 space-y-4 rounded-xl border bg-surface p-5 shadow-sm">
+    <section className="min-w-0 space-y-4 rounded-2xl border bg-surface p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <h2 className="text-base font-semibold">{title}</h2>
+          <h2 className="text-base font-medium">{title}</h2>
           {description && <p className="text-sm text-muted">{description}</p>}
         </div>
         {actions}
@@ -63,9 +62,69 @@ export function Card({
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block space-y-1 text-sm">
-      <span className="block font-medium text-zinc-700 dark:text-zinc-300">{label}</span>
+      <span className="block font-medium">{label}</span>
       {children}
     </label>
+  );
+}
+
+// Interrupteur, à la place d'une case à cocher pour un réglage qui s'active ou se coupe.
+export function Switch({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
+        checked ? "bg-emerald-600 dark:bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700"
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute size-5 rounded-full bg-white shadow-sm transition-transform ${
+          checked ? "translate-x-[18px]" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
+}
+
+// Liste groupée de réglages : des lignes séparées par un filet dans un même bloc.
+export function SettingsGroup({ children }: { children: ReactNode }) {
+  return <div className="divide-y overflow-hidden rounded-xl border">{children}</div>;
+}
+
+// Une ligne de réglage : le libellé et son aide à gauche, la commande à droite.
+export function SettingRow({
+  label,
+  help,
+  children,
+}: {
+  label: ReactNode;
+  help?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-6 px-4 py-3">
+      <div className="min-w-0 space-y-0.5">
+        <div className="text-sm font-medium">{label}</div>
+        {help && <div className="text-xs leading-5 text-muted">{help}</div>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
   );
 }
 

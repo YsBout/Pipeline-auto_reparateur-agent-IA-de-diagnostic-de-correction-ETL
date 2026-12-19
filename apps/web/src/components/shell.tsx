@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 
 import { api, ApiError, unwrap } from "@/lib/api/client";
 import { sessionAal, verifiedFactor } from "@/lib/auth";
@@ -11,12 +11,13 @@ import { LOCALES, type Locale, type Messages } from "@/lib/i18n";
 import { useApp } from "./app-context";
 import { input, primary } from "./forms";
 import {
+  ChevronsUpDownIcon,
   CloseIcon,
   DashboardIcon,
   IncidentIcon,
+  LockIcon,
   LogOutIcon,
   MenuIcon,
-  PauseIcon,
   PipelineIcon,
   PlugIcon,
   ShieldIcon,
@@ -60,7 +61,7 @@ export function LocaleSelect() {
     <label className="flex items-center gap-2 text-sm">
       <span className="sr-only">{t.language}</span>
       <select
-        className={`${input} py-1`}
+        className={`${input} h-8 px-2`}
         value={locale}
         onChange={(event) => setLocale(event.target.value as Locale)}
       >
@@ -102,7 +103,7 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const group = (title: string, items: NavItem[]) =>
     items.length > 0 && (
       <div className="space-y-0.5">
-        <p className="px-3 pb-1.5 text-xs font-medium text-muted">{title}</p>
+        <p className="px-3 pb-2 text-xs font-medium text-muted">{title}</p>
         {items.map(({ href, key, icon: Icon }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
@@ -111,10 +112,10 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
               href={href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`group flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors ${
+              className={`group flex h-9 items-center gap-2.5 rounded-[10px] px-3 text-sm transition-colors ${
                 active
-                  ? "bg-surface-muted text-foreground ring-1 ring-inset ring-line"
-                  : "text-muted hover:bg-surface-muted/70 hover:text-foreground"
+                  ? "bg-foreground/[0.06] font-medium text-foreground dark:bg-foreground/[0.08]"
+                  : "text-muted hover:bg-foreground/[0.04] hover:text-foreground"
               }`}
             >
               <Icon className={`size-4 ${active ? "text-foreground" : "text-muted group-hover:text-foreground"}`} />
@@ -136,31 +137,34 @@ function TenantSwitcher() {
   const { t, me, membership, setTenantId } = useApp();
   if (!membership) return null;
   const initials = membership.tenant.name.slice(0, 2).toUpperCase();
+  const several = (me?.tenants.length ?? 0) > 1;
   return (
-    <div className="flex items-center gap-3 rounded-lg border bg-surface p-2.5">
-      <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface-muted text-xs font-semibold">
+    <div className="relative flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-foreground/[0.04]">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-foreground/[0.07] text-xs font-medium">
         {initials}
       </span>
-      {me && me.tenants.length > 1 ? (
-        <label className="min-w-0 flex-1">
-          <span className="sr-only">{t.tenant}</span>
-          <select
-            className="w-full truncate bg-transparent text-sm font-medium outline-none"
-            value={membership.tenant.id}
-            onChange={(event) => setTenantId(event.target.value)}
-          >
-            {me.tenants.map((m) => (
-              <option key={m.tenant.id} value={m.tenant.id}>
-                {m.tenant.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{membership.tenant.name}</p>
-          <p className="truncate text-xs text-muted">{t.tenant}</p>
-        </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{membership.tenant.name}</p>
+        <p className="truncate text-xs text-muted">{t.workspace}</p>
+      </div>
+      {several && me && (
+        <>
+          <ChevronsUpDownIcon className="size-4 shrink-0 text-muted" />
+          <label className="absolute inset-0 cursor-pointer">
+            <span className="sr-only">{t.workspace}</span>
+            <select
+              className="size-full cursor-pointer opacity-0"
+              value={membership.tenant.id}
+              onChange={(event) => setTenantId(event.target.value)}
+            >
+              {me.tenants.map((m) => (
+                <option key={m.tenant.id} value={m.tenant.id}>
+                  {m.tenant.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
       )}
     </div>
   );
@@ -169,33 +173,122 @@ function TenantSwitcher() {
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useApp();
   return (
-    <div className="flex h-full flex-col gap-6 p-4">
-      <Link href="/" onClick={onNavigate} className="flex items-center gap-2.5 px-1">
+    <div className="flex h-full flex-col gap-8 p-3">
+      <Link href="/" onClick={onNavigate} className="flex h-10 items-center gap-2.5 px-2">
         <Logo />
-        <span className="text-sm font-semibold leading-tight">{t.appName}</span>
+        <span className="text-sm font-medium leading-tight">{t.appName}</span>
       </Link>
-      <TenantSwitcher />
       <div className="flex-1 overflow-y-auto">
         <NavLinks onNavigate={onNavigate} />
+      </div>
+      <div className="border-t pt-3">
+        <TenantSwitcher />
       </div>
     </div>
   );
 }
 
-// État de l'agent pour tout le tenant : l'arrêt d'urgence doit se voir partout.
+// État de l'agent pour tout le tenant : l'arrêt d'urgence doit se voir partout. Le point d'état
+// est la signature de la plateforme : vert, l'agent travaille ; ambre, il est arrêté.
 function AgentStatus() {
   const { t, membership } = useApp();
   if (!membership) return null;
-  return membership.tenant.agent_paused ? (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-      <PauseIcon className="size-3.5" />
-      <span className="whitespace-nowrap">{t.agentPaused}</span>
+  const paused = membership.tenant.agent_paused;
+  return (
+    <span
+      role="status"
+      className={`inline-flex h-8 items-center gap-2 px-2 text-xs font-medium ${
+        paused ? "text-amber-800 dark:text-amber-300" : "text-muted"
+      }`}
+    >
+      <span
+        className={`size-2 rounded-full ${paused ? "bg-amber-500" : "bg-emerald-500"}`}
+        aria-hidden="true"
+      />
+      <span className={paused ? "whitespace-nowrap" : "sr-only whitespace-nowrap sm:not-sr-only"}>
+        {paused ? t.agentPaused : t.agentActive}
+      </span>
     </span>
-  ) : (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-      <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
-      <span className="sr-only whitespace-nowrap sm:not-sr-only">{t.agentActive}</span>
-    </span>
+  );
+}
+
+// Menu du compte, derrière l'avatar : identité, apparence, langue, sécurité et déconnexion.
+// Un seul point d'entrée au lieu de cinq commandes dans la barre.
+function AccountMenu() {
+  const { t, session, signOut } = useApp();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    const onClick = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onClick);
+    };
+  }, [open]);
+  const email = session?.email ?? "";
+  const initial = (email[0] ?? "?").toUpperCase();
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={t.accountMenu}
+        onClick={() => setOpen((value) => !value)}
+        className="grid size-8 place-items-center rounded-full bg-brand text-sm font-medium text-white transition-opacity hover:opacity-90 dark:text-zinc-950"
+      >
+        {initial}
+        <span className="sr-only">{t.accountMenu}</span>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-10 z-40 w-72 origin-top-right rounded-2xl border bg-surface p-2 shadow-xl shadow-zinc-950/10 dark:shadow-black/40"
+        >
+          <div className="flex items-center gap-3 px-2 py-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-sm font-medium text-white dark:text-zinc-950">
+              {initial}
+            </span>
+            <p className="min-w-0 truncate text-sm font-medium">{email}</p>
+          </div>
+          <div className="my-2 border-t" />
+          <div className="flex items-center justify-between gap-3 px-2 py-1.5 text-sm">
+            <span className="text-muted">{t.appearance}</span>
+            <ThemeToggle />
+          </div>
+          <div className="flex items-center justify-between gap-3 px-2 py-1.5 text-sm">
+            <span className="text-muted">{t.language}</span>
+            <LocaleSelect />
+          </div>
+          <div className="my-2 border-t" />
+          <Link
+            href="/account"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex h-9 items-center gap-2.5 rounded-[10px] px-2 text-sm transition-colors hover:bg-foreground/[0.05]"
+          >
+            <LockIcon className="size-4 text-muted" />
+            {t.accountSecurity}
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => signOut().then(() => router.replace("/login"))}
+            className="flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2 text-sm transition-colors hover:bg-foreground/[0.05]"
+          >
+            <LogOutIcon className="size-4 text-muted" />
+            {t.signOut}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -208,7 +301,7 @@ export function AppShell({
   // Page accessible même si la connexion ne remplit pas les exigences du tenant (F-02).
   allowUnmet?: boolean;
 }) {
-  const { t, session, me, meError, membership, signOut } = useApp();
+  const { t, session, me, meError, membership } = useApp();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -262,7 +355,7 @@ export function AppShell({
       >
         {t.skipToContent}
       </a>
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r bg-surface/60 backdrop-blur lg:block">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r bg-surface/70 lg:block">
         <Sidebar />
       </aside>
       {menuOpen && (
@@ -287,7 +380,7 @@ export function AppShell({
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur">
+        <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md">
           <div className="flex h-14 items-center gap-3 px-4 lg:px-8">
             <button
               type="button"
@@ -299,34 +392,13 @@ export function AppShell({
               <MenuIcon className="size-5" />
             </button>
             <span className="truncate text-sm font-medium lg:hidden">{t.appName}</span>
-            <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            <div className="ml-auto flex items-center gap-2">
               <AgentStatus />
-              <div className="hidden sm:block">
-                <ThemeToggle />
-              </div>
-              <LocaleSelect />
-              {session?.email && (
-                <Link
-                  href="/account"
-                  className="hidden max-w-48 truncate text-sm text-muted hover:text-foreground md:inline"
-                  title={t.accountSecurity}
-                >
-                  {session.email}
-                </Link>
-              )}
-              <button
-                type="button"
-                className="rounded-md p-1.5 text-muted hover:bg-surface-muted hover:text-foreground"
-                title={t.signOut}
-                onClick={() => signOut().then(() => router.replace("/login"))}
-              >
-                <LogOutIcon className="size-4" />
-                <span className="sr-only">{t.signOut}</span>
-              </button>
+              <AccountMenu />
             </div>
           </div>
         </header>
-        <main id="contenu" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8 lg:py-8">
+        <main id="contenu" className="mx-auto w-full max-w-7xl flex-1 px-4 pb-12 pt-4 lg:px-10 lg:pt-6">
           {body}
         </main>
       </div>
@@ -374,12 +446,17 @@ function ShellSkeleton() {
   );
 }
 
+// Erreurs réseau du navigateur (« Failed to fetch »…) : un message lisible plutôt que le texte
+// technique, propre à chaque navigateur.
+const NETWORK_ERRORS = /^(Failed to fetch|NetworkError|Load failed|network error)/i;
+
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { t } = useApp();
+  if (NETWORK_ERRORS.test(message)) message = t.networkError;
   return (
     <div
       role="alert"
-      className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+      className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
     >
       {message}
       {onRetry && (
@@ -400,7 +477,7 @@ export function ActionError({ error }: { error: unknown }) {
     return (
       <div
         role="alert"
-        className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+        className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
       >
         {t.recentAuthRequired}
         <button
@@ -424,7 +501,7 @@ function CreateTenant() {
   const [error, setError] = useState<unknown>(null);
   return (
     <form
-      className="mx-auto mt-8 max-w-md space-y-4 rounded-xl border bg-surface p-6 shadow-sm"
+      className="mx-auto mt-8 max-w-md space-y-4 rounded-2xl border bg-surface p-6"
       onSubmit={async (event) => {
         event.preventDefault();
         setError(null);

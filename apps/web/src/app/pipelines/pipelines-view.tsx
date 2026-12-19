@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useApp } from "@/components/app-context";
 import { DataTable, td, th, thead, tr } from "@/components/forms";
 import { PipelineIcon } from "@/components/icons";
-import { RepairRail } from "@/components/rail";
+import { RepairState } from "@/components/rail";
 import { AppShell, ErrorBox } from "@/components/shell";
-import { CardSkeleton, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
+import { CardSkeleton, EmptyState, PageHeader } from "@/components/ui";
 import { WiringDots } from "@/components/wiring";
 import { NewPipeline } from "@/app/integrations/connectors";
 import { timeAgo } from "@/lib/charts";
@@ -67,8 +67,7 @@ function Pipelines({ tenantId }: { tenantId: string }) {
                     <td className={td}>
                       {last ? (
                         <Link href={`/incidents/${last.id}`} className="inline-flex items-center gap-2 hover:underline">
-                          <StatusBadge status={last.status} />
-                          <RepairRail incident={last} />
+                          <RepairState incident={last} />
                           <span className="text-xs text-muted">{timeAgo(last.created_at, intl)}</span>
                         </Link>
                       ) : (

@@ -418,7 +418,7 @@ function ProfileForm({
         });
       }}
     >
-      <h3 className="text-sm font-semibold">
+      <h3 className="text-sm font-medium">
         {editing ? t.editProfile.replace("{name}", editing.name) : t.newProfile}
       </h3>
       <div className="grid gap-3 md:grid-cols-3">

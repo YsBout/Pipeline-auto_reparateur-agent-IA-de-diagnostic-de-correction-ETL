@@ -44,7 +44,7 @@ function AgentFailures({ tenantId }: { tenantId: string }) {
   if (failing.length === 0) return null;
   return (
     <section aria-label={t.agentFailures} className="space-y-2">
-      <h2 className="text-sm font-semibold">{t.agentFailures}</h2>
+      <h2 className="text-[15px] font-medium">{t.agentFailures}</h2>
       {failing.map((incident) => (
         <AgentFailure key={incident.id} incident={incident} link />
       ))}
@@ -151,7 +151,7 @@ function Queue({
                     type="button"
                     onClick={() => setSelected(item.fix_id)}
                     aria-current={active ? "true" : undefined}
-                    className={`w-full rounded-xl border p-4 text-left text-sm shadow-sm transition-colors ${
+                    className={`w-full rounded-2xl border p-4 text-left text-sm transition-colors ${
                       active
                         ? "border-brand bg-surface ring-1 ring-inset ring-brand"
                         : "bg-surface hover:border-zinc-300 dark:hover:border-zinc-600"
@@ -238,7 +238,7 @@ function FixDetail({
   }
 
   return (
-    <article className="min-w-0 overflow-hidden rounded-xl border bg-surface shadow-sm">
+    <article className="min-w-0 overflow-hidden rounded-2xl border bg-surface">
       <header className="space-y-3 border-b p-5">
         <div className="flex flex-wrap items-center gap-2">
           <RiskBadge level={risk.level} />
@@ -424,7 +424,7 @@ function FixDetail({
               <textarea
                 required
                 autoFocus
-                className={`${input} w-full`}
+                className={`${input} h-auto w-full py-2`}
                 rows={3}
                 value={comment}
                 onChange={(event) => setComment(event.target.value)}

@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { use, useState, type ReactNode } from "react";
 
 import { useApp, useLiveResource, useResource } from "@/components/app-context";
-import { button, dangerOutline, ensureOk, input, useAction } from "@/components/forms";
+import { button, ensureOk, input, quietDanger, useAction } from "@/components/forms";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -105,7 +105,7 @@ function Incident({ tenantId, incidentId, demo }: { tenantId: string; incidentId
           {incident.category && <span className="font-mono text-xs text-muted">{incident.category}</span>}
           <DeleteIncident tenantId={tenantId} incident={incident} />
         </div>
-        <h1 className="break-words font-mono text-lg font-semibold leading-relaxed">{incident.error_message}</h1>
+        <h1 className="break-words text-[22px] font-medium leading-snug tracking-tight">{incident.error_message}</h1>
       </header>
 
       <RepairProgress
@@ -285,7 +285,7 @@ function DeleteIncident({ tenantId, incident }: { tenantId: string; incident: Sc
     <span className="ml-auto inline-flex flex-col items-end gap-1">
       <button
         type="button"
-        className={dangerOutline}
+        className={quietDanger}
         disabled={action.busy || blocked}
         title={blocked ? t.deleteIncidentBlocked : undefined}
         onClick={() => {

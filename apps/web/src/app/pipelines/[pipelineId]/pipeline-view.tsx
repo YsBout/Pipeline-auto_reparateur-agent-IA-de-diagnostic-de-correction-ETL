@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import { use } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, ensureOk, Field, input, quietDanger, useAction } from "@/components/forms";
+import { Card, ensureOk, Field, input, quietDanger, Switch, useAction } from "@/components/forms";
 import { ArrowLeftIcon, CheckIcon } from "@/components/icons";
-import { RepairRail } from "@/components/rail";
+import { RepairState } from "@/components/rail";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
-import { Badge, CardSkeleton, EmptyState, StatusBadge } from "@/components/ui";
-import { WiringDiagram } from "@/components/wiring";
+import { CardSkeleton, EmptyState } from "@/components/ui";
+import { StateDot, WiringDiagram } from "@/components/wiring";
 import { Contracts } from "@/app/integrations/contracts";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { timeAgo } from "@/lib/charts";
@@ -52,7 +52,7 @@ function Pipeline({ tenantId, pipelineId }: { tenantId: string; pipelineId: stri
     <div className="space-y-6">
       {back}
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{pipeline.name}</h1>
+        <h1 className="text-[28px] font-semibold leading-tight tracking-tight">{pipeline.name}</h1>
         <p className="font-mono text-xs text-muted">
           {pipeline.orchestrator} · {pipeline.external_id}
         </p>
@@ -97,8 +97,7 @@ function PipelineIncidents({ incidents }: { incidents: Schemas["Incident"][] }) 
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={incident.status} />
-                    <RepairRail incident={incident} />
+                    <RepairState incident={incident} />
                     {incident.category && <span className="font-mono text-xs text-muted">{incident.category}</span>}
                   </div>
                   <p className="truncate font-mono text-xs text-muted">{incident.error_message}</p>
@@ -219,27 +218,25 @@ function Settings({
             </select>
           </Field>
           <AgentProfileField tenantId={tenantId} pipeline={pipeline} onSaved={onSaved} />
-          <div className="flex items-center justify-between gap-3 text-sm">
-            <Badge tone={pipeline.agent_paused ? "warning" : "good"} dot>
+          <div className="flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm">
+            <StateDot state={pipeline.agent_paused ? "paused" : "ok"} />
+            <span className="flex-1 font-medium first-letter:uppercase">
               {pipeline.agent_paused ? t.paused : t.active}
-            </Badge>
-            <button
-              type="button"
-              className={button}
+            </span>
+            <Switch
+              label={pipeline.agent_paused ? t.resumePipeline : t.pausePipeline}
+              checked={!pipeline.agent_paused}
               disabled={action.busy}
-              onClick={() => update({ agent_paused: !pipeline.agent_paused })}
-            >
-              {pipeline.agent_paused ? t.resumePipeline : t.pausePipeline}
-            </button>
+              onChange={() => update({ agent_paused: !pipeline.agent_paused })}
+            />
           </div>
         </div>
       )}
       {canConnect && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <span className="text-xs text-muted">{t.deletePipelineHelp}</span>
+        <div className="space-y-1 border-t pt-4">
           <button
             type="button"
-            className={quietDanger}
+            className={`${quietDanger} -ml-2`}
             disabled={action.busy}
             onClick={() => {
               if (!window.confirm(t.deletePipelineConfirm.replace("{name}", pipeline.name))) return;
@@ -251,6 +248,7 @@ function Settings({
           >
             {t.deletePipeline}
           </button>
+          <p className="text-xs text-muted">{t.deletePipelineHelp}</p>
         </div>
       )}
       {action.error !== null && <ActionError error={action.error} />}

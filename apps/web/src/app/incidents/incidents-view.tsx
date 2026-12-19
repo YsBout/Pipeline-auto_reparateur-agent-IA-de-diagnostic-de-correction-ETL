@@ -6,9 +6,9 @@ import { useState } from "react";
 import { useApp, useResource } from "@/components/app-context";
 import { dangerOutline, useAction } from "@/components/forms";
 import { CheckIcon } from "@/components/icons";
-import { RepairRail } from "@/components/rail";
+import { RepairState } from "@/components/rail";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
-import { EmptyState, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
+import { EmptyState, PageHeader, Skeleton } from "@/components/ui";
 import { api, unwrap } from "@/lib/api/client";
 import { formatDate } from "@/lib/i18n";
 
@@ -78,7 +78,7 @@ function Incidents({ tenantId }: { tenantId: string }) {
       />
       {action.error !== null && <ActionError error={action.error} />}
       {refused.length > 0 && (
-        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
           <p className="font-medium">{t.deleteRefused.replace("{n}", String(refused.length))}</p>
           <ul className="mt-1 list-disc pl-5">
             {refused.map((r) => (
@@ -97,9 +97,9 @@ function Incidents({ tenantId }: { tenantId: string }) {
           {t.noIncidentsHelp}
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-surface shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border bg-surface">
           <table className="w-full text-left text-sm">
-            <thead className="border-b bg-surface-muted/60 text-xs font-medium text-muted">
+            <thead className="border-b text-xs font-medium text-muted">
               <tr>
                 <th className="w-10 px-4 py-3">
                   <input
@@ -113,13 +113,13 @@ function Incidents({ tenantId }: { tenantId: string }) {
                 <th className="px-4 py-3">{t.pipeline}</th>
                 <th className="px-4 py-3">{t.status}</th>
                 <th className="px-4 py-3">{t.category}</th>
-                <th className="px-4 py-3">{t.error}</th>
+                <th className="w-full px-4 py-3">{t.error}</th>
                 <th className="px-4 py-3 text-right">{t.occurrences}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {incidents.map((incident) => (
-                <tr key={incident.id} className="transition-colors hover:bg-surface-muted/60">
+                <tr key={incident.id} className="transition-colors hover:bg-foreground/[0.02]">
                   <td className="px-4 py-3">
                     <input
                       type="checkbox"
@@ -129,19 +129,18 @@ function Incidents({ tenantId }: { tenantId: string }) {
                     />
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    <Link className="font-medium text-brand hover:underline" href={`/incidents/${incident.id}`}>
+                    <Link className="font-medium tabular-nums hover:text-brand hover:underline" href={`/incidents/${incident.id}`}>
                       {formatDate(locale, incident.created_at)}
                     </Link>
                   </td>
-                  <td className="px-4 py-3 font-medium">{names.get(incident.pipeline_id) ?? "—"}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{names.get(incident.pipeline_id) ?? "—"}</td>
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-2">
-                      <StatusBadge status={incident.status} />
-                      <RepairRail incident={incident} />
+                      <RepairState incident={incident} />
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-muted">{incident.category ?? "—"}</td>
-                  <td className="max-w-md truncate px-4 py-3 font-mono text-xs text-muted">
+                  <td className="max-w-0 truncate px-4 py-3 font-mono text-xs text-muted" title={incident.error_message}>
                     {incident.error_message}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">{incident.occurrences}</td>

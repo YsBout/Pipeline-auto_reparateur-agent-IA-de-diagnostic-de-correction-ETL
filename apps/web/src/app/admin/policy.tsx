@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { useApp, useResource } from "@/components/app-context";
-import { button, Card, input, primary, useAction } from "@/components/forms";
+import { button, Card, input, primary, Switch, useAction } from "@/components/forms";
 import { ActionError, ErrorBox } from "@/components/shell";
 import { CardSkeleton } from "@/components/ui";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
@@ -62,7 +62,7 @@ function Editor({ tenantId, scope, saved, onSaved }: { tenantId: string; scope: 
                   role="radio"
                   aria-checked={active}
                   onClick={() => set("agent_engine", value)}
-                  className={`rounded-lg border p-4 text-left transition-colors ${
+                  className={`rounded-xl border p-4 text-left transition-colors ${
                     active ? "border-brand ring-1 ring-inset ring-brand" : "hover:border-zinc-400 dark:hover:border-zinc-500"
                   }`}
                 >
@@ -210,7 +210,7 @@ function Editor({ tenantId, scope, saved, onSaved }: { tenantId: string; scope: 
     <div className="space-y-6">
       {sections}
       {(changed > 0 || action.error !== null || action.done) && (
-        <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-xl border bg-surface px-4 py-3 shadow-sm">
+        <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-2xl border bg-surface px-4 py-3 shadow-lg shadow-zinc-950/5">
           <span className="flex-1 text-sm">
             {changed > 0 ? t.unsavedChanges.replace("{n}", String(changed)) : action.done ? t.saved : ""}
           </span>
@@ -250,15 +250,13 @@ function Row({ label, help, children }: { label: string; help?: string; children
 
 function Toggle({ label, help, checked, onChange }: { label: string; help?: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-      <span className="min-w-0 space-y-0.5">
-        <span className="block text-sm">{label}</span>
-        {help && <span className="block text-xs text-muted">{help}</span>}
-      </span>
-      <span className={`${CONTROL} flex`}>
-        <input type="checkbox" className="size-4 accent-[var(--brand)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      </span>
-    </label>
+    <div className="flex items-center justify-between gap-6 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0 max-w-2xl space-y-0.5">
+        <p className="text-sm">{label}</p>
+        {help && <p className="text-xs leading-5 text-muted">{help}</p>}
+      </div>
+      <Switch label={label} checked={checked} onChange={onChange} />
+    </div>
   );
 }
 
@@ -280,9 +278,9 @@ function Amount({
 }) {
   const { t } = useApp();
   return (
-    <span className={`${CONTROL} flex items-center rounded-lg border bg-surface shadow-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20`}>
+    <span className={`${CONTROL} flex h-9 items-center rounded-[10px] border bg-surface focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/15`}>
       <input
-        className="min-w-0 flex-1 bg-transparent py-1.5 pl-2.5 text-right text-sm tabular-nums outline-none placeholder:text-muted"
+        className="min-w-0 flex-1 bg-transparent pl-3 text-right text-sm tabular-nums outline-none placeholder:text-muted"
         type="number"
         min={min}
         max={max}

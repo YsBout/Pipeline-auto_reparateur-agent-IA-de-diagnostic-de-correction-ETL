@@ -85,9 +85,9 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0 space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted">{description}</p>}
+      <div className="min-w-0 space-y-1.5">
+        <h1 className="text-[28px] font-semibold leading-tight tracking-tight">{title}</h1>
+        {description && <p className="max-w-2xl text-sm leading-6 text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -109,12 +109,12 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`min-w-0 rounded-xl border bg-surface p-5 shadow-sm ${className}`}>
+    <section className={`min-w-0 rounded-2xl border bg-surface p-5 ${className}`}>
       {(title || action) && (
         <header className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold">{title}</h2>}
-            {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
+            {title && <h2 className="text-[15px] font-medium">{title}</h2>}
+            {description && <p className="mt-1 text-xs text-muted">{description}</p>}
           </div>
           {action}
         </header>
@@ -134,9 +134,9 @@ export function EmptyState({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-surface-muted/50 px-6 py-10 text-center">
       {Icon && (
-        <span className="rounded-full bg-surface-muted p-2.5 text-muted">
+        <span className="rounded-full bg-surface p-2.5 text-muted ring-1 ring-inset ring-line">
           <Icon className="size-5" />
         </span>
       )}
@@ -213,7 +213,7 @@ export function Tabs({ items, label }: { items: TabItem[]; label: string }) {
 export function CardSkeleton() {
   const { t } = useApp();
   return (
-    <div className="space-y-3 rounded-xl border bg-surface p-5 shadow-sm" role="status" aria-label={t.loading}>
+    <div className="space-y-3 rounded-2xl border bg-surface p-5" role="status" aria-label={t.loading}>
       <Skeleton className="h-5 w-48" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-4 w-5/6" />

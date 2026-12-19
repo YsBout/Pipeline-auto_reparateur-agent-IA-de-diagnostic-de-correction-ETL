@@ -17,9 +17,9 @@ import {
   RefreshIcon,
   ValidationIcon,
 } from "@/components/icons";
-import { RepairRail } from "@/components/rail";
+import { RepairState } from "@/components/rail";
 import { AppShell, ErrorBox } from "@/components/shell";
-import { Badge, EmptyState, PageHeader, Panel, Skeleton, StatusBadge, TextLink } from "@/components/ui";
+import { Badge, EmptyState, PageHeader, Panel, Skeleton, TextLink } from "@/components/ui";
 import { api, type Schemas, unwrap } from "@/lib/api/client";
 import { formatDuration, timeAgo, trend, type Trend } from "@/lib/charts";
 import { formatPercent, type Messages, statusLabel } from "@/lib/i18n";
@@ -86,11 +86,10 @@ function DashboardPage({ tenantId }: { tenantId: string }) {
         actions={
           <>
             {demoAvailable && !neverUsed && !showDemo && <DemoButton onClick={() => setShowDemo(true)} />}
-            <PeriodPicker value={days} onChange={setDays} />
             <button
               type="button"
               onClick={reloadAll}
-              className="inline-flex items-center gap-2 rounded-lg border bg-surface px-3 py-1.5 text-sm text-muted shadow-sm hover:text-foreground"
+              className="inline-flex h-9 items-center gap-2 rounded-[10px] px-2.5 text-xs text-muted transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
               title={t.refresh}
             >
               <RefreshIcon className={`size-4 ${board.refreshing ? "animate-spin" : ""}`} />
@@ -101,12 +100,13 @@ function DashboardPage({ tenantId }: { tenantId: string }) {
               </span>
               <span className="sr-only sm:hidden">{t.refresh}</span>
             </button>
+            <PeriodPicker value={days} onChange={setDays} />
           </>
         }
       />
 
       {membership?.tenant.agent_paused && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           <PauseIcon className="size-4 shrink-0" />
           <p className="flex-1">{t.agentPausedBanner}</p>
           <Link href="/admin" className="font-medium underline">
@@ -130,8 +130,7 @@ function DashboardPage({ tenantId }: { tenantId: string }) {
             <DemoPanel tenantId={tenantId} onClose={neverUsed ? undefined : () => setShowDemo(false)} />
           )}
           {neverUsed && <Onboarding />}
-          <ActionRow data={data} periodLabel={periodLabel} />
-          <QualityRow data={data} />
+          <KeyFigures data={data} periodLabel={periodLabel} />
           <div className="grid gap-6 xl:grid-cols-3">
             <Panel
               className="xl:col-span-2"
@@ -175,7 +174,10 @@ function DashboardPage({ tenantId }: { tenantId: string }) {
               error={recent.error}
               onRetry={recent.reload}
             />
-            <FixesPanel data={data} periodLabel={periodLabel} />
+            <div className="space-y-6">
+              <QualityPanel data={data} />
+              <FixesPanel data={data} periodLabel={periodLabel} />
+            </div>
           </div>
         </>
       )}
@@ -192,7 +194,7 @@ function PeriodPicker({
 }) {
   const { t } = useApp();
   return (
-    <div role="radiogroup" aria-label={t.period} className="inline-flex rounded-lg border bg-surface-muted p-0.5 text-sm">
+    <div role="radiogroup" aria-label={t.period} className="inline-flex h-9 items-center rounded-[10px] bg-foreground/[0.06] p-0.5 text-sm">
       {PERIODS.map((days) => (
         <button
           key={days}
@@ -200,7 +202,7 @@ function PeriodPicker({
           role="radio"
           aria-checked={value === days}
           onClick={() => onChange(days)}
-          className={`rounded-md px-3 py-1 font-medium transition-colors ${
+          className={`h-8 rounded-lg px-3 font-medium transition-colors ${
             value === days ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"
           }`}
         >
@@ -218,76 +220,68 @@ const STATUS_COLORS: Record<string, string> = {
   diagnosed: "var(--neutral-1)",
 };
 
-// Ce qui attend une action humaine, en premier : c'est la raison d'ouvrir la page.
-function ActionRow({ data, periodLabel }: { data: Dashboard; periodLabel: string }) {
-  const { t } = useApp();
+// Les quatre chiffres qu'on vient chercher, dans un seul bandeau : ce qui attend une décision
+// humaine d'abord (la raison d'ouvrir la page), puis la charge, puis la qualité de l'agent.
+function KeyFigures({ data, periodLabel }: { data: Dashboard; periodLabel: string }) {
+  const { t, locale } = useApp();
   const pending = data.pending_validations;
+  const repair = data.repair_rate;
+  const units = { minutes: t.minutes, hours: t.hoursShort, days: t.daysUnit };
+  const points = (delta: number) =>
+    `${new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 1 }).format(Math.abs(delta) * 100)} ${t.pointsShort}`;
+  const repairChange = trend(repair, data.previous_repair_rate);
+  const openedChange = trend(data.incidents_opened, data.previous_incidents_opened);
   return (
-    <div className="grid gap-4 md:grid-cols-3">
+    <section className="grid overflow-hidden rounded-2xl border bg-surface sm:grid-cols-2 xl:grid-cols-4">
       <Link
         href="/validations"
-        className={`group rounded-xl border bg-surface p-5 shadow-sm transition-colors hover:border-zinc-300 dark:hover:border-zinc-600 ${
-          pending > 0 ? "border-brand/40" : ""
-        }`}
+        className="group border-b p-5 transition-colors hover:bg-foreground/[0.02] sm:border-r xl:border-b-0"
       >
-        <p className="text-sm font-medium text-muted">{t.awaitingDecision}</p>
-        <p className={`mt-3 text-4xl font-medium tabular-nums tracking-tight ${pending > 0 ? "text-brand" : ""}`}>
-          {pending}
-        </p>
-        <p className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand">
+        <Figure label={t.awaitingDecision} value={String(pending)} accent={pending > 0} />
+        <p className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand">
           {pending > 0 ? t.reviewNow : t.queueClear}
           <ArrowRightIcon className="size-4 transition-transform group-hover:translate-x-0.5" />
         </p>
       </Link>
-      <ActionTile
-        href="/incidents"
-        label={t.openIncidents}
-        value={data.open_incidents}
-        footer={t.openedInPeriod.replace("{n}", String(data.incidents_opened)).replace("{period}", periodLabel.toLowerCase())}
-        trend={trend(data.incidents_opened, data.previous_incidents_opened)}
-        upIsGood={false}
-      />
-      <ActionTile
-        label={t.escalations}
-        value={data.escalations}
-        footer={t.escalationsHelp}
-      />
-    </div>
+      <Link href="/incidents" className="border-b p-5 transition-colors hover:bg-foreground/[0.02] xl:border-b-0 xl:border-r">
+        <Figure label={t.openIncidents} value={String(data.open_incidents)} />
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+          {t.openedInPeriod.replace("{n}", String(data.incidents_opened)).replace("{period}", periodLabel.toLowerCase())}
+          {openedChange && <TrendBadge trend={openedChange} upIsGood={false} format={(d) => String(Math.abs(d))} />}
+        </p>
+      </Link>
+      <div className="border-b p-5 sm:border-b-0 sm:border-r">
+        <p className="text-sm text-muted">{t.repairRate}</p>
+        <div className="mt-2 flex items-baseline gap-2">
+          <p className="text-[32px] font-medium leading-none tabular-nums tracking-tight">{formatPercent(locale, repair)}</p>
+          {repairChange && <TrendBadge trend={repairChange} upIsGood format={points} />}
+        </div>
+        <Meter
+          value={repair ?? 0}
+          target={REPAIR_TARGET}
+          label={t.targetAtLeast.replace("{value}", formatPercent(locale, REPAIR_TARGET))}
+          aside={<TargetBadge met={repair === null || repair === undefined ? null : repair >= REPAIR_TARGET} />}
+        />
+      </div>
+      <div className="p-5">
+        <Figure
+          label={t.meanTimeToResolution}
+          value={formatDuration(data.mean_time_to_resolution_minutes, units) ?? t.notAvailable}
+        />
+        <p className="mt-2 text-sm text-muted">{t.mttrHelp}</p>
+      </div>
+    </section>
   );
 }
 
-function ActionTile({
-  href,
-  label,
-  value,
-  footer,
-  trend: change,
-  upIsGood,
-}: {
-  href?: string;
-  label: string;
-  value: number;
-  footer: string;
-  trend?: Trend | null;
-  upIsGood?: boolean;
-}) {
-  const content = (
+function Figure({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+  return (
     <>
-      <p className="text-sm font-medium text-muted">{label}</p>
-      <p className="mt-3 text-4xl font-medium tabular-nums tracking-tight">{value}</p>
-      <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
-        {footer}
-        {change && <TrendBadge trend={change} upIsGood={upIsGood ?? true} format={(d) => String(Math.abs(d))} />}
+      <p className="text-sm text-muted">{label}</p>
+      <p className={`mt-2 text-[32px] font-medium leading-none tabular-nums tracking-tight ${accent ? "text-brand" : ""}`}>
+        {value}
       </p>
     </>
-  );
-  const className = "rounded-xl border bg-surface p-5 shadow-sm";
-  return href ? (
-    <Link href={href} className={`${className} transition-colors hover:border-zinc-300 dark:hover:border-zinc-600`}>
-      {content}
-    </Link>
-  ) : (
-    <div className={className}>{content}</div>
   );
 }
 
@@ -322,54 +316,49 @@ function TrendBadge({
   );
 }
 
-// Indicateurs de qualité de l'agent, comparés aux objectifs du cahier des charges.
-function QualityRow({ data }: { data: Dashboard }) {
+// Les autres indicateurs de qualité de l'agent, en liste : une ligne par indicateur, la valeur
+// alignée à droite, comme une fiche de réglages.
+function QualityPanel({ data }: { data: Dashboard }) {
   const { t, locale } = useApp();
   const units = { minutes: t.minutes, hours: t.hoursShort, days: t.daysUnit };
-  const points = (delta: number) =>
-    `${new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 1 }).format(Math.abs(delta) * 100)} ${t.pointsShort}`;
-  const repair = data.repair_rate;
   const falseRate = data.false_correction_rate;
+  const rows: { label: string; value: string; help: string; badge?: ReactNode }[] = [
+    {
+      label: t.meanTimeToValidation,
+      value: formatDuration(data.mean_time_to_validation_minutes, units) ?? t.notAvailable,
+      help: t.mttvHelp,
+    },
+    { label: t.escalations, value: String(data.escalations), help: t.escalationsHelp },
+    {
+      label: t.falseCorrections,
+      value: formatPercent(locale, falseRate),
+      help: t.falseCorrectionsHelp
+        .replace("{n}", String(data.false_corrections))
+        .replace("{total}", String(data.applied_fixes))
+        .replace("{limit}", formatPercent(locale, FALSE_CORRECTION_LIMIT)),
+      badge:
+        falseRate === null || falseRate === undefined ? undefined : (
+          <TargetBadge met={falseRate <= FALSE_CORRECTION_LIMIT} />
+        ),
+    },
+  ];
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Panel>
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-medium text-muted">{t.repairRate}</p>
-          <TargetBadge met={repair === null || repair === undefined ? null : repair >= REPAIR_TARGET} />
-        </div>
-        <div className="mt-3 flex items-baseline gap-3">
-          <p className="text-4xl font-medium tabular-nums tracking-tight">{formatPercent(locale, repair)}</p>
-          {(() => {
-            const change = trend(repair, data.previous_repair_rate);
-            return change && <TrendBadge trend={change} upIsGood format={points} />;
-          })()}
-        </div>
-        <Meter value={repair ?? 0} target={REPAIR_TARGET} label={t.targetAtLeast.replace("{value}", formatPercent(locale, REPAIR_TARGET))} />
-      </Panel>
-      <StatTile
-        label={t.meanTimeToValidation}
-        value={formatDuration(data.mean_time_to_validation_minutes, units) ?? t.notAvailable}
-        help={t.mttvHelp}
-      />
-      <StatTile
-        label={t.meanTimeToResolution}
-        value={formatDuration(data.mean_time_to_resolution_minutes, units) ?? t.notAvailable}
-        help={t.mttrHelp}
-      />
-      <Panel>
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-medium text-muted">{t.falseCorrections}</p>
-          <TargetBadge met={falseRate === null || falseRate === undefined ? null : falseRate <= FALSE_CORRECTION_LIMIT} />
-        </div>
-        <p className="mt-3 text-4xl font-medium tabular-nums tracking-tight">{formatPercent(locale, falseRate)}</p>
-        <p className="mt-3 text-sm text-muted">
-          {t.falseCorrectionsHelp
-            .replace("{n}", String(data.false_corrections))
-            .replace("{total}", String(data.applied_fixes))
-            .replace("{limit}", formatPercent(locale, FALSE_CORRECTION_LIMIT))}
-        </p>
-      </Panel>
-    </div>
+    <Panel title={t.agentQuality}>
+      <dl className="-mx-5 -mb-5 divide-y border-t">
+        {rows.map((row) => (
+          <div key={row.label} className="space-y-1 px-5 py-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-sm">{row.label}</dt>
+              <dd className="flex items-center gap-2 text-sm font-medium tabular-nums">
+                {row.badge}
+                {row.value}
+              </dd>
+            </div>
+            <p className="text-xs leading-5 text-muted">{row.help}</p>
+          </div>
+        ))}
+      </dl>
+    </Panel>
   );
 }
 
@@ -388,26 +377,19 @@ function TargetBadge({ met }: { met: boolean | null }) {
 }
 
 // Jauge avec le repère de l'objectif.
-function Meter({ value, target, label }: { value: number; target: number; label: string }) {
+function Meter({ value, target, label, aside }: { value: number; target: number; label: string; aside?: ReactNode }) {
   const clamped = Math.min(1, Math.max(0, value));
   return (
-    <div className="mt-4 space-y-1.5">
-      <div className="relative h-1.5 rounded-full bg-surface-muted" aria-hidden="true">
+    <div className="mt-3 space-y-1.5">
+      <div className="relative h-1.5 rounded-full bg-foreground/[0.07]" aria-hidden="true">
         <div className="h-full rounded-full bg-brand" style={{ width: `${clamped * 100}%` }} />
         <div className="absolute -top-1 h-4 w-0.5 rounded bg-foreground/60" style={{ left: `${target * 100}%` }} />
       </div>
-      <p className="text-xs text-muted">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted">{label}</p>
+        {aside}
+      </div>
     </div>
-  );
-}
-
-function StatTile({ label, value, help }: { label: string; value: string; help: string }) {
-  return (
-    <Panel>
-      <p className="text-sm font-medium text-muted">{label}</p>
-      <p className="mt-3 text-4xl font-medium tabular-nums tracking-tight">{value}</p>
-      <p className="mt-3 text-sm text-muted">{help}</p>
-    </Panel>
   );
 }
 
@@ -454,8 +436,7 @@ function RecentIncidents({
                     <span className="truncate text-sm font-medium">
                       {names.get(incident.pipeline_id) ?? t.notAvailable}
                     </span>
-                    <StatusBadge status={incident.status} />
-                    <RepairRail incident={incident} />
+                    <RepairState incident={incident} />
                     {incident.category && <span className="font-mono text-xs text-muted">{incident.category}</span>}
                   </div>
                   <p className="truncate font-mono text-xs text-muted">{incident.error_message}</p>
@@ -526,8 +507,8 @@ function Onboarding() {
     { icon: ValidationIcon, title: t.onboardingTeam, text: t.onboardingTeamHelp, href: "/admin" },
   ];
   return (
-    <section className="rounded-xl border bg-surface p-5 shadow-sm">
-      <h2 className="text-base font-semibold">{t.onboardingTitle}</h2>
+    <section className="rounded-2xl border bg-surface p-5">
+      <h2 className="text-base font-medium">{t.onboardingTitle}</h2>
       <p className="mt-1 text-sm text-muted">{t.onboardingIntro}</p>
       <ol className="mt-4 grid gap-3 md:grid-cols-3">
         {steps.map(({ icon: StepIcon, title, text, href }, index) => (

@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { useApp, useResource } from "@/components/app-context";
-import { Card, ensureOk, useAction } from "@/components/forms";
+import { Card, ensureOk, Switch, useAction } from "@/components/forms";
 import { ArrowRightIcon, DatabaseIcon, PauseIcon, SlidersIcon, UsersIcon, WrenchIcon } from "@/components/icons";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
 import { PageHeader, type TabItem, Tabs } from "@/components/ui";
@@ -107,54 +107,37 @@ function AgentSwitch({ membership }: { membership: Membership }) {
 
   return (
     <Card title={t.agentSwitchTitle}>
-      <div
-        className={`flex items-center gap-4 rounded-lg border p-4 ${
-          paused ? "border-amber-500/40 bg-amber-500/5" : "bg-surface-muted/40"
-        }`}
-      >
-        <StateDot state={paused ? "paused" : "ok"} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium first-letter:uppercase">{paused ? t.paused : t.active}</span>
-          <span className="block text-xs text-muted">{paused ? t.agentStopped : t.agentRunning}</span>
-        </span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={!paused}
-          aria-label={paused ? t.resumeAgent : t.pauseAgent}
-          title={paused ? t.resumeAgent : t.pauseAgent}
-          disabled={action.busy}
-          onClick={toggle}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-            paused ? "bg-[var(--neutral-1)]" : "bg-emerald-600"
-          }`}
-        >
-          <span
-            className={`absolute top-0.5 size-5 rounded-full bg-white shadow-sm transition-[left] ${paused ? "left-0.5" : "left-[22px]"}`}
+      <div className="divide-y overflow-hidden rounded-xl border text-sm">
+        <div className={`flex items-center gap-4 px-4 py-3.5 ${paused ? "bg-amber-500/5" : ""}`}>
+          <StateDot state={paused ? "paused" : "ok"} />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium first-letter:uppercase">{paused ? t.paused : t.active}</span>
+            <span className="block text-xs text-muted">{paused ? t.agentStopped : t.agentRunning}</span>
+          </span>
+          <Switch
+            label={paused ? t.resumeAgent : t.pauseAgent}
+            checked={!paused}
+            disabled={action.busy}
+            onChange={toggle}
           />
-        </button>
+        </div>
+        {data?.map((pipeline) => (
+          <Link
+            key={pipeline.id}
+            href={`/pipelines/${pipeline.id}`}
+            className="flex items-center gap-3 py-3 pl-10 pr-4 transition-colors hover:bg-foreground/[0.02]"
+          >
+            <StateDot state={paused || pipeline.agent_paused ? "paused" : "ok"} />
+            <span className="min-w-0 flex-1 truncate">{pipeline.name}</span>
+            <span className="text-muted">
+              {pipeline.agent_paused ? t.paused : pipeline.autonomy_level === 0 ? t.autonomy0 : t.autonomy1}
+            </span>
+            <ArrowRightIcon className="size-4 text-muted" />
+          </Link>
+        ))}
       </div>
       {error && <ErrorBox message={error} onRetry={reload} />}
       {data && data.length === 0 && <p className="text-sm text-muted">{t.noPipelines}</p>}
-      {data && data.length > 0 && (
-        <ul className="divide-y rounded-lg border text-sm">
-          {data.map((pipeline) => (
-            <li key={pipeline.id}>
-              <Link
-                href={`/pipelines/${pipeline.id}`}
-                className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-muted/60"
-              >
-                <StateDot state={paused || pipeline.agent_paused ? "paused" : "ok"} />
-                <span className="min-w-0 flex-1 truncate font-medium">{pipeline.name}</span>
-                <span className="text-muted">
-                  {pipeline.agent_paused ? t.paused : pipeline.autonomy_level === 0 ? t.autonomy0 : t.autonomy1}
-                </span>
-                <ArrowRightIcon className="size-4 text-muted" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
       {action.error !== null && <ActionError error={action.error} />}
     </Card>
   );

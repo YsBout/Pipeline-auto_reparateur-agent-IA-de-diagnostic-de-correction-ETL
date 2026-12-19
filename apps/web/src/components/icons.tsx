@@ -146,3 +146,10 @@ export const XCircleIcon = icon(
     <path d="M15 9l-6 6M9 9l6 6" />
   </>,
 );
+export const ChevronsUpDownIcon = icon(<path d="M7 15l5 5 5-5M7 9l5-5 5 5" />);
+export const LockIcon = icon(
+  <>
+    <rect x="5" y="11" width="14" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </>,
+);

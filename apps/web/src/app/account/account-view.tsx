@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useApp, useResource } from "@/components/app-context";
 import { button, Card, Field, input, primary, useAction } from "@/components/forms";
 import { ActionError, AppShell, ErrorBox } from "@/components/shell";
-import { Badge, CardSkeleton } from "@/components/ui";
+import { Badge, CardSkeleton, PageHeader } from "@/components/ui";
 import { enrollTotp, listFactors, sessionAal, unenrollFactor, verifyTotp } from "@/lib/auth";
 
 export function AccountView() {
@@ -32,7 +32,7 @@ function Security() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <h1 className="text-xl font-semibold tracking-tight">{t.accountSecurity}</h1>
+      <PageHeader title={t.accountSecurity} />
       <Card title={t.mfaTitle}>
         <p className="text-sm text-muted">{t.mfaHelp}</p>
         <p className="text-sm">
@@ -44,7 +44,7 @@ function Security() {
         {error && <ErrorBox message={error} onRetry={reload} />}
         {!data && !error && <CardSkeleton />}
         {data && data.filter((f) => f.status === "verified").length > 0 && (
-          <ul className="divide-y divide-line rounded-lg border border-line text-sm">
+          <ul className="divide-y divide-line rounded-xl border text-sm">
             {data
               .filter((f) => f.status === "verified")
               .map((factor) => (

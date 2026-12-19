@@ -1,6 +1,6 @@
 "use client";
 
-import type { Messages } from "@/lib/i18n";
+import { type Messages, statusLabel } from "@/lib/i18n";
 import { railFromStatus, type StepKey, type StepState } from "@/lib/progress";
 
 import { useApp } from "./app-context";
@@ -41,3 +41,17 @@ const STATES: Record<StepState, keyof Messages> = {
   failed: "railFailed",
   pending: "railPending",
 };
+
+// État d'un incident dans une liste : le rail puis le libellé, en un seul élément. Le rail dit
+// où en est la réparation, le libellé le dit en mots ; plus de pastille en double.
+export function RepairState({ incident }: { incident: { status: string; escalated_at?: string | null } }) {
+  const { t } = useApp();
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-medium">
+      <RepairRail incident={incident} />
+      <span className={incident.status === "awaiting_validation" ? "text-brand" : "text-muted"}>
+        {statusLabel(t, incident.status)}
+      </span>
+    </span>
+  );
+}

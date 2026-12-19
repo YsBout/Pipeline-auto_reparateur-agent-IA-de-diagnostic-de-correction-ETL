@@ -51,13 +51,13 @@ export function DemoPanel({ tenantId, onClose }: { tenantId: string; onClose?: (
     });
 
   return (
-    <section className="w-full rounded-xl border bg-surface p-5 shadow-sm">
+    <section className="w-full rounded-2xl border bg-surface p-5">
       <div className="flex items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-muted text-muted">
           <DatabaseIcon className="size-5" />
         </span>
         <div className="min-w-0 flex-1 space-y-2">
-          <h2 className="text-base font-semibold">{t.demoTitle}</h2>
+          <h2 className="text-base font-medium">{t.demoTitle}</h2>
           <p className="text-sm text-muted">{t.demoIntro}</p>
           <ol className="list-decimal space-y-1 pl-5 text-sm">
             <li>{t.demoStepDatabase}</li>
@@ -90,8 +90,12 @@ export function DemoPanel({ tenantId, onClose }: { tenantId: string; onClose?: (
 export function DemoButton({ onClick }: { onClick: () => void }) {
   const { t } = useApp();
   return (
-    <button type="button" className={button} onClick={onClick}>
-      <PlayIcon className="size-4 text-muted" />
+    <button
+      type="button"
+      className="inline-flex h-9 items-center gap-1.5 rounded-[10px] px-2.5 text-sm text-muted transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
+      onClick={onClick}
+    >
+      <PlayIcon className="size-4" />
       {t.demoLaunch}
     </button>
   );

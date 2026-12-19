@@ -571,7 +571,7 @@ export function NewPipeline({ tenantId, onCreated }: { tenantId: string; onCreat
         });
       }}
     >
-      <h3 className="text-sm font-semibold">{t.newPipeline}</h3>
+      <h3 className="text-sm font-medium">{t.newPipeline}</h3>
       <div className="grid items-end gap-3 md:grid-cols-4">
         <Field label={t.tenantName}>
           <input className={`${input} w-full`} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
