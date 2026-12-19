@@ -188,7 +188,14 @@ export async function enrollTotp(name: string): Promise<{ id: string; qrCode: st
   const factor = await readJson<{ id: string; totp: { qr_code: string; secret: string } }>(
     await auth("factors", { factor_type: "totp", friendly_name: name }, await currentToken()),
   );
-  return { id: factor.id, qrCode: factor.totp.qr_code, secret: factor.totp.secret };
+  return { id: factor.id, qrCode: qrCodeSource(factor.totp.qr_code), secret: factor.totp.secret };
+}
+
+// L'API d'authentification renvoie le QR code en SVG brut (« <svg… ») : la bibliothèque
+// officielle ajoute elle-même le préfixe data:. Sans lui, l'image ne s'affiche pas.
+export function qrCodeSource(qrCode: string): string {
+  if (qrCode.startsWith("data:")) return qrCode;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrCode)}`;
 }
 
 // Vérifie un code TOTP : la session passe au niveau aal2.

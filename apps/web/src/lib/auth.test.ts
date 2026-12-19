@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AuthError, needsRefresh, sessionFromHash, sessionFromTokens, signInWithPassword } from "./auth";
+import { AuthError, needsRefresh, qrCodeSource, sessionFromHash, sessionFromTokens, signInWithPassword } from "./auth";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -63,5 +63,17 @@ describe("double authentification", () => {
     expect(sessionAal(session({ sub: "u" }))).toBe("aal1");
     expect(sessionAal({ accessToken: "illisible", refreshToken: "r", expiresAt: 0, email: null })).toBe("aal1");
     expect(sessionAal(null)).toBe("aal1");
+  });
+});
+
+describe("QR code de la double authentification", () => {
+  it("transforme le SVG brut de l'API en image affichable", () => {
+    const source = qrCodeSource('<svg xmlns="http://www.w3.org/2000/svg"><path fill="#000"/></svg>');
+    expect(source.startsWith("data:image/svg+xml;charset=utf-8,")).toBe(true);
+    expect(source).toContain("%23000");
+  });
+
+  it("garde une adresse data: déjà prête", () => {
+    expect(qrCodeSource("data:image/png;base64,AAA")).toBe("data:image/png;base64,AAA");
   });
 });
